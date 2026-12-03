@@ -19,9 +19,24 @@ if ! grep -Fq -- '--workflow test-and-build.yml' "$GATE_SCRIPT" ||
     exit 1
 fi
 
-if ! grep -Fq -- 'python3 scripts/release/verify-ci-run.py --sha "$COMMIT_SHA" --run-id "$RUN_ID" "${EXTRA[@]}"' "$GATE_SCRIPT"; then
+if ! grep -Fq -- 'python3 scripts/release/verify-ci-run.py --sha "$COMMIT_SHA" --run-id "$RUN_ID"' "$GATE_SCRIPT"; then
     printf '[ERROR] Version-bump CI gate must verify the selected run and source.\n' >&2
     exit 1
 fi
+
+(
+    git() {
+        if [[ "$1" == "diff" ]]; then
+            printf 'Cargo.toml\n'
+        fi
+    }
+    gh() { printf 'completed\tsuccess\thttps://example.invalid/run\t42\n'; }
+    python3() {
+        [[ "$1" == 'scripts/release/verify-ci-run.py' && "$2" == '--sha' && "$4" == '--run-id' && "$5" == '42' && $# == 5 ]]
+    }
+    export -f git gh python3
+    export GITHUB_REPOSITORY='example/example'
+    /bin/bash "$GATE_SCRIPT" 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+)
 
 printf '[OK]    Version-bump CI gate allows the full three-platform release window.\n'
