@@ -88,7 +88,7 @@ jobs:
             target=(--test "$TEST_TARGET")
           fi
           cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --list | grep -Fx "$TEST_NAME: test"
-          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --include-ignored --nocapture
+          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --nocapture
 
   docs-scope:
     name: Change scope

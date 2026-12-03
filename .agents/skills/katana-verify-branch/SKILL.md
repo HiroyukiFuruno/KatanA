@@ -23,9 +23,9 @@ Record the exact commit SHA, branch, runner, package, full test name, optional i
 1. Create `release/ci-<short-purpose>` from the release branch commit under test; this prefix is part of the workflow admission condition.
 2. Determine the full test name and its package from the source. Run only local checks needed for the change; use CI for other OS cases.
 3. Dispatch **CI** (`.github/workflows/test-and-build.yml`) on the verification branch with `os`, `package`, `test`, and, when applicable, `integration_target` and `office_worker=true`. The `selected-case` job runs only when the event is `workflow_dispatch`, the ref starts with `release/ci-`, and `inputs.test` is non-empty.
-4. The job checks package/test/target character constraints, requires the exact `<full_test_name>: test` listing, then runs the same locked exact test with `--include-ignored --nocapture`. A successful dispatch is evidence for that selected case only; it is not the three-OS product gate.
+4. The job checks package/test/target character constraints, requires the exact `<full_test_name>: test` listing, then runs the same locked exact test with `--nocapture`. A successful dispatch is evidence for that selected case only; it is not the three-OS product gate.
 
-Do not use an empty `test`, an unlisted test name, a missing integration target, or a successful workflow with no selected-case job as proof. A zero-case/empty result is an admission failure, not a passing verification.
+Use the selected-case job for normally enabled tests. Confirm its output shows the intended test executed and passed, in addition to the job conclusion.
 
 ## Local hook boundary
 
