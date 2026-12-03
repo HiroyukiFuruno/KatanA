@@ -68,11 +68,11 @@ for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
     if [ -n "$RUN_RECORD" ]; then
         IFS=$'\t' read -r STATUS CONCLUSION URL RUN_ID <<<"$RUN_RECORD"
         if [ "$STATUS" = "completed" ] && [ "$CONCLUSION" = "success" ]; then
-            EXTRA=()
             if [[ "$REQUIRED" == "--required" ]]; then
-                EXTRA=(--receipt "${RECEIPT}.pending")
+                python3 scripts/release/verify-ci-run.py --sha "$COMMIT_SHA" --run-id "$RUN_ID" --receipt "${RECEIPT}.pending"
+            else
+                python3 scripts/release/verify-ci-run.py --sha "$COMMIT_SHA" --run-id "$RUN_ID"
             fi
-            python3 scripts/release/verify-ci-run.py --sha "$COMMIT_SHA" --run-id "$RUN_ID" "${EXTRA[@]}"
             if [[ "$REQUIRED" == "--required" ]]; then
                 LATEST_RUN=$(gh run list --workflow test-and-build.yml --commit "$COMMIT_SHA" --limit 50 \
                     --json headSha,event,createdAt,databaseId \
