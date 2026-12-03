@@ -9,10 +9,11 @@ if [[ -z "$branch" ]]; then
   exit 1
 fi
 
-if bash "$script_dir/extract-release-branch-version.sh" "$branch" >/dev/null 2>&1; then
+if [[ "$branch" =~ ^release/ci-[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+   bash "$script_dir/extract-release-branch-version.sh" "$branch" >/dev/null 2>&1; then
   exit 0
 fi
 
-printf '%s\n' "error: work commits must use release/vX.Y.Z branches; current branch is '$branch'." >&2
+printf '%s\n' "error: work commits must use release/vX.Y.Z or release/ci-* branches; current branch is '$branch'." >&2
 printf '%s\n' 'Create or switch to the target release branch before editing.' >&2
 exit 1

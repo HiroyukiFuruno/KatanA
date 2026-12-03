@@ -1,0 +1,3 @@
+interface:
+  display_name: "Katana Verify Branch"
+  short_description: "Reproduce selected CI and release gates"
