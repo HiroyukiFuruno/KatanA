@@ -37,6 +37,8 @@ bash scripts/release/check-git-capability.sh
 # 1. Release flow ownership contract
 info "1/14 Verifying release flow ownership contract..."
 python3 scripts/release/test-release-flow-contract.py
+python3 -B scripts/release/test-classify-release-change.py
+python3 -B scripts/release/test-release-control-gate.py
 python3 -B scripts/release/test_ci_run_receipt.py
 python3 -B scripts/release/test_cleanup_opt_in.py
 python3 -B scripts/release/test_check_openspec_phase_47.py

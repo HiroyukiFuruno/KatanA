@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent
+CHECKER = ROOT / "check-pr-ready.sh"
+CLASSIFIER = ROOT / "classify-release-change.py"
+BRANCH_VERSION = ROOT / "extract-release-branch-version.sh"
+MODE_SELECTOR = ROOT / "select-pr-readiness-mode.sh"
+VERSION_GUARD = ROOT / "check-version-increment.sh"
+WORKFLOW = """name: Release
+on:
+  pull_request:
+    paths-ignore:
+      - '.github/**'
+      - 'scripts/**'
+  push:
+    tags: ['v*']
+"""
+
+
+class ReleaseControlGateTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.git("init", "-q", "-b", "master")
+        self.write("Cargo.toml", "[package]\nname = \"fixture\"\nversion = \"1.2.3\"\nedition = \"2021\"\n")
+        self.write("src/lib.rs", "pub fn fixture() {}\n")
+        subprocess.run(["cargo", "generate-lockfile"], cwd=self.root, check=True,
+                       capture_output=True, text=True)
+        self.write(".github/workflows/build-and-release.yml", WORKFLOW)
+        self.write("CHANGELOG.md", "# Changelog\n\n## [1.2.3]\n\n## [1.2.2]\n")
+        release = self.root / "scripts/release"
+        release.mkdir(parents=True)
+        for source in (CHECKER, CLASSIFIER, BRANCH_VERSION, MODE_SELECTOR, VERSION_GUARD):
+            shutil.copy2(source, release / source.name)
+        self.write("scripts/release/preflight.sh", "#!/usr/bin/env bash\nexit 0\n")
+        (self.root / "scripts/release/preflight.sh").chmod(0o755)
+        self.commit("base")
+        self.base = self.rev()
+        self.write(".github/validation.txt", "control-only\n")
+        self.commit("control change")
+        self.head = self.rev()
+        self.event = self.root / "event.json"
+        self.event.write_text(json.dumps({"pull_request": {"base": {"sha": self.base}, "head": {"sha": self.head}}}), encoding="utf-8")
+        fake_bin = self.root / "bin"
+        fake_bin.mkdir()
+        self.gh = fake_bin / "gh"
+        self.gh.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"${FAKE_RELEASE_STATE}\"\n", encoding="utf-8")
+        self.gh.chmod(0o755)
+        cargo = fake_bin / "cargo"
+        cargo.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        cargo.chmod(0o755)
+        self.environment = {
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_EVENT_PATH": str(self.event),
+            "GITHUB_HEAD_REF": "dependabot/control-only",
+            "RELEASE_BASE_SHA": self.base,
+            "RELEASE_HEAD_SHA": self.head,
+            "KATANA_RELEASE_REPO": "fixture/repo",
+            "FAKE_RELEASE_STATE": "v1.2.3 draft=false prerelease=false",
+        }
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True)
+
+    def write(self, path, content):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", message)
+
+    def rev(self):
+        return self.git("rev-parse", "HEAD").stdout.strip()
+
+    def check(self, environment=None):
+        env = self.environment | (environment or {})
+        return subprocess.run(["zsh", "-f", str(self.root / "scripts/release/check-pr-ready.sh"), "1.2.3", "--release-control-only"],
+                              cwd=self.root, env=env, capture_output=True, text=True)
+
+    def test_release_control_only_passes_with_matching_event_and_latest_release(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_release_control_only_rejects_event_sha_mismatch(self):
+        result = self.check({"RELEASE_HEAD_SHA": self.base})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("do not match the pull_request event", result.stderr)
+
+    def test_release_control_only_falls_back_to_next_version_check_before_publication(self):
+        result = self.check({"FAKE_RELEASE_STATE": "v1.2.2 draft=false prerelease=false"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_release_control_only_rejects_old_or_skipped_target(self):
+        for latest in ("v1.2.1", "v1.2.4"):
+            with self.subTest(latest=latest):
+                result = self.check({"FAKE_RELEASE_STATE": f"{latest} draft=false prerelease=false"})
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_release_control_only_rejects_draft_or_prerelease_latest(self):
+        for state in ("v1.2.2 draft=true prerelease=false", "v1.2.2 draft=false prerelease=true"):
+            with self.subTest(state=state):
+                result = self.check({"FAKE_RELEASE_STATE": state})
+                self.assertNotEqual(result.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
