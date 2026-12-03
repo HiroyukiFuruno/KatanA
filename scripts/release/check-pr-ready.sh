@@ -19,6 +19,7 @@ header() { printf "\n${BOLD}${CYAN}==> %s${RESET}\n" "$*"; }
 # Expected version and task gate from arguments
 EXPECTED_VERSION=""
 TASK_GATE_MODE=""
+RELEASE_CONTROL_ONLY_REQUESTED=false
 for argument in "$@"; do
     case "$argument" in
         --pr-bootstrap) TASK_GATE_MODE="pr-bootstrap" ;;
@@ -30,6 +31,7 @@ for argument in "$@"; do
         --post-release-host) TASK_GATE_MODE="post-release-host" ;;
         --document-source) TASK_GATE_MODE="source" ;;
         --packaged-host) TASK_GATE_MODE="packaged-host" ;;
+        --release-control-only) TASK_GATE_MODE="pr-bootstrap"; RELEASE_CONTROL_ONLY_REQUESTED=true ;;
         --*) error "Unknown option: $argument"; exit 2 ;;
         *)
             if [[ -n "$EXPECTED_VERSION" ]]; then
@@ -168,7 +170,55 @@ if [[ "$TARGET_VERSION" == "0.22.46" &&
     error "v0.22.46 post-release evidence requires the exact records branch."
     exit 1
 fi
-if [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "post-release-host" || "$TASK_GATE_MODE" == "post-release-automated" ]]; then
+if [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" ]]; then
+    if [[ "${GITHUB_ACTIONS:-false}" != "true" || "${GITHUB_EVENT_NAME:-}" != "pull_request" ||
+          -z "${RELEASE_BASE_SHA:-}" || -z "${RELEASE_HEAD_SHA:-}" ||
+          -z "${GITHUB_EVENT_PATH:-}" || ! -r "${GITHUB_EVENT_PATH:-/nonexistent}" ]]; then
+        error "Release-control-only mode requires a pull_request CI base/head SHA."
+        exit 1
+    fi
+    EVENT_SHAS=$(python3 - "$GITHUB_EVENT_PATH" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    event = json.load(handle)
+pull_request = event["pull_request"]
+print(pull_request["base"]["sha"])
+print(pull_request["head"]["sha"])
+PY
+    ) || {
+        error "Could not read pull_request base/head SHA from GITHUB_EVENT_PATH."
+        exit 1
+    }
+    EVENT_BASE_SHA=${EVENT_SHAS%%$'\n'*}
+    EVENT_HEAD_SHA=${EVENT_SHAS#*$'\n'}
+    if [[ "$RELEASE_BASE_SHA" != "$EVENT_BASE_SHA" || "$RELEASE_HEAD_SHA" != "$EVENT_HEAD_SHA" ]]; then
+        error "Release-control-only SHA inputs do not match the pull_request event."
+        exit 1
+    fi
+    RELEASE_SCOPE=$(python3 -B scripts/release/classify-release-change.py \
+        --base "$RELEASE_BASE_SHA" --head "$RELEASE_HEAD_SHA" 2>/dev/null) || {
+        error "Could not verify release-control-only change scope."
+        exit 1
+    }
+    if [[ "$RELEASE_SCOPE" != "release_control_only=true" ]]; then
+        error "Release-control-only mode was not proven by the base/head diff."
+        exit 1
+    fi
+    RELEASE_REPO=${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}
+    RELEASE_STATE=$(gh release view \
+        --repo "$RELEASE_REPO" \
+        --json tagName,isDraft,isPrerelease \
+        --jq '.tagName + " draft=" + (.isDraft | tostring) + " prerelease=" + (.isPrerelease | tostring)' 2>/dev/null) || {
+        error "Published stable GitHub Release v${TARGET_VERSION} is required for release-control-only changes."
+        exit 1
+    }
+    if [[ "$RELEASE_STATE" != "v${TARGET_VERSION} draft=false prerelease=false" ]]; then
+        error "Target v${TARGET_VERSION} is not the published stable release: ${RELEASE_STATE}"
+        exit 1
+    fi
+    success "Release-control-only change matches the published stable release v${TARGET_VERSION}."
+elif [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "post-release-host" || "$TASK_GATE_MODE" == "post-release-automated" ]]; then
     RELEASE_STATE=$(gh release view "v${TARGET_VERSION}" \
         --repo "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}" \
         --json tagName,isDraft,isPrerelease \
