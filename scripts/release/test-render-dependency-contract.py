@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import tempfile
 import unittest
 from itertools import product
 from pathlib import Path
@@ -67,6 +68,22 @@ def valid_metadata() -> dict[str, Any]:
 
 
 class RenderDependencyContractTests(unittest.TestCase):
+    def test_private_v8_requires_bundled_sources_and_no_external_v8(self) -> None:
+        metadata = valid_metadata()
+        renderer = metadata["packages"][3]
+        renderer["version"] = "0.4.24"
+        metadata["packages"].pop()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            renderer["manifest_path"] = str(root / "Cargo.toml")
+            self.assertIn("renderer private V8 source is missing", MODULE.validate(metadata))
+            (root / "vendor/private-v8/src").mkdir(parents=True)
+            (root / "vendor/private-v8/src/mod.rs").touch()
+            (root / "vendor/private-v8/build.rs").touch()
+            self.assertEqual(MODULE.validate(metadata), [])
+            metadata["packages"].append(package("v8", "152.2.0"))
+            self.assertTrue(any("exactly 0 v8" in error for error in MODULE.validate(metadata)))
+
     def test_accepts_single_registry_v8_and_exact_renderer_dependencies(self) -> None:
         self.assertEqual(MODULE.validate(valid_metadata()), [])
 
@@ -76,7 +93,7 @@ class RenderDependencyContractTests(unittest.TestCase):
 
         errors = MODULE.validate(metadata)
 
-        self.assertTrue(any("exactly one v8" in error for error in errors))
+        self.assertTrue(any("exactly 1 v8" in error for error in errors))
         self.assertTrue(any("150.0.0, 152.2.0" in error for error in errors))
 
     def test_rejects_path_override(self) -> None:
