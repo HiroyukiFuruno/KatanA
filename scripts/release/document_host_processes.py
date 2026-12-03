@@ -60,7 +60,7 @@ class ProcessObserver:
 
     def snapshot(self, *, main_alive: bool = True) -> dict:
         # WHY: ownedには失敗sampleも入るため、完了済みの正しいworker観測だけを別に保持する。
-        verified = getattr(self, "_verified_workers", {})
+        verified = dict(getattr(self, "_verified_workers", {}))
         terminated = []
         unknown_terminated = []
         identified_terminated = []
@@ -207,6 +207,8 @@ class ProcessObserver:
                             and child["memory"].get("identity") == child["identity"]
                             and child["memory"].get("pid") == child["pid"] for child in children),
                         "invalid actual child observation cannot be discarded by OS table refresh")
+                # WHY: 再取得で次attemptへ進む前に、同じsnapshotで完了したworkerの履歴を保持する。
+                verified.update(completed)
                 # WHY: 対象PIDを削るのでなく、main/新descendant/retained ownedを全て実OSから作り直す。
                 current = refreshed
                 if (attempt < 2 or pending
