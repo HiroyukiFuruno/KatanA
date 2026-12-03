@@ -2,6 +2,12 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.48] - 2026-12-03 02:57:31 (UTC)
+
+### 🔧 System
+
+- Update document rendering and other dependencies to improve security and maintainability.
+
 ## [0.22.47] - 2026-11-02 18:01:53 (UTC)
 
 ### ✨ Improvements

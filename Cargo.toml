@@ -11,7 +11,7 @@ resolver = "2"
 opt-level = 2
 
 [workspace.package]
-version = "0.22.47"
+version = "0.22.48"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/HiroyukiFuruno/KatanA"
