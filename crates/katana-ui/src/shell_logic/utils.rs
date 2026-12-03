@@ -1,11 +1,11 @@
-use chrono::{DateTime, Local};
-
 pub struct ShellUtils;
 
 impl ShellUtils {
     pub fn format_modified_time(time: std::time::SystemTime) -> String {
-        let dt: DateTime<Local> = time.into();
-        dt.format("%Y-%m-%d %H:%M:%S").to_string()
+        jiff::ZonedDateTime::try_from(time)
+            .expect("valid system time")
+            .strftime("%Y-%m-%d %H:%M:%S")
+            .to_string()
     }
 
     const SPLASH_FADE_START: f32 = 0.8;

@@ -1,0 +1,69 @@
+name: Verify selected case
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Runner
+        type: choice
+        required: true
+        options: [ubuntu-latest, macos-latest, windows-latest]
+      package:
+        description: Workspace package name
+        type: string
+        required: true
+      test:
+        description: Full test name
+        type: string
+        required: true
+      integration_target:
+        description: Integration test target (leave empty for library tests)
+        type: string
+        required: false
+      office_worker:
+        description: Build Office worker for this test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  selected-case:
+    runs-on: ${{ inputs.os }}
+    env:
+      TEST_PACKAGE: ${{ inputs.package }}
+      TEST_NAME: ${{ inputs.test }}
+      TEST_TARGET: ${{ inputs.integration_target }}
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev
+      - name: Build Office worker
+        if: inputs.office_worker
+        shell: bash
+        run: |
+          cargo build --release --locked -p katana-ui --bin kdv-office-worker
+          name=kdv-office-worker
+          if [[ "$RUNNER_OS" == Windows ]]; then name="$name.exe"; fi
+          echo "KATANA_KDV_OFFICE_WORKER=$GITHUB_WORKSPACE/target/release/$name" >> "$GITHUB_ENV"
+      - name: Run selected test
+        shell: bash
+        run: |
+          [[ "$TEST_PACKAGE" =~ ^[a-zA-Z0-9_-]+$ ]]
+          [[ "$TEST_NAME" =~ ^[a-zA-Z0-9_:]+$ ]]
+          target=(--lib)
+          if [[ -n "$TEST_TARGET" ]]; then
+            [[ "$TEST_TARGET" =~ ^[a-zA-Z0-9_-]+$ ]]
+            target=(--test "$TEST_TARGET")
+          fi
+          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --list | grep -Fx "$TEST_NAME: test"
+          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --nocapture

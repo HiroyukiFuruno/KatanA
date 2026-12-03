@@ -167,7 +167,7 @@ jobs:
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev gcc pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools
 
       - name: Verify software Vulkan adapter (Linux)
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
@@ -374,7 +374,7 @@ jobs:
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev gcc pkg-config libdbus-1-dev
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev
 
       - name: Install Rust toolchain with clippy and rustfmt
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
@@ -473,7 +473,7 @@ jobs:
       - name: Install dependencies (Linux)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev gcc pkg-config libdbus-1-dev
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
