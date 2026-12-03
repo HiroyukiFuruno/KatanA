@@ -91,3 +91,13 @@ if [[ -n "$(git diff --no-renames --name-only "$BASE_SHA" HEAD -- scripts/ci/wit
   echo 'scratch_only=true' >> "$GITHUB_OUTPUT"
   echo 'Scratch management change scope verified.'
 fi
+
+# WHY: Release control scripts cannot change product behavior. Keep this allowlist
+# narrow so product files and broad CI changes continue through the full matrix.
+if [[ -n "${HEAD_SHA:-}" && -f scripts/ci/classify-product-check-scope.py ]]; then
+  product_scope=$(python3 -B scripts/ci/classify-product-check-scope.py --base "$BASE_SHA" --head "$HEAD_SHA")
+  if [[ "$product_scope" == 'product_checks_skipped=true' ]]; then
+    python3 -B scripts/ci/test_classify_product_check_scope.py
+  fi
+  echo "$product_scope" >> "$GITHUB_OUTPUT"
+fi
