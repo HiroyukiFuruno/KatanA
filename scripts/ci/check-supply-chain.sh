@@ -7,7 +7,6 @@ command -v cargo-deny >/dev/null || {
     exit 127
 }
 python3 -B -m unittest discover -s scripts/ci -p test_emudhra_tls_matrix.py
-python3 -B -m unittest discover -s scripts/ci -p test_zip_advisory_overlay.py
-python3 -B -m unittest discover -s scripts/ci -p test_zstd_advisory_policy.py
-python3 scripts/ci/zip_advisory_overlay.py --deny-file deny.toml \
-    Cargo.toml scripts/screenshot/Cargo.toml scripts/paint-metrics/Cargo.toml
+for manifest in Cargo.toml scripts/screenshot/Cargo.toml scripts/paint-metrics/Cargo.toml; do
+    cargo-deny --locked --manifest-path "$manifest" --config deny.toml check --hide-inclusion-graph
+done

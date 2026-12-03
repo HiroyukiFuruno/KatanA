@@ -12,7 +12,7 @@ import tempfile
 SESSION_DIRECTORY = "KATANA_OWNER_CHECK_DIRECTORY"
 SESSION_TOKEN = "KATANA_OWNER_CHECK_TOKEN"
 RECEIPT_NAME = "verification.json"
-COMMAND = ["just", "check"]
+COMMAND = ["just", "check-push"]
 MAX_RECEIPT_BYTES = 4096
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))

@@ -26,7 +26,7 @@ class OwnedCheckFlowTests(unittest.TestCase):
         tree = ast.parse((ROOT / "scripts/release/owner_verification.py").read_text())
         commands = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                     and any(isinstance(target, ast.Name) and target.id == "COMMAND" for target in node.targets)]
-        self.assertEqual(commands, [["just", "check"]])
+        self.assertEqual(commands, [["just", "check-push"]])
 
     def test_native_cloud_gates_install_contract_tools_first(self):
         for name in ("build-and-release.yml", "release-readiness.yml"):

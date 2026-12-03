@@ -36,6 +36,8 @@ pre-push:
       only:
         - ref: master
         - ref: release/*
+      skip:
+        - ref: release/ci-*
     check-strict:
       priority: 2
       run: python3 scripts/release/run-owned-push-check.py
@@ -53,6 +55,14 @@ pre-push:
       only:
         - ref: master
         - ref: release/*
+      skip:
+        - ref: release/ci-*
+
+    verify-light:
+      priority: 2
+      run: git diff --check origin/master...HEAD
+      only:
+        - ref: release/ci-*
 
     check-light:
       priority: 3

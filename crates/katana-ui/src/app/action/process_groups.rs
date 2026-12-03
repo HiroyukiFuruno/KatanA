@@ -70,7 +70,7 @@ impl KatanaApp {
         color_hex: String,
         initial_members: Vec<std::path::PathBuf>,
     ) {
-        let id = format!("group_{}", chrono::Utc::now().timestamp_micros());
+        let id = format!("group_{}", jiff::Timestamp::now().as_microsecond());
         let member_strs = self.prepare_members_for_group(&initial_members);
         self.state
             .document

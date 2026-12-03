@@ -129,6 +129,9 @@ check-light: sweep fmt-check biome-js-lint lint-impacted
 
 # Fast impacted verification (local default)
 check: sweep fmt-check biome-js-lint lint-impacted test check-platforms
+
+# WHY: push 前はホスト上の検査を実行し、他OSはCIで検証する。
+check-push: sweep fmt-check biome-js-lint lint-impacted test
     @echo "✅ All checks passed"
 
 # Full local verification incl. cross-platform checks

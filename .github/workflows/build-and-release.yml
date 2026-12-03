@@ -369,7 +369,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-0 libssl-dev gcc pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools xvfb
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-0 libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools xvfb
       - name: Verify software Vulkan adapter
         run: |
           lvp_icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name '*lvp*.json' -print -quit)
@@ -434,6 +434,7 @@ jobs:
         with:
           ref: ${{ needs.preflight.outputs.commit_sha }}
           fetch-depth: 0
+      - uses: ./.github/actions/setup-windows-skia
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
@@ -876,7 +877,7 @@ jobs:
       - name: Install normal hook dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh python3-venv clang lld libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev gcc pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools xvfb
+          sudo apt-get install -y zsh python3-venv clang lld libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools xvfb
           bun install --global lefthook@2.2.0
           docker compose version
           lefthook install

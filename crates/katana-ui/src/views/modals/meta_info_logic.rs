@@ -16,11 +16,12 @@ impl MetaInfoLogic {
         }
     }
 
-    /* WHY: Format SystemTime as local datetime string using chrono. */
+    /* WHY: Format SystemTime as local datetime string. */
     pub fn format_system_time(t: std::time::SystemTime) -> String {
-        use chrono::{DateTime, Local};
-        let dt: DateTime<Local> = t.into();
-        dt.format("%Y-%m-%d  %H:%M:%S").to_string()
+        jiff::ZonedDateTime::try_from(t)
+            .expect("valid system time")
+            .strftime("%Y-%m-%d  %H:%M:%S")
+            .to_string()
     }
 
     #[cfg(unix)]
