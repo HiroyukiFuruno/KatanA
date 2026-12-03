@@ -40,7 +40,7 @@ class OwnedHookSelectionTests(unittest.TestCase):
         (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
         subprocess.run(["cargo", "generate-lockfile", "--manifest-path", str(self.root / "Cargo.toml")],
                        check=True, env=self.environment, capture_output=True)
-        (self.root / "Justfile").write_text("check:\n    @printf 'fixed owner command executed\\n'\n")
+        (self.root / "Justfile").write_text("check-push:\n    @printf 'fixed owner command executed\\n'\n")
         subprocess.run(["git", "add", "."], cwd=self.root, check=True, env=self.environment)
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"],
                        cwd=self.root, check=True, env=self.environment)
