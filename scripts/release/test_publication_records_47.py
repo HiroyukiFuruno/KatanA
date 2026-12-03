@@ -228,7 +228,7 @@ class Publication47Tests(unittest.TestCase):
     def test_other_branches_and_post_release_modes_cannot_bypass_scope_guard(self):
         source = (ROOT / "scripts/release/check-pr-ready.sh").read_text(encoding="utf-8")
         guard = source.split("# 5. Version increment or published-release guard\n", 1)[1].split(
-            'if [[ "$TASK_GATE_MODE" == "post-release-evidence" ||', 1)[0]
+            'if [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" ]]; then', 1)[0]
         for branch, mode, accepted in ((BRANCH, "post-release-evidence", True),
                                        (BRANCH + "-extra", "post-release-evidence", False),
                                        (BRANCH, "post-release-host", False),

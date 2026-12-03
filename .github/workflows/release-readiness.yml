@@ -41,6 +41,16 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: bash .github/scripts/check-docs-change-scope.sh
+      - name: Classify release change scope
+        id: release_scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          result="$(python3 -B scripts/release/classify-release-change.py --base "$BASE_SHA" --head "$HEAD_SHA")"
+          printf '%s\n' "$result"
+          printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
       - name: Verify scratch management
         if: steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.non_release_hotfix == 'true')
         shell: bash
@@ -78,6 +88,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}
         run: |
           if [[ "${GITHUB_HEAD_REF}" == release/* ]]; then
             version="${GITHUB_HEAD_REF#release/v}"
@@ -100,6 +113,8 @@ jobs:
             ./scripts/release/check-pr-ready.sh "$version" --post-release-evidence
           elif [[ "$version" == "0.22.42" ]]; then
             ./scripts/release/check-pr-ready.sh "$version" --automated-release
+          elif [[ "${RELEASE_CONTROL_ONLY:-false}" == "true" ]]; then
+            ./scripts/release/check-pr-ready.sh "$version" --release-control-only
           else
             ./scripts/release/check-pr-ready.sh "$version" --pr-bootstrap
           fi
