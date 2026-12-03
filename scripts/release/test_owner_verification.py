@@ -29,7 +29,7 @@ class OwnerVerificationTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def fixture(self, recipe: str):
-        (self.root / "Justfile").write_text("check:\n    " + recipe + "\n")
+        (self.root / "Justfile").write_text("check-push:\n    " + recipe + "\n")
         (self.root / "tracked.txt").write_text("unchanged\n")
         subprocess.run(["git", "add", "Justfile", "tracked.txt"], cwd=self.root, check=True, env=self.environment)
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"],
