@@ -16,6 +16,7 @@ CHECKER = ROOT / "check-pr-ready.sh"
 CLASSIFIER = ROOT / "classify-release-change.py"
 BRANCH_VERSION = ROOT / "extract-release-branch-version.sh"
 MODE_SELECTOR = ROOT / "select-pr-readiness-mode.sh"
+VERSION_GUARD = ROOT / "check-version-increment.sh"
 WORKFLOW = """name: Release
 on:
   pull_request:
@@ -37,9 +38,10 @@ class ReleaseControlGateTests(unittest.TestCase):
         subprocess.run(["cargo", "generate-lockfile"], cwd=self.root, check=True,
                        capture_output=True, text=True)
         self.write(".github/workflows/build-and-release.yml", WORKFLOW)
+        self.write("CHANGELOG.md", "# Changelog\n\n## [1.2.3]\n\n## [1.2.2]\n")
         release = self.root / "scripts/release"
         release.mkdir(parents=True)
-        for source in (CHECKER, CLASSIFIER, BRANCH_VERSION, MODE_SELECTOR):
+        for source in (CHECKER, CLASSIFIER, BRANCH_VERSION, MODE_SELECTOR, VERSION_GUARD):
             shutil.copy2(source, release / source.name)
         self.write("scripts/release/preflight.sh", "#!/usr/bin/env bash\nexit 0\n")
         (self.root / "scripts/release/preflight.sh").chmod(0o755)
@@ -102,10 +104,21 @@ class ReleaseControlGateTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("do not match the pull_request event", result.stderr)
 
-    def test_release_control_only_rejects_latest_release_mismatch(self):
+    def test_release_control_only_falls_back_to_next_version_check_before_publication(self):
         result = self.check({"FAKE_RELEASE_STATE": "v1.2.2 draft=false prerelease=false"})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not the published stable release", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_release_control_only_rejects_old_or_skipped_target(self):
+        for latest in ("v1.2.1", "v1.2.4"):
+            with self.subTest(latest=latest):
+                result = self.check({"FAKE_RELEASE_STATE": f"{latest} draft=false prerelease=false"})
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_release_control_only_rejects_draft_or_prerelease_latest(self):
+        for state in ("v1.2.2 draft=true prerelease=false", "v1.2.2 draft=false prerelease=true"):
+            with self.subTest(state=state):
+                result = self.check({"FAKE_RELEASE_STATE": state})
+                self.assertNotEqual(result.returncode, 0)
 
 
 if __name__ == "__main__":

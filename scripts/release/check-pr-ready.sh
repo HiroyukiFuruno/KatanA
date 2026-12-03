@@ -213,11 +213,21 @@ PY
         error "Published stable GitHub Release v${TARGET_VERSION} is required for release-control-only changes."
         exit 1
     }
-    if [[ "$RELEASE_STATE" != "v${TARGET_VERSION} draft=false prerelease=false" ]]; then
-        error "Target v${TARGET_VERSION} is not the published stable release: ${RELEASE_STATE}"
+    LATEST_RELEASE_TAG=${RELEASE_STATE%% draft=*}
+    if [[ ! "$RELEASE_STATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\ draft=(true|false)\ prerelease=(true|false)$ ||
+          "$RELEASE_STATE" == *" draft=true "* || "$RELEASE_STATE" == *" prerelease=true" ]]; then
+        error "Latest GitHub Release is not a published stable release: ${RELEASE_STATE}"
         exit 1
     fi
-    success "Release-control-only change matches the published stable release v${TARGET_VERSION}."
+    if [[ "$RELEASE_STATE" != "v${TARGET_VERSION} draft=false prerelease=false" ]]; then
+        if ! ./scripts/release/check-version-increment.sh "$TARGET_VERSION" CHANGELOG.md "${LATEST_RELEASE_TAG#v}"; then
+            error "Release-control-only target v${TARGET_VERSION} failed the existing version increment check against ${LATEST_RELEASE_TAG}."
+            exit 1
+        fi
+        success "Release-control-only target v${TARGET_VERSION} passed the existing version increment check after ${LATEST_RELEASE_TAG}."
+    else
+        success "Release-control-only change matches the published stable release v${TARGET_VERSION}."
+    fi
 elif [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "post-release-host" || "$TASK_GATE_MODE" == "post-release-automated" ]]; then
     RELEASE_STATE=$(gh release view "v${TARGET_VERSION}" \
         --repo "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}" \
