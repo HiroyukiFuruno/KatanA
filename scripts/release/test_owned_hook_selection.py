@@ -73,6 +73,26 @@ class OwnedHookSelectionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIsNone(session.verified_source())
 
+    def test_verify_branch_runs_light_check_without_owner_receipt(self):
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/master", self.revision],
+                       cwd=self.root, check=True, env=self.environment)
+        subprocess.run(["git", "switch", "-c", "release/ci-fixture"],
+                       cwd=self.root, check=True, env=self.environment, capture_output=True)
+        with VerificationSession(self.root, self.revision) as session:
+            result = self.run_hook(session, "Cargo.lock")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNone(session.verified_source())
+        (self.root / "tracked.txt").write_text("trailing whitespace \n")
+        subprocess.run(["git", "add", "tracked.txt"], cwd=self.root, check=True, env=self.environment)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-qm", "bad whitespace"], cwd=self.root, check=True, env=self.environment)
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, check=True,
+                                  capture_output=True, text=True, env=self.environment).stdout.strip()
+        with VerificationSession(self.root, revision) as session:
+            result = self.run_hook(session, "Cargo.lock")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(session.verified_source())
+
     def test_excluded_quality_command_never_claims_execution(self):
         with VerificationSession(self.root, self.revision) as session:
             result = self.run_hook(session, "Cargo.lock", {"LEFTHOOK_EXCLUDE": "check-strict"})

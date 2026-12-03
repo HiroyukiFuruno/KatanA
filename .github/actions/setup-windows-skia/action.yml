@@ -1,0 +1,17 @@
+name: Set up Windows Skia tools
+description: Install a compatible Clang and enable long paths for Skia builds.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'llvm-22.1.8.exe'
+        $destination = Join-Path $env:RUNNER_TEMP 'llvm-22.1.8'
+        Invoke-WebRequest -Uri 'https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-win64.exe' -OutFile $installer
+        $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+        if ((Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant() -ne $expected) { throw 'LLVM checksum mismatch' }
+        $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "LLVM installer failed: $($process.ExitCode)" }
+        if (-not (Test-Path (Join-Path $destination 'bin/clang-cl.exe'))) { throw 'clang-cl is missing' }
+        "LLVM_HOME=$destination" >> $env:GITHUB_ENV
+        git config --global core.longpaths true

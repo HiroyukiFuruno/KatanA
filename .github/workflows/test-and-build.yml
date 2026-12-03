@@ -2,6 +2,24 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      os:
+        description: Runner for a selected test
+        type: choice
+        options: [ubuntu-latest, macos-latest, windows-latest]
+      package:
+        description: Workspace package for a selected test
+        type: string
+      test:
+        description: Full selected test name
+        type: string
+      integration_target:
+        description: Integration test target (empty for library tests)
+        type: string
+      office_worker:
+        description: Build Office worker for the selected test
+        type: boolean
+        default: false
   push:
     branches: [master]
     paths:
@@ -29,6 +47,49 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  selected-case:
+    name: Selected test
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'release/ci-') && inputs.test != ''
+    runs-on: ${{ inputs.os }}
+    env:
+      TEST_PACKAGE: ${{ inputs.package }}
+      TEST_NAME: ${{ inputs.test }}
+      TEST_TARGET: ${{ inputs.integration_target }}
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-windows-skia
+        if: runner.os == 'Windows'
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev gcc g++ pkg-config libdbus-1-dev
+      - name: Build Office worker
+        if: inputs.office_worker
+        shell: bash
+        run: |
+          cargo build --release --locked -p katana-ui --bin kdv-office-worker
+          name=kdv-office-worker
+          if [[ "$RUNNER_OS" == Windows ]]; then name="$name.exe"; fi
+          echo "KATANA_KDV_OFFICE_WORKER=$GITHUB_WORKSPACE/target/release/$name" >> "$GITHUB_ENV"
+      - name: Run selected test
+        shell: bash
+        run: |
+          [[ "$TEST_PACKAGE" =~ ^[a-zA-Z0-9_-]+$ ]]
+          [[ "$TEST_NAME" =~ ^[a-zA-Z0-9_:]+$ ]]
+          target=(--lib)
+          if [[ -n "$TEST_TARGET" ]]; then
+            [[ "$TEST_TARGET" =~ ^[a-zA-Z0-9_-]+$ ]]
+            target=(--test "$TEST_TARGET")
+          fi
+          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --list | grep -Fx "$TEST_NAME: test"
+          cargo test --locked -p "$TEST_PACKAGE" "${target[@]}" "$TEST_NAME" -- --exact --nocapture
+
   docs-scope:
     name: Change scope
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
@@ -85,6 +146,8 @@ jobs:
       #     fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.docs-scope.outputs.skip_product_checks != 'true' || (needs.docs-scope.outputs.verify_scratch == 'true' && matrix.os == 'ubuntu-latest')
+      - uses: ./.github/actions/setup-windows-skia
+        if: runner.os == 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'
       - name: Verify scratch management (Linux)
         if: needs.docs-scope.outputs.verify_scratch == 'true' && matrix.os == 'ubuntu-latest'
         run: |
@@ -369,6 +432,9 @@ jobs:
         run: echo 'Product checks are outside the verified change scope.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
+
+      - uses: ./.github/actions/setup-windows-skia
+        if: runner.os == 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'
 
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
