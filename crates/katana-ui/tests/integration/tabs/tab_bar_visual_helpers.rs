@@ -116,6 +116,14 @@ fn label_rects(
     harness: &egui_kittest::Harness<'_, katana_ui::shell::KatanaApp>,
     label: &str,
 ) -> Vec<egui::Rect> {
+    let label_rects: Vec<_> = harness
+        .get_all_by_role(egui::accesskit::Role::Label)
+        .filter(|node| node.value().as_deref() == Some(label))
+        .map(|node| node.rect())
+        .collect();
+    if !label_rects.is_empty() {
+        return label_rects;
+    }
     harness
         .query_all_by_label(label)
         .map(|node| node.rect())

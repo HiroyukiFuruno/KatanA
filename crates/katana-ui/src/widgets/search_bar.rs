@@ -135,45 +135,36 @@ impl<'a> SearchBar<'a> {
                 if let Some(color) = self.text_color {
                     text_edit = text_edit.text_color(color);
                 }
+                let accessibility_label = self
+                    .hint_text
+                    .as_ref()
+                    .map(|hint| hint.text().to_owned())
+                    .unwrap_or_else(|| {
+                        crate::i18n::I18nOps::get().search.command_global_search.clone()
+                    });
                 if let Some(hint) = self.hint_text.take() {
                     text_edit = text_edit.hint_text(hint);
                 }
                 let resp = ui.add(text_edit);
+                resp.widget_info(|| {
+                    egui::WidgetInfo::text_edit(
+                        ui.is_enabled(),
+                        self.params.query().to_string(),
+                        self.params.query().to_string(),
+                        accessibility_label.clone(),
+                    )
+                });
                 if resp.changed() {
                     changed = true;
                 }
                 text_response = Some(resp);
 
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), row_height),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        if has_toggles
-                            && let Some((match_case, match_word, use_regex)) = self.params.toggles()
-                        {
-                            toggle::render(ui, Icon::MatchCase, match_case, &mut changed);
-                            toggle::render(ui, Icon::WholeWord, match_word, &mut changed);
-                            toggle::render(ui, Icon::UseRegex, use_regex, &mut changed);
-                        }
-                        if !query_empty {
-                            let clear_response = ui.add(Icon::Close.button(ui, IconSize::Small));
-                            clear_response.widget_info(|| {
-                                egui::WidgetInfo::labeled(
-                                    egui::accesskit::Role::Button,
-                                    ui.is_enabled(),
-                                    crate::i18n::I18nOps::get()
-                                        .preview
-                                        .spreadsheet_filter
-                                        .clear
-                                        .clone(),
-                                )
-                            });
-                            if clear_response.clicked() {
-                                self.params.query_mut().clear();
-                                changed = true;
-                            }
-                        }
-                    },
+                toggle::render_controls(
+                    ui,
+                    &mut self.params,
+                    has_toggles,
+                    query_empty,
+                    &mut changed,
                 );
             });
             text_response.expect("TextEdit must be drawn")

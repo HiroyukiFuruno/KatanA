@@ -34,8 +34,16 @@ fn render_section_shapes(
     .expect("failed to read sample.md");
     let section_md = extract_section(&source, start_marker, end_marker);
 
+    render_markdown_shapes(&section_md, preview_width, preview_height)
+}
+
+fn render_markdown_shapes(
+    markdown: &str,
+    preview_width: f32,
+    preview_height: f32,
+) -> Vec<egui::epaint::Shape> {
     let mut pane = PreviewPane::default();
-    pane.update_markdown_sections(&section_md, Path::new("/tmp/sample_section.md"));
+    pane.update_markdown_sections(markdown, Path::new("/tmp/sample_section.md"));
 
     let ctx = egui::Context::default();
     let raw_input = egui::RawInput {
@@ -55,6 +63,59 @@ fn render_section_shapes(
     });
 
     flatten_clipped_shapes(&output.shapes)
+}
+
+fn assert_uniform_table_geometry(markdown: &str, markers: &[&str], expected_columns: usize) {
+    let shapes = render_markdown_shapes(markdown, 900.0, 500.0);
+    let texts = collect_text_bounds(&shapes);
+    let table = find_table_rect_for_markers(&shapes, &texts, markers);
+    let boundaries = vertical_boundaries_in_table(&shapes, table);
+    assert_eq!(
+        boundaries.len(),
+        expected_columns - 1,
+        "expected one separator between each of {expected_columns} columns"
+    );
+    let mut edges = Vec::with_capacity(expected_columns + 1);
+    edges.push(table.left());
+    edges.extend(boundaries);
+    edges.push(table.right());
+    let widths: Vec<_> = edges.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let min_width = widths.iter().copied().fold(f32::INFINITY, f32::min);
+    let max_width = widths.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        max_width - min_width <= 8.0,
+        "table frame and measured separators must agree for {expected_columns} columns: {widths:?}"
+    );
+    for marker in markers {
+        let text = find_text_bounds_contains(&texts, marker);
+        let column = col_for_text(text.rect, &edges)
+            .unwrap_or_else(|| panic!("header {marker:?} is outside all column boundaries"));
+        assert!(
+            text.rect.left() >= edges[column] - 1.0 && text.rect.right() <= edges[column + 1] + 1.0,
+            "header {marker:?} must remain inside its measured column: rect={:?}, edges={:?}",
+            text.rect,
+            edges
+        );
+    }
+}
+
+#[test]
+fn table_geometry_matches_actual_cells_for_two_three_and_four_columns() {
+    assert_uniform_table_geometry(
+        "| Name | Value |\n| --- | --- |\n| Alpha | One |\n| Beta | Two |",
+        &["Name", "Value", "Alpha"],
+        2,
+    );
+    assert_uniform_table_geometry(
+        "| Name | Value | Notes |\n| --- | --- | --- |\n| Alpha | One | Short |\n| Beta | Two | Brief |",
+        &["Name", "Value", "Notes"],
+        3,
+    );
+    assert_uniform_table_geometry(
+        "| Name | Value | Notes | State |\n| --- | --- | --- | --- |\n| Alpha | One | Short | Open |\n| Beta | Two | Brief | Done |",
+        &["Name", "Value", "Notes", "State"],
+        4,
+    );
 }
 
 fn render_tables_block_shapes(preview_width: f32) -> Vec<egui::epaint::Shape> {
