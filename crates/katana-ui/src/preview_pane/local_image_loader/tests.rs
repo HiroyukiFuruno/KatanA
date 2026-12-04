@@ -1,6 +1,15 @@
 use super::*;
 use std::time::Duration;
 
+impl LocalImageLoader {
+    pub(super) fn store_result(&self, key: RequestKey, image: Result<egui::ColorImage, String>) {
+        let source_bytes = image.as_ref().map_or(0, |image| {
+            image.pixels.len() * std::mem::size_of::<egui::Color32>()
+        });
+        self.store_result_with_source_bytes(key, image, source_bytes);
+    }
+}
+
 const TEST_BACKGROUND: egui::Color32 = crate::theme_bridge::WHITE;
 const LARGE_IMAGE_SIZE: [usize; 2] = [6000, 4000];
 

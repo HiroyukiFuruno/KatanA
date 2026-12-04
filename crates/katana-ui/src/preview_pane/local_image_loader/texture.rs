@@ -22,6 +22,7 @@ impl LocalImageLoader {
             path: path.to_path_buf(),
             background,
         };
+        let max_texture_side = ctx.input(|input| input.max_texture_side);
         if let Some(texture) = self.cached_texture(&key) {
             self.retry_watch(path);
             self.store_active_texture(key, texture.clone());
@@ -31,7 +32,7 @@ impl LocalImageLoader {
             self.retry_watch(path);
             return LocalTextureStatus::Ready(texture.clone());
         }
-        match self.request(path, background) {
+        match self.request_with_limit(path, background, max_texture_side) {
             LocalImageStatus::Ready(image) => self.build_texture(ctx, key, image, id),
             LocalImageStatus::Pending => LocalTextureStatus::Pending,
             LocalImageStatus::Failed(error) => LocalTextureStatus::Failed(error),
