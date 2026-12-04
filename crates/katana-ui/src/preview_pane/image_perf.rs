@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::fmt::Arguments;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -73,6 +74,25 @@ impl ImagePerf {
         }
     }
 
+    pub(crate) fn watch_event(
+        kind: &str,
+        rescan: bool,
+        event_path: Option<&Path>,
+        target_path: Option<&Path>,
+    ) {
+        if Self::enabled() {
+            Self::write(
+                "image_watch_event",
+                Path::new("<watcher>"),
+                format_args!(
+                    "kind={kind} rescan={rescan} event_path_id={} target_path_id={}",
+                    path_id(event_path),
+                    path_id(target_path),
+                ),
+            );
+        }
+    }
+
     pub(super) fn once(
         trace: Option<ImageRequestTrace>,
         stage: &'static str,
@@ -113,6 +133,15 @@ impl ImagePerf {
             ),
         );
     }
+}
+
+fn path_id(path: Option<&Path>) -> String {
+    let Some(path) = path else {
+        return "none".to_owned();
+    };
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 #[cfg(test)]
