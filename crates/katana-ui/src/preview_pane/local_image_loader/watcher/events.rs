@@ -14,12 +14,6 @@ pub(super) fn notify_overflow(targets: &Targets) {
     for owners in targets.values() {
         for target in owners {
             if let Some(owner) = target.owner.upgrade() {
-                crate::preview_pane::image_perf::ImagePerf::watch_event(
-                    "Overflow",
-                    true,
-                    None,
-                    Some(&target.requested_path),
-                );
                 send_event(
                     owner.as_ref(),
                     WatchEvent::Overflow(target.requested_path.clone(), target.generation),
@@ -30,12 +24,6 @@ pub(super) fn notify_overflow(targets: &Targets) {
 }
 
 pub(super) fn notify_event(event: notify::Event, targets: &mut Targets) {
-    crate::preview_pane::image_perf::ImagePerf::watch_event(
-        &format!("{:?}", event.kind),
-        event.need_rescan(),
-        event.paths.first().map(|path| path.as_path()),
-        None,
-    );
     if event.need_rescan() {
         notify_overflow(targets);
         return;
@@ -51,11 +39,11 @@ pub(super) fn notify_targets(kind: EventKind, paths: &[PathBuf], targets: &mut T
         return;
     }
     for path in paths {
-        notify_path(kind, path, matches!(kind, EventKind::Remove(_)), targets);
+        notify_path(path, matches!(kind, EventKind::Remove(_)), targets);
     }
 }
 
-fn notify_path(kind: EventKind, path: &Path, removed: bool, targets: &mut Targets) {
+fn notify_path(path: &Path, removed: bool, targets: &mut Targets) {
     let paths = match Registration::paths(path) {
         Ok(paths) => paths,
         Err(error) => {
@@ -72,12 +60,6 @@ fn notify_path(kind: EventKind, path: &Path, removed: bool, targets: &mut Target
             let Some(owner) = target.owner.upgrade() else {
                 continue;
             };
-            crate::preview_pane::image_perf::ImagePerf::watch_event(
-                &format!("{:?}", kind),
-                false,
-                Some(&path),
-                Some(&target.requested_path),
-            );
             send_event(
                 &owner,
                 WatchEvent::Changed(target.requested_path.clone(), target.generation),
