@@ -167,7 +167,7 @@ class WindowsTargetCacheIdentityTests(unittest.TestCase):
         def observed_version(command, command_root, command_environment):
             if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
                 self.assertEqual(command[0], str(root / "bin" / "clang-cl.exe"))
-                return "clang-cl version 22.1.8"
+                return f"clang version 22.1.8\nInstalledDir: {root / 'bin'}"
             return real_version(command, command_root, command_environment)
 
         with mock.patch("windows_target_cache_identity._version", side_effect=observed_version):
@@ -178,15 +178,31 @@ class WindowsTargetCacheIdentityTests(unittest.TestCase):
         with mock.patch("windows_target_cache_identity._version", side_effect=observed_version):
             first = build_cache_key(root, environment, "dev", (), ("workspace",))
 
+        def same_version_different_path(command, command_root, command_environment):
+            if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
+                return f"clang version 22.1.8\nInstalledDir: {root / 'other-bin'}"
+            return real_version(command, command_root, command_environment)
+
+        with mock.patch("windows_target_cache_identity._version", side_effect=same_version_different_path):
+            same_version = build_cache_key(root, environment, "dev", (), ("workspace",))
+        self.assertEqual(first, same_version)
+
         def changed_version(command, command_root, command_environment):
             if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
                 self.assertEqual(command[0], str(root / "bin" / "clang-cl.exe"))
-                return "clang-cl version 22.1.9"
+                return f"clang version 22.1.9\nInstalledDir: {root / 'other-bin'}"
             return real_version(command, command_root, command_environment)
 
         with mock.patch("windows_target_cache_identity._version", side_effect=changed_version):
             second = build_cache_key(root, environment, "dev", (), ("workspace",))
         self.assertNotEqual(first, second)
+        def installed_dir_only(command, command_root, command_environment):
+            if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
+                return f"InstalledDir: {root / 'bin'}"
+            return real_version(command, command_root, command_environment)
+
+        with mock.patch("windows_target_cache_identity._version", side_effect=installed_dir_only):
+            self.assertFalse(cache_identity(root, environment, "dev", (), ("workspace",))["cache_eligible"])
         missing = {**environment, "LLVM_HOME": str(root / "missing")}
         self.assertFalse(cache_identity(root, missing, "dev", (), ("workspace",))["cache_eligible"])
 

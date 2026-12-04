@@ -93,7 +93,17 @@ def _llvm_version(environment: dict[str, str], root: Path) -> str | None:
     if not llvm_home:
         return None
     clang_cl = Path(llvm_home) / "bin" / "clang-cl.exe"
-    return _version([str(clang_cl), "--version"], root, environment)
+    output = _version([str(clang_cl), "--version"], root, environment)
+    lines = output.splitlines()
+    if not any(line.startswith("clang version ") for line in lines):
+        raise ValueError("clang-cl version is unavailable")
+    normalized = "\n".join(
+        "InstalledDir: <redacted>" if line.startswith("InstalledDir:") else line
+        for line in lines
+    ).strip()
+    if not normalized:
+        raise ValueError("clang-cl version is unavailable")
+    return normalized
 
 
 def _source_stable(before: dict, root: Path) -> bool:
