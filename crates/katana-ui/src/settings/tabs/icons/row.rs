@@ -16,6 +16,7 @@ impl IconsRowOps {
             &format!("vendor_{}", icon_name),
             current_vendor.clone(),
         )
+        .accessible_label(icon_name)
         .show(ui, |ui| {
             let is_selected = current_vendor == "default";
             let default_label = crate::i18n::I18nOps::get()
@@ -119,6 +120,9 @@ impl IconsRowOps {
             btn = btn.frame(true).fill(ThemeBridgeOps::rgba_to_color32(rgba));
         }
 
-        ui.add(btn);
+        let response = ui.add(btn);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, ui.is_enabled(), icon.name())
+        });
     }
 }

@@ -54,7 +54,15 @@ fn painter_content_is_exposed_as_read_only_accessible_labels() {
     let mut surface = CanvasTest::surface();
     let harness = Harness::builder()
         .with_size(egui::vec2(800.0, 600.0))
-        .build_ui(move |ui| surface.show(ui, &CanvasTest::labels()));
+        .build_ui(move |ui| {
+            crate::font_loader::SystemFontLoader::setup_fonts(
+                ui.ctx(),
+                katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                None,
+                None,
+            );
+            surface.show(ui, &CanvasTest::labels());
+        });
     for label in [
         "**Markdown**",
         "example.md",

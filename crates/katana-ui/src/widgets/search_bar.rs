@@ -3,6 +3,7 @@ use eframe::egui;
 
 mod layout;
 mod params;
+mod toggle;
 
 use params::SearchParamsRef;
 
@@ -105,12 +106,19 @@ impl<'a> SearchBar<'a> {
                     ui.spacing_mut().item_spacing.x = layout::ITEM_SPACING;
                 let icon_slot_width = ui.spacing().icon_width;
                 if self.show_search_icon {
-                    ui.add_sized(
+                    let icon_response = ui.add_sized(
                         [icon_slot_width, row_height],
                         Icon::Search
                             .image(IconSize::Small)
                             .tint(ui.visuals().text_color().gamma_multiply(ICON_OPACITY)),
                     );
+                    icon_response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::accesskit::Role::Image,
+                            ui.is_enabled(),
+                            crate::i18n::I18nOps::get().search.command_global_search.clone(),
+                        )
+                    });
                 } else {
                     /* WHY: Preserve text alignment when the icon is hidden. */
                     ui.add_space(icon_slot_width);
@@ -143,14 +151,27 @@ impl<'a> SearchBar<'a> {
                         if has_toggles
                             && let Some((match_case, match_word, use_regex)) = self.params.toggles()
                         {
-                            Self::toggle_button(ui, Icon::MatchCase, match_case, &mut changed);
-                            Self::toggle_button(ui, Icon::WholeWord, match_word, &mut changed);
-                            Self::toggle_button(ui, Icon::UseRegex, use_regex, &mut changed);
+                            toggle::render(ui, Icon::MatchCase, match_case, &mut changed);
+                            toggle::render(ui, Icon::WholeWord, match_word, &mut changed);
+                            toggle::render(ui, Icon::UseRegex, use_regex, &mut changed);
                         }
-                        if !query_empty && ui.add(Icon::Close.button(ui, IconSize::Small)).clicked()
-                        {
-                            self.params.query_mut().clear();
-                            changed = true;
+                        if !query_empty {
+                            let clear_response = ui.add(Icon::Close.button(ui, IconSize::Small));
+                            clear_response.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::accesskit::Role::Button,
+                                    ui.is_enabled(),
+                                    crate::i18n::I18nOps::get()
+                                        .preview
+                                        .spreadsheet_filter
+                                        .clear
+                                        .clone(),
+                                )
+                            });
+                            if clear_response.clicked() {
+                                self.params.query_mut().clear();
+                                changed = true;
+                            }
                         }
                     },
                 );
@@ -174,15 +195,5 @@ impl<'a> SearchBar<'a> {
             final_resp.mark_changed();
         }
         final_resp
-    }
-
-    fn toggle_button(ui: &mut egui::Ui, icon: Icon, is_active: &mut bool, changed: &mut bool) {
-        if ui
-            .add(icon.selected_button(ui, IconSize::Small, *is_active))
-            .clicked()
-        {
-            *is_active = !*is_active;
-            *changed = true;
-        }
     }
 }

@@ -1,3 +1,25 @@
+fn run_language_change_test_in_child(test_name: &str, marker: &str) -> bool {
+    if std::env::var_os(marker).is_some() {
+        return false;
+    }
+
+    let isolated = tempfile::tempdir().expect("isolated language test environment");
+    let executable = std::env::current_exe().expect("test executable");
+    let status = katana_core::system::ProcessService::create_command(
+        executable.to_str().expect("UTF-8 test executable"),
+    )
+        .args([test_name, "--exact"])
+        .env(marker, "1")
+        .env("KATANA_CONFIG_DIR", isolated.path())
+        .env("TMPDIR", isolated.path())
+        .env("TEMP", isolated.path())
+        .env("TMP", isolated.path())
+        .status()
+        .expect("run isolated language test");
+    assert!(status.success());
+    true
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -777,11 +799,18 @@ mod tests {
 
     #[test]
     fn process_action_change_language_sets_language() {
+        if run_language_change_test_in_child(
+            "shell::tests::process_action_change_language_sets_language",
+            "KATANA_LANGUAGE_CHANGE_TEST_ISOLATED",
+        ) {
+            return;
+        }
         let mut app = make_app();
         app.process_action(
             &egui::Context::default(),
             AppAction::ChangeLanguage("ja".to_string()),
         );
+        assert_eq!(crate::i18n::I18nOps::get_language(), "ja");
     }
 
     #[test]
@@ -1229,6 +1258,12 @@ mod tests_extra {
 
     #[test]
     fn change_language_save_error_does_not_panic() {
+        if run_language_change_test_in_child(
+            "shell::tests_extra::change_language_save_error_does_not_panic",
+            "KATANA_LANGUAGE_SAVE_ERROR_TEST_ISOLATED",
+        ) {
+            return;
+        }
         let mut app = make_app_with_failing_repo();
         app.process_action(
             &egui::Context::default(),

@@ -1,6 +1,8 @@
 /* WHY: Operations for rendering icon-related popups and the preview grid. */
 pub(crate) struct IconsPopupsOps;
 
+mod save;
+
 const ICON_SAVE_DIALOG_WIDTH: f32 = 400.0;
 const ICON_SAVE_INPUT_WIDTH: f32 = 260.0;
 
@@ -35,6 +37,14 @@ impl IconsPopupsOps {
                                 egui::TextEdit::singleline(&mut preset_name)
                                     .desired_width(ICON_SAVE_INPUT_WIDTH),
                             );
+                            response.widget_info(|| {
+                                egui::WidgetInfo::text_edit(
+                                    ui.is_enabled(),
+                                    preset_name.clone(),
+                                    preset_name.clone(),
+                                    i18n.settings.icons.preset_name.clone(),
+                                )
+                            });
                             response.request_focus();
                         })
                         .show(ui);
@@ -42,7 +52,7 @@ impl IconsPopupsOps {
                     crate::widgets::AlignCenter::new()
                         .shrink_to_fit(true)
                         .content(|ui| {
-                            Self::render_save_buttons(ui, state, &preset_name, &mut close_dialog);
+                            save::render_buttons(ui, state, &preset_name, &mut close_dialog);
                         })
                         .show(ui);
                 });
@@ -57,52 +67,6 @@ impl IconsPopupsOps {
                 });
             }
         }
-    }
-
-    fn render_save_buttons(
-        ui: &mut egui::Ui,
-        state: &mut crate::app_state::AppState,
-        preset_name: &str,
-        close_dialog: &mut bool,
-    ) {
-        let i18n = crate::i18n::I18nOps::get();
-        if ui.button(&i18n.action.cancel).clicked() {
-            *close_dialog = true;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(&i18n.action.save).clicked() && !preset_name.is_empty() {
-                Self::save_preset(state, preset_name);
-                *close_dialog = true;
-            }
-        });
-    }
-
-    fn save_preset(state: &mut crate::app_state::AppState, preset_name: &str) {
-        let mut icon_settings = state.config.settings.settings().icon.clone();
-        if let Some(existing) = icon_settings
-            .custom_presets
-            .iter_mut()
-            .find(|preset| preset.name == preset_name)
-        {
-            existing.overrides = icon_settings.active_overrides.clone();
-        } else {
-            icon_settings
-                .custom_presets
-                .push(katana_platform::settings::types::icon::IconPreset {
-                    name: preset_name.to_string(),
-                    overrides: icon_settings.active_overrides.clone(),
-                });
-        }
-        icon_settings.active_preset = Some(preset_name.to_string());
-        icon_settings.preset_state.select_user(preset_name);
-        icon_settings.preset_state.sync_user_preset_names(
-            icon_settings
-                .custom_presets
-                .iter()
-                .map(|preset| &preset.name),
-        );
-        state.config.settings.settings_mut().icon = icon_settings;
-        let _ = state.config.try_save_settings();
     }
 
     /* WHY: Renders a collapsible grid of all available icons grouped by vendor. */

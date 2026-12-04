@@ -1,5 +1,3 @@
-use eframe::egui;
-
 use super::font_test_support::{
     font_lease, paint_and_capture, paint_frame_and_capture, resolve_face, styled_cell,
 };
@@ -63,14 +61,14 @@ fn regular_face_is_used_for_styled_faux_fallback() {
 }
 
 #[test]
-fn same_frame_face_registration_falls_back_until_next_frame() {
+fn same_frame_face_registration_is_available_immediately() {
     let (family, _, path) = crate::font_loader::office_faces::installed_regular_bold_pair();
     let face = resolve_face(&family, &path, true, false);
     let context = crate::test_ui::Context::default();
     let mut lease = font_lease(&context, &[]);
     let mut frame = super::super::painter_tests::grid_surface();
     frame.cells[0] = styled_cell(&family, true, false);
-    assert_same_frame_fallback(&context, &mut lease, &face, &frame);
+    assert_same_frame_bold(&context, &mut lease, &face, &family, &frame);
     assert_next_frame_bold(&context, &lease, &family, &frame);
 }
 
@@ -107,10 +105,11 @@ fn mixed_style_uses_real_italic_and_synthesizes_only_bold() {
     assert!(meshes > 0);
 }
 
-fn assert_same_frame_fallback(
+fn assert_same_frame_bold(
     context: &crate::test_ui::Context,
     lease: &mut crate::font_loader::office_font_leases::DocumentFontLease,
     face: &crate::font_loader::office_faces::ResolvedFontFace,
+    family: &str,
     frame: &katana_document_viewer::DocumentGridSurfaceFrame,
 ) {
     let output = context.run_ui(super::font_test_support::frame_input(), |ui| {
@@ -118,10 +117,12 @@ fn assert_same_frame_fallback(
         super::font_test_support::paint_grid(ui, frame, Some(lease));
     });
     let galleys = super::font_test_support::galleys(&output.shapes);
-    assert_eq!(galleys.len(), 2);
+    assert_eq!(galleys.len(), 1);
     assert_eq!(
         galleys[0].job.sections[0].format.font_id.family,
-        egui::FontFamily::Proportional
+        lease
+            .family_for(family, true, false)
+            .expect("leased bold face")
     );
 }
 

@@ -38,6 +38,18 @@ impl ThemeEditorModalOps {
                             egui::TextEdit::singleline(&mut name)
                                 .desired_width(THEME_SAVE_INPUT_WIDTH),
                         );
+                        re.widget_info(|| {
+                            egui::WidgetInfo::text_edit(
+                                ui.is_enabled(),
+                                name.clone(),
+                                name.clone(),
+                                crate::i18n::I18nOps::get()
+                                    .settings
+                                    .theme
+                                    .theme_name_label
+                                    .clone(),
+                            )
+                        });
                         re.request_focus();
                         if re.changed() {
                             ui.data_mut(|d| d.insert_temp(name_id, name.clone()));

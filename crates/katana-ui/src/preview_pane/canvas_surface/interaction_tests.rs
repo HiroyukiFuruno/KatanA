@@ -55,6 +55,12 @@ fn actual_fit_button_restores_graph_center_after_pan() {
     let mut harness = Harness::builder()
         .with_size(egui::vec2(800.0, 600.0))
         .build_ui(move |ui| {
+            crate::font_loader::SystemFontLoader::setup_fonts(
+                ui.ctx(),
+                katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                None,
+                None,
+            );
             shared.borrow_mut().show(ui, &CanvasTest::labels());
         });
     let expected_center = surface.borrow().view_rect().center();

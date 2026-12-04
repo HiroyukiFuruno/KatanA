@@ -161,14 +161,21 @@ impl ExplorerSidebarItems {
         );
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                crate::i18n::I18nOps::get().search.modal_title.clone(),
+                egui::Role::Image,
+                ui.is_enabled(),
+                crate::i18n::I18nOps::get().help.shortcut_search.clone(),
             )
         });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(crate::i18n::I18nOps::get().search.modal_title.clone());
+        interact_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                ui.is_enabled(),
+                crate::i18n::I18nOps::get().search.modal_title.clone(),
+            )
+        });
         if interact_resp.clicked() {
             app.pending_action = crate::app_state::AppAction::ToggleSearchModal;
             app.state.layout.active_rail_popup = None;
