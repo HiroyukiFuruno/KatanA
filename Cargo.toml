@@ -30,7 +30,7 @@ egui_commonmark_backend = { path = "vendor/egui_commonmark_upstream/egui_commonm
 
 # Markdown
 comrak = { version = "0.59", default-features = false, features = ["shortcodes"] }
-katana-document-viewer = "=0.5.13"
+katana-document-viewer = "=0.5.14"
 katana-render-runtime = "=0.4.24"
 katana-markdown-model = "0.2.4"
 katana-ast-lint = "0.5.3"

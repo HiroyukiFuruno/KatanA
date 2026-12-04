@@ -4573,13 +4573,13 @@ dependencies = [
 
 [[package]]
 name = "katana-document-viewer"
-version = "0.5.13"
+version = "0.5.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62bac61ba8536a025b87a06ceee165bfa59f9596d348cb59024b2216408f3c29"
+checksum = "9abaa8330418059276e6f4fb73d28155fd52a069876240859c7c1969352987b9"
 dependencies = [
  "cap-std",
  "cosmic-text",
- "epaint_default_fonts 0.37.0",
+ "epaint_default_fonts 0.38.0",
  "flate2",
  "hayro 0.9.0",
  "image",
@@ -4606,7 +4606,7 @@ dependencies = [
  "tiny-skia 0.12.0",
  "tracing",
  "which",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "xmltree",
  "zip",
 ]
@@ -4821,9 +4821,9 @@ dependencies = [
 
 [[package]]
 name = "katana-ui-core"
-version = "0.7.0"
+version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6375b7be53ad12467612f4e4edfe1f3309ae4c398e461eb22bbca5530ec0d6ac"
+checksum = "522e7f261dcd2b54700bf5ba0d1df9b919a3a4d00520058c16b03c15f8492d06"
 dependencies = [
  "serde",
  "serde_json",
@@ -8203,9 +8203,9 @@ dependencies = [
 
 [[package]]
 name = "sysinfo"
-version = "0.40.4"
+version = "0.40.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e80749408e2d8bec0ffa303012cf4e1b3b355f4a09087b4fdf7473680f6a2de"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
  "memchr",
