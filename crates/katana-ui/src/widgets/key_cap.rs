@@ -50,7 +50,7 @@ impl KeyCapOps {
 
         /* WHY: The theme's code_bg_color can be transparent or identical to the panel background.
         Derive a visible badge colour from text_color to always look like a raised key. */
-        let mut bg = ui.visuals().code_bg_color;
+        let mut bg = ui.visuals().extreme_bg_color;
         if bg.a() < MIN_VISIBLE_ALPHA
             || bg == ui.visuals().window_fill
             || bg == ui.visuals().panel_fill

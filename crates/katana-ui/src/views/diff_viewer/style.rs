@@ -47,7 +47,7 @@ impl DiffViewerPalette {
             secondary_text: ui.visuals().widgets.inactive.fg_stroke.color,
             removed_text: ui.visuals().error_fg_color,
             added_text: ui.visuals().hyperlink_color,
-            normal_background: ui.visuals().code_bg_color,
+            normal_background: ui.visuals().extreme_bg_color,
             removed_background: ui.visuals().faint_bg_color,
             added_background: ui.visuals().selection.bg_fill,
             removed_highlight_background: change_highlight_background(FALLBACK_REMOVED_HIGHLIGHT),

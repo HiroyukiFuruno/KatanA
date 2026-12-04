@@ -42,8 +42,8 @@ fn worker_fits_large_source_before_ready_result() {
         loader.poll(0);
         match loader.request_with_limit(&path, crate::theme_bridge::WHITE, 1_024) {
             LocalImageStatus::Ready(image) => {
-                assert_eq!(image.size, [1_024, 1]);
-                assert_eq!(image.source_size, egui::vec2(4_096.0, 4.0));
+                assert_eq!(image.size(), [1_024, 1]);
+                assert_eq!(image.source_size(), egui::vec2(4_096.0, 4.0));
                 break;
             }
             LocalImageStatus::Failed(error) => panic!("decode failed: {error}"),
@@ -70,7 +70,7 @@ fn repository_png_that_crashed_startup_fits_the_real_device_limit() {
         None,
     )
     .expect("decode the actual reported PNG");
-    assert_eq!(image.size, [1280, 19067]);
+    assert_eq!(image.size(), [1280, 19067]);
     let context = egui::Context::default();
     context.input_mut(|input| input.max_texture_side = 8192);
     let texture = LocalImageTexture::load(&context, "startup-regression".into(), Arc::new(image));
@@ -87,7 +87,7 @@ fn fitting_preserves_premultiplied_alpha_and_original_source_size() {
     let context = egui::Context::default();
     context.input_mut(|input| input.max_texture_side = 32);
     let sample = egui::ColorImage::from_rgba_unmultiplied([1, 1], &[160, 80, 40, 128]);
-    let pixel = sample.pixels[0];
+    let pixel = sample.pixels()[0];
     let source = Arc::new(egui::ColorImage::filled([2, 64], pixel));
     let texture = LocalImageTexture::load(&context, "alpha-regression".into(), source);
     assert_eq!(texture.size(), [1, 32]);
@@ -95,6 +95,6 @@ fn fitting_preserves_premultiplied_alpha_and_original_source_size() {
     let mut delta = context.tex_manager().write().take_delta();
     let upload = delta.set.get(&texture.id()).unwrap().last().unwrap();
     let egui::ImageData::Color(image) = &upload.image;
-    assert!(image.pixels.iter().all(|actual| *actual == pixel));
+    assert!(image.pixels().iter().all(|actual| *actual == pixel));
     delta.clear();
 }

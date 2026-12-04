@@ -36,7 +36,7 @@ impl SystemFontLoader {
             .fonts
             .font_data
             .values()
-            .map(|font| font.font.len())
+            .map(|font| font.font.as_ref().as_ref().len())
             .sum::<usize>();
         crate::debug_log::DebugLog::write(
             "ui_fonts_loaded",

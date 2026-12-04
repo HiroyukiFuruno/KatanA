@@ -123,7 +123,7 @@ impl FontLookupWorker {
                     face.italic,
                     face.path.display(),
                     face.face_index,
-                    face.payload.font.len()
+                    face.payload.font.as_ref().as_ref().len()
                 ),
             );
         }

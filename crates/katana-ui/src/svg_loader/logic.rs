@@ -296,11 +296,11 @@ mod tests {
         x_max: usize,
         y_max: usize,
     ) -> Vec<egui::Color32> {
-        let width = image.size[0];
+        let width = image.size()[0];
         let mut pixels = Vec::new();
         for y in y_min..=y_max {
             for x in x_min..=x_max {
-                pixels.push(image.pixels[y * width + x]);
+                pixels.push(image.pixels()[y * width + x]);
             }
         }
         pixels
@@ -322,8 +322,8 @@ mod tests {
             &sample_options(),
         )
         .expect("rasterize with Width hint");
-        assert_eq!(image.size[0], 200);
-        assert_eq!(image.size[1], 100);
+        assert_eq!(image.size()[0], 200);
+        assert_eq!(image.size()[1], 100);
     }
 
     #[test]
@@ -334,8 +334,8 @@ mod tests {
             &sample_options(),
         )
         .expect("rasterize with Height hint");
-        assert_eq!(image.size[0], 200);
-        assert_eq!(image.size[1], 100);
+        assert_eq!(image.size()[0], 200);
+        assert_eq!(image.size()[1], 100);
     }
 
     #[test]
@@ -350,8 +350,8 @@ mod tests {
             &sample_options(),
         )
         .expect("rasterize with Size hint (maintain AR)");
-        assert_eq!(image.size[0], 200);
-        assert_eq!(image.size[1], 100);
+        assert_eq!(image.size()[0], 200);
+        assert_eq!(image.size()[1], 100);
     }
 
     #[test]
@@ -366,8 +366,8 @@ mod tests {
             &sample_options(),
         )
         .expect("rasterize with Size hint (height constrained)");
-        assert_eq!(image.size[0], 100);
-        assert_eq!(image.size[1], 50);
+        assert_eq!(image.size()[0], 100);
+        assert_eq!(image.size()[1], 50);
     }
 
     #[test]
@@ -382,8 +382,8 @@ mod tests {
             &sample_options(),
         )
         .expect("rasterize with Size hint (no AR)");
-        assert_eq!(image.size[0], 300);
-        assert_eq!(image.size[1], 150);
+        assert_eq!(image.size()[0], 300);
+        assert_eq!(image.size()[1], 150);
     }
 
     #[test]
@@ -519,8 +519,8 @@ mod tests {
             .expect("svg should load from included bytes");
         match result {
             ImagePoll::Ready { image } => {
-                assert!(image.size[0] > 0);
-                assert!(image.size[1] > 0);
+                assert!(image.size()[0] > 0);
+                assert!(image.size()[1] > 0);
             }
             ImagePoll::Pending { .. } => panic!("expected Ready on first load"),
         }

@@ -33,7 +33,7 @@ pub(super) fn wait_ready(
     while Instant::now() < deadline {
         loader.poll(frame);
         if let LocalImageStatus::Ready(image) = loader.request(path, background)
-            && image.pixels.first().map(egui::Color32::to_array) == Some(expected)
+            && image.pixels().first().map(egui::Color32::to_array) == Some(expected)
         {
             return;
         }

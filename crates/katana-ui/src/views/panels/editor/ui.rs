@@ -126,7 +126,7 @@ impl<'a> EditorContent<'a> {
                 scroll,
                 output.inner.content_size.y,
                 output.inner.inner_rect.height(),
-                output.inner.state.offset.y,
+                output.inner.state.offset().y,
                 consuming_preview,
                 SCROLL_SYNC_DEAD_ZONE,
                 anchors,

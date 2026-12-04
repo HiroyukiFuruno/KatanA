@@ -14,7 +14,7 @@ impl ToggleOps {
             response.mark_changed();
         }
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, "")
+            egui::WidgetInfo::selected(egui::WidgetType::CheckBox, ui.is_enabled(), *on, "")
         });
 
         Self::paint_switch(ui, rect, &response, *on);
@@ -96,7 +96,7 @@ impl<'a> egui::Widget for LabeledToggle<'a> {
         }
 
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *self.on, "")
+            egui::WidgetInfo::selected(egui::WidgetType::CheckBox, ui.is_enabled(), *self.on, "")
         });
 
         if response.hovered() {

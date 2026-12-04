@@ -13,7 +13,7 @@ fn standalone_payload_moves_its_original_allocation_once() {
     let mut payload = FacePayload::new(bytes);
     assert!(payload.take_face(1).is_err());
     let face = payload.take_face(0).expect("standalone face");
-    assert_eq!(face.font.as_ptr(), pointer);
+    assert_eq!(face.font.as_ref().as_ref().as_ptr(), pointer);
     assert_eq!(face.index, 0);
     assert!(payload.take_face(0).is_err());
 }

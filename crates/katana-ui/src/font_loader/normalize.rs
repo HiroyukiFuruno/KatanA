@@ -2,7 +2,9 @@ use egui::{FontDefinitions, FontFamily};
 
 use super::types::{NormalizeFonts, SystemFontLoader};
 
-const MONO_FALLBACK_Y_OFFSET_FACTOR: f32 = 0.40;
+/* WHY: egui 0.38 rasterizes the CJK fallback baseline lower than the primary
+ * monospace face; align the fallback at the same visual baseline. */
+const MONO_FALLBACK_Y_OFFSET_FACTOR: f32 = 0.20;
 pub(super) const MONO_PRIMARY_Y_OFFSET_FACTOR: f32 = -0.15;
 pub(super) const MARKDOWN_PROPORTIONAL_Y_OFFSET_FACTOR: f32 = 0.0;
 /* WHY: Proportional font descender space causes text to appear ~3px above visual center. */

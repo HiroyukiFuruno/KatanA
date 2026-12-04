@@ -45,7 +45,10 @@ impl<'a> Accordion<'a> {
 
         let label_text = self.label.text();
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, true, label_text)
+            egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label_text)
+        });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_expanded(state.is_open());
         });
 
         super::render::AccordionRenderer::render_background(self.active, ui, &rect, &response);

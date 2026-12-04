@@ -1,5 +1,7 @@
 use egui::ViewportBuilder;
 
+const PLACE_AFTER_CREATION: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
 /// Can be used to store native window settings (position and size).
 #[derive(Clone, Copy, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -10,6 +12,10 @@ pub struct WindowSettings {
 
     /// Position of window frame/titlebar in physical pixels.
     outer_position_pixels: Option<egui::Pos2>,
+
+    /// 保存時のwindow scale factor。異なる倍率のmonitorへ復元する座標換算に使う。
+    #[cfg_attr(feature = "serde", serde(default = "default_scale_factor"))]
+    scale_factor: f32,
 
     fullscreen: bool,
 
@@ -39,6 +45,8 @@ impl WindowSettings {
             inner_position_pixels,
             outer_position_pixels,
 
+            scale_factor: window.scale_factor() as f32,
+
             fullscreen: window.fullscreen().is_some(),
             maximized: window.is_maximized(),
 
@@ -49,14 +57,13 @@ impl WindowSettings {
         }
     }
 
-    pub fn inner_size_points(&self) -> Option<egui::Vec2> {
-        self.inner_size_points
+    pub fn inner_size_points(&self) -> egui::Vec2 {
+        self.inner_size_points.unwrap_or_default()
     }
 
     pub fn initialize_viewport_builder(
         &self,
         egui_zoom_factor: f32,
-        event_loop: &winit::event_loop::ActiveEventLoop,
         mut viewport_builder: ViewportBuilder,
     ) -> ViewportBuilder {
         profiling::function_scope!();
@@ -69,33 +76,65 @@ impl WindowSettings {
             self.outer_position_pixels
         };
         if let Some(pos) = pos_px {
-            let monitor_scale_factor = if let Some(inner_size_points) = self.inner_size_points {
-                find_active_monitor(egui_zoom_factor, event_loop, inner_size_points, &pos)
-                    .map_or(1.0, |monitor| monitor.scale_factor() as f32)
-            } else {
-                1.0
-            };
-
-            let scaled_pos = pos / (egui_zoom_factor * monitor_scale_factor);
+            let scaled_pos = position_in_points(pos, egui_zoom_factor, self.scale_factor);
             viewport_builder = viewport_builder.with_position(scaled_pos);
         }
 
         if let Some(inner_size_points) = self.inner_size_points {
-            viewport_builder = viewport_builder
-                .with_inner_size(inner_size_points)
-                .with_fullscreen(self.fullscreen)
-                .with_maximized(self.maximized);
+            viewport_builder = viewport_builder.with_inner_size(inner_size_points);
+            viewport_builder = if PLACE_AFTER_CREATION {
+                viewport_builder
+                    .with_fullscreen(false)
+                    .with_maximized(false)
+            } else {
+                viewport_builder
+                    .with_fullscreen(self.fullscreen)
+                    .with_maximized(self.maximized)
+            };
         }
 
         viewport_builder
     }
 
     pub fn initialize_window(&self, window: &winit::window::Window) {
-        if cfg!(target_os = "macos") {
-            // Mac sometimes has problems restoring the window to secondary monitors
-            // using only `WindowBuilder::with_position`, so we need this extra step:
+        if PLACE_AFTER_CREATION {
             if let Some(pos) = self.outer_position_pixels {
-                window.set_outer_position(winit::dpi::PhysicalPosition { x: pos.x, y: pos.y });
+                if cfg!(target_os = "macos") {
+                    window.set_outer_position(winit::dpi::LogicalPosition::new(
+                        pos.x / self.scale_factor.max(1.0),
+                        pos.y / self.scale_factor.max(1.0),
+                    ));
+                } else {
+                    window.set_outer_position(winit::dpi::PhysicalPosition { x: pos.x, y: pos.y });
+                }
+            }
+            if self.fullscreen && cfg!(target_os = "macos") {
+                window.set_maximized(true);
+            } else if self.fullscreen {
+                window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+            } else if self.maximized {
+                window.set_maximized(true);
+            }
+        }
+    }
+
+    /// Call once the first frame is painted, right before showing the window.
+    pub fn before_first_show(&self, window: &winit::window::Window) {
+        if cfg!(target_os = "macos") && self.fullscreen {
+            // macOS enters fullscreen only after the window is visible.
+            window.set_maximized(false);
+            window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// Call right after showing the window for the first time.
+    pub fn after_first_show(&self, window: &winit::window::Window) {
+        // X11 window managers ignore requests made while the window is hidden.
+        if is_x11(window) {
+            if self.fullscreen {
+                window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+            } else if self.maximized {
+                window.set_maximized(true);
             }
         }
     }
@@ -180,6 +219,47 @@ fn monitor_rect_px(monitor: &winit::monitor::MonitorHandle) -> egui::Rect {
         egui::pos2(pos.x as f32, pos.y as f32),
         egui::vec2(size.width as f32, size.height as f32),
     )
+}
+
+#[cfg(feature = "serde")]
+fn default_scale_factor() -> f32 {
+    1.0
+}
+
+#[cfg(feature = "x11")]
+fn is_x11(window: &winit::window::Window) -> bool {
+    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+
+    matches!(
+        window.window_handle().map(|handle| handle.as_raw()),
+        Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_))
+    )
+}
+
+#[cfg(not(feature = "x11"))]
+fn is_x11(_window: &winit::window::Window) -> bool {
+    false
+}
+
+fn position_in_points(pos: egui::Pos2, egui_zoom_factor: f32, scale_factor: f32) -> egui::Pos2 {
+    pos / (egui_zoom_factor * scale_factor.max(1.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position_in_points;
+
+    #[test]
+    fn restore_position_uses_saved_monitor_scale_factor() {
+        assert_eq!(
+            position_in_points(egui::pos2(1920.0, 1080.0), 1.0, 2.0),
+            egui::pos2(960.0, 540.0)
+        );
+        assert_eq!(
+            position_in_points(egui::pos2(1920.0, 1080.0), 1.25, 1.5),
+            egui::pos2(1024.0, 576.0)
+        );
+    }
 }
 
 fn clamp_pos_to_monitors(

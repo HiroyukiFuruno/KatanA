@@ -129,6 +129,8 @@ fn request(family: &str, bold: bool, italic: bool) -> FontFaceRequest {
 fn embedded_font() -> Vec<u8> {
     FontDefinitions::default().font_data["Ubuntu-Light"]
         .font
+        .as_ref()
+        .as_ref()
         .to_vec()
 }
 

@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 pub(super) type CachedResult = Result<Arc<egui::ColorImage>, DecodeFailure>;
 
 pub(super) fn result_bytes(image: &CachedResult) -> usize {
-    image.as_ref().map_or(0, |image| {
-        image.pixels.len() * std::mem::size_of::<egui::Color32>()
-    })
+    image
+        .as_ref()
+        .map_or(0, |image| std::mem::size_of_val(image.pixels()))
 }
 
 #[derive(Clone)]

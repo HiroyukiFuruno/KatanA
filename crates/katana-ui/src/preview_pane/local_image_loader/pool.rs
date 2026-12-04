@@ -73,9 +73,9 @@ impl Work {
             &cancellation,
             trace,
         );
-        let source_bytes = image.as_ref().map_or(0, |image| {
-            image.pixels.len() * std::mem::size_of::<egui::Color32>()
-        });
+        let source_bytes = image
+            .as_ref()
+            .map_or(0, |image| std::mem::size_of_val(image.pixels()));
         if cancellation.check().is_err() {
             return;
         }

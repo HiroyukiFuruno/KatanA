@@ -4,7 +4,7 @@ use std::time::Duration;
 impl LocalImageLoader {
     pub(super) fn store_result(&self, key: RequestKey, image: Result<egui::ColorImage, String>) {
         let source_bytes = image.as_ref().map_or(0, |image| {
-            image.pixels.len() * std::mem::size_of::<egui::Color32>()
+            image.pixels().len() * std::mem::size_of::<egui::Color32>()
         });
         self.store_result_with_source_bytes(key, image, source_bytes);
     }
@@ -52,9 +52,9 @@ fn local_png_is_decoded_off_request_and_composited() {
             LocalImageStatus::Ready(_) => unreachable!(),
         }
     };
-    assert_eq!(image.size, [1, 1]);
+    assert_eq!(image.size(), [1, 1]);
     assert_ne!(
-        image.pixels[0],
+        image.pixels()[0],
         egui::Color32::from_rgba_unmultiplied(255, 0, 0, 128)
     );
     let _ = std::fs::remove_file(path);
@@ -72,8 +72,8 @@ fn sixteen_bit_rgba_png_is_decoded_without_loss_of_dimensions() {
     let LocalImageStatus::Ready(image) = status else {
         panic!("16-bit PNG should load")
     };
-    assert_eq!(image.size, [2, 1]);
-    assert_eq!(image.pixels[0].to_array(), [255, 128, 64, 255]);
+    assert_eq!(image.size(), [2, 1]);
+    assert_eq!(image.pixels()[0].to_array(), [255, 128, 64, 255]);
     let _ = std::fs::remove_file(path);
 }
 

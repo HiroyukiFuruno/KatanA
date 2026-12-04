@@ -126,6 +126,7 @@ fn mesh_indices(context: &crate::test_ui::Context, output: &egui::FullOutput) ->
         .filter_map(|primitive| match &primitive.primitive {
             egui::epaint::Primitive::Mesh(mesh) => Some(mesh.indices.len()),
             egui::epaint::Primitive::Callback(_) => None,
+            egui::epaint::Primitive::Clear(_) => None,
         })
         .sum()
 }

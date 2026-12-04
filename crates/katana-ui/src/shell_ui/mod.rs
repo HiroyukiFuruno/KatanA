@@ -119,7 +119,7 @@ impl eframe::App for KatanaApp {
         crate::startup_heartbeat::StartupHeartbeat::mark_panels(&mut startup_diagnostics);
 
         if self.is_foreground_surface_active(&ctx) {
-            egui::Area::new("foreground_surface_blocker".into())
+            egui::Area::new(egui::Id::new("foreground_surface_blocker"))
                 .order(egui::Order::Background)
                 .fixed_pos(egui::pos2(0.0, 0.0))
                 .interactable(true)
