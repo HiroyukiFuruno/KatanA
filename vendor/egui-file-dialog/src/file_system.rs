@@ -181,4 +181,3 @@ fn is_path_hidden(path: &Path) -> bool {
 
     false
 }
-

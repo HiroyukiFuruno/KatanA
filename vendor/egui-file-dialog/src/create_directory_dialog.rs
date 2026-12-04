@@ -242,4 +242,3 @@ impl CreateDirectoryDialog {
         self.scroll_to_error = false;
     }
 }
-
