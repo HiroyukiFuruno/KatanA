@@ -7,7 +7,6 @@ pub struct CreateDirectoryResponse {
     /// Contains the path to the directory that was created.
     directory: Option<PathBuf>,
 }
-
 impl CreateDirectoryResponse {
     /// Creates a new response object with the given directory.
     pub fn new(directory: &Path) -> Self {

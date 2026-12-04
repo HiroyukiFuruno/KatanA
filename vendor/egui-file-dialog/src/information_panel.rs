@@ -26,7 +26,6 @@ fn format_pixels(pixels: u32) -> String {
         format!("{pixels} Px")
     }
 }
-
 /// Wrapper for the `DirectoryEntry` struct, that also adds the option to store text content
 #[derive(Debug)]
 pub struct InfoPanelEntry {

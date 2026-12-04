@@ -66,7 +66,6 @@ pub trait FileSystem {
         ))
     }
 }
-
 impl std::fmt::Debug for dyn FileSystem + Send + Sync {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "<FileSystem>")
