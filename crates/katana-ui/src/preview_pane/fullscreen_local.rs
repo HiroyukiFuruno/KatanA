@@ -27,10 +27,10 @@ pub(super) fn show_fullscreen_local(
                 panel_fill.g(),
                 panel_fill.b(),
             );
-            viewer_state.prepare_texture(
-                ViewerTextureIdentity::local_file_revision(path, loader.path_revision(path)),
-                background,
-            );
+            let identity =
+                ViewerTextureIdentity::local_file_revision(path, loader.path_revision(path));
+            let identity_changed = viewer_state.texture_identity != Some(identity);
+            viewer_state.prepare_texture(identity, background);
             let (blocker_rect, response) =
                 ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
             if response.hovered() {
@@ -39,7 +39,10 @@ pub(super) fn show_fullscreen_local(
             }
             ui.painter().rect_filled(blocker_rect, 0.0, background);
 
-            let texture_handle = if viewer_state.texture.is_none() {
+            let texture_handle = if identity_changed
+                || viewer_state.texture.is_none()
+                || viewer_state.texture_background != Some(background)
+            {
                 match loader.request(path, background) {
                     super::local_image_loader::LocalImageStatus::Ready(image) => {
                         viewer_state.texture = Some(ui.ctx().load_texture(
@@ -48,6 +51,7 @@ pub(super) fn show_fullscreen_local(
                             egui::TextureOptions::LINEAR,
                         ));
                         viewer_state.texture_background = Some(background);
+                        viewer_state.texture_identity = Some(identity);
                         loader.release_active_image(path, background);
                     }
                     super::local_image_loader::LocalImageStatus::Pending => {
@@ -61,6 +65,9 @@ pub(super) fn show_fullscreen_local(
                         crate::widgets::LoadingIndicator::show_in_rect(ui, &loading, blocker_rect);
                     }
                     super::local_image_loader::LocalImageStatus::Failed(error) => {
+                        viewer_state.texture = None;
+                        viewer_state.texture_source_size = None;
+                        viewer_state.texture_background = None;
                         ui.label(&crate::i18n::I18nOps::get().preview.missing_image)
                             .on_hover_text(error);
                     }

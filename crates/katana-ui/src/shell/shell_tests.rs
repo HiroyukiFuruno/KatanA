@@ -355,6 +355,62 @@ mod tests {
     }
 
     #[test]
+    fn registering_another_image_watcher_does_not_clear_ready_texture() {
+        let _headless_lock = HEADLESS_ENV_LOCK.lock().expect("headless env lock");
+        let _headless = HeadlessEnvGuard::new();
+        let _render_lock = crate::test_render_env::RenderEnvLock::lock();
+
+        let first_directory = tempfile::tempdir().expect("first PNG copy directory");
+        let first_path = first_directory.path().join("first.png");
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([181, 46, 93, 255]))
+            .save(&first_path)
+            .expect("write first disposable PNG fixture");
+        let second_directory = tempfile::tempdir().expect("second PNG copy directory");
+        let second_path = second_directory.path().join("second.png");
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([23, 145, 219, 255]))
+            .save(&second_path)
+            .expect("write second disposable PNG fixture");
+
+        let mut first_app = make_app();
+        let first_context = egui::Context::default();
+        let (first_repaint_tx, first_repaint_rx) = std::sync::mpsc::channel();
+        first_context.set_request_repaint_callback(move |info| {
+            let _ = first_repaint_tx.send((Instant::now(), info.delay));
+        });
+        first_app.handle_select_document(first_path.clone(), true);
+        let first_texture = wait_for_local_image_texture(
+            &mut first_app,
+            &first_context,
+            &first_path,
+            &first_repaint_rx,
+        );
+
+        let mut second_app = make_app();
+        let second_context = egui::Context::default();
+        let (second_repaint_tx, second_repaint_rx) = std::sync::mpsc::channel();
+        second_context.set_request_repaint_callback(move |info| {
+            let _ = second_repaint_tx.send((Instant::now(), info.delay));
+        });
+        second_app.handle_select_document(second_path.clone(), true);
+        let _ = wait_for_local_image_texture(
+            &mut second_app,
+            &second_context,
+            &second_path,
+            &second_repaint_rx,
+        );
+
+        first_app.process_action(
+            &first_context,
+            crate::app_state::AppAction::RefreshDocument { is_manual: false },
+        );
+        assert_eq!(
+            paint_loaded_local_image(&mut first_app, &first_context, &first_path),
+            Some(first_texture),
+            "a different watch registration must not invalidate this ready image"
+        );
+    }
+
+    #[test]
     fn handle_select_document_image_opens_image_only_reference_tab() {
         let mut app = make_app();
         let dir = make_temp_workspace();
