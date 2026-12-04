@@ -1,15 +1,54 @@
+use super::super::save_worker::SaveWorker;
 use super::repository::GlobalWorkspaceRepository;
 use super::types::GlobalWorkspaceState;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
+
+static NEXT_WORKSPACE_SERVICE_ID: AtomicU64 = AtomicU64::new(1);
 
 pub struct GlobalWorkspaceService {
     state: GlobalWorkspaceState,
-    repository: Box<dyn GlobalWorkspaceRepository>,
+    repository: Arc<dyn GlobalWorkspaceRepository>,
+    save_queue: Arc<SaveWorker>,
+    ephemeral: bool,
+    queue_prefix: String,
+    reload_pending: bool,
+    enqueue_failed: AtomicBool,
+    reload_generation: u64,
+    pending_reload: Option<(u64, Arc<Mutex<Option<GlobalWorkspaceState>>>)>,
 }
 
 impl GlobalWorkspaceService {
     pub fn new(repository: Box<dyn GlobalWorkspaceRepository>) -> Self {
+        Self::with_save_worker(
+            repository,
+            Arc::new(SaveWorker::new("katana-workspace-save-worker")),
+        )
+    }
+
+    pub fn with_save_worker(
+        repository: Box<dyn GlobalWorkspaceRepository>,
+        save_queue: Arc<SaveWorker>,
+    ) -> Self {
         let state = repository.load();
-        Self { state, repository }
+        let ephemeral = repository.is_ephemeral();
+        let repository: Arc<dyn GlobalWorkspaceRepository> = repository.into();
+        Self {
+            state,
+            save_queue,
+            repository,
+            ephemeral,
+            queue_prefix: format!(
+                "global:{}/",
+                NEXT_WORKSPACE_SERVICE_ID.fetch_add(1, Ordering::Relaxed)
+            ),
+            reload_pending: false,
+            enqueue_failed: AtomicBool::new(false),
+            reload_generation: 0,
+            pending_reload: None,
+        }
     }
 
     pub fn state(&self) -> &GlobalWorkspaceState {
@@ -17,28 +56,196 @@ impl GlobalWorkspaceService {
     }
 
     pub fn state_mut(&mut self) -> &mut GlobalWorkspaceState {
+        /* WHY: 読み戻し中の古い結果で、新しい操作を上書きしない。 */
+        self.reload_generation = self.reload_generation.wrapping_add(1);
+        self.reload_pending = false;
+        self.pending_reload = None;
         &mut self.state
     }
 
     #[allow(clippy::missing_errors_doc)]
     pub fn save(&self) -> anyhow::Result<()> {
-        self.repository.save(&self.state)
+        let repository = Arc::clone(&self.repository);
+        let state = self.state.clone();
+        let result = self.save_queue.enqueue(
+            format!("{}global-workspace", self.queue_prefix),
+            move || repository.save(&state),
+        );
+        self.enqueue_failed
+            .store(result.is_err(), Ordering::Release);
+        result
+    }
+
+    /// 現在のglobal workspace状態を保存キューへ渡す。
+    ///
+    /// # Errors
+    /// 共通workerが保存要求を受理できない場合にエラーを返す。
+    pub fn enqueue_save(&self) -> anyhow::Result<()> {
+        self.save()
+    }
+
+    /// このserviceが受理したworkspace保存の完了を待つ。
+    ///
+    /// # Errors
+    /// 保存失敗またはworkerの待機失敗時にエラーを返す。
+    pub fn flush_pending(&self) -> anyhow::Result<()> {
+        self.save_queue.flush_for(&self.queue_prefix)
+    }
+
+    pub fn take_pending_save_error(&self) -> Option<String> {
+        self.save_queue.take_error_for(&self.queue_prefix)
+    }
+
+    pub fn save_succeeded(&self) -> bool {
+        !self.save_queue.has_pending_for(&self.queue_prefix)
+            && !self.save_queue.has_error_for(&self.queue_prefix)
+            && !self.enqueue_failed.load(Ordering::Acquire)
     }
 
     pub fn reload(&mut self) {
-        /* WHY: Re-read from disk to get the latest state, e.g. when opening history or workspace panel */
-        self.state = self.repository.load();
+        self.reload_generation = self.reload_generation.wrapping_add(1);
+        self.reload_pending = true;
+        self.schedule_reload_if_ready();
+    }
+
+    pub fn poll_reload(&mut self) {
+        if !self.reload_pending {
+            return;
+        }
+
+        if let Some((generation, result)) = self.pending_reload.take() {
+            if self.save_queue.has_pending_for(&self.queue_prefix) {
+                self.pending_reload = Some((generation, result));
+                return;
+            }
+            let loaded = result.lock().ok().and_then(|mut result| result.take());
+            if generation == self.reload_generation
+                && !self.save_queue.has_error_for(&self.queue_prefix)
+                && !self.enqueue_failed.load(Ordering::Acquire)
+                && let Some(loaded) = loaded
+            {
+                self.state = loaded;
+                self.reload_pending = false;
+                return;
+            }
+        }
+
+        self.schedule_reload_if_ready();
+    }
+
+    fn schedule_reload_if_ready(&mut self) {
+        if self.pending_reload.is_some()
+            || self.save_queue.has_pending_for(&self.queue_prefix)
+            || self.save_queue.has_error_for(&self.queue_prefix)
+            || self.enqueue_failed.load(Ordering::Acquire)
+        {
+            return;
+        }
+
+        let generation = self.reload_generation;
+        let result = Arc::new(Mutex::new(None));
+        let result_for_task = Arc::clone(&result);
+        let repository = Arc::clone(&self.repository);
+        let key = format!("{}reload", self.queue_prefix);
+        if let Err(error) = self.save_queue.enqueue(key, move || {
+            let state = repository.load();
+            result_for_task
+                .lock()
+                .map_err(|_| anyhow::anyhow!("reload result lock poisoned"))?
+                .replace(state);
+            Ok(())
+        }) {
+            tracing::warn!("Failed to queue workspace reload: {error}");
+            return;
+        }
+        self.pending_reload = Some((generation, result));
+    }
+
+    pub fn reload_pending(&self) -> bool {
+        self.reload_pending
+    }
+
+    pub fn persistence_pending(&self) -> bool {
+        self.save_queue.has_pending_for(&self.queue_prefix)
+            || self.save_queue.has_unreported_error_for(&self.queue_prefix)
+            || (self.reload_pending
+                && !self.save_queue.has_error_for(&self.queue_prefix)
+                && !self.enqueue_failed.load(Ordering::Acquire))
     }
 
     pub fn is_ephemeral(&self) -> bool {
-        self.repository.is_ephemeral()
+        self.ephemeral
+    }
+}
+
+impl Drop for GlobalWorkspaceService {
+    fn drop(&mut self) {
+        let _ = self.save_queue.flush_for(&self.queue_prefix);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::repository::InMemoryWorkspaceRepository;
+    use crate::workspace::repository::{GlobalWorkspaceRepository, InMemoryWorkspaceRepository};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{self, Receiver, Sender};
+
+    struct ControlledRepository {
+        state: Mutex<GlobalWorkspaceState>,
+        load_started: Sender<()>,
+        load_gate: Mutex<Option<Receiver<()>>>,
+        load_count: AtomicUsize,
+        save_started: Sender<usize>,
+        save_gate: Mutex<Option<Receiver<()>>>,
+        save_count: AtomicUsize,
+    }
+
+    impl ControlledRepository {
+        fn new(
+            state: GlobalWorkspaceState,
+            load_started: Sender<()>,
+            load_gate: Receiver<()>,
+            save_started: Sender<usize>,
+            save_gate: Receiver<()>,
+        ) -> Self {
+            Self {
+                state: Mutex::new(state),
+                load_started,
+                load_gate: Mutex::new(Some(load_gate)),
+                load_count: AtomicUsize::new(0),
+                save_started,
+                save_gate: Mutex::new(Some(save_gate)),
+                save_count: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl GlobalWorkspaceRepository for ControlledRepository {
+        fn load(&self) -> GlobalWorkspaceState {
+            let count = self.load_count.fetch_add(1, Ordering::Relaxed);
+            if count > 0
+                && let Some(gate) = self.load_gate.lock().unwrap().take()
+            {
+                self.load_started.send(()).unwrap();
+                gate.recv().unwrap();
+            }
+            self.state.lock().unwrap().clone()
+        }
+
+        fn save(&self, state: &GlobalWorkspaceState) -> anyhow::Result<()> {
+            let count = self.save_count.fetch_add(1, Ordering::Relaxed);
+            self.save_started.send(count).unwrap();
+            if let Some(gate) = self.save_gate.lock().unwrap().take() {
+                gate.recv().unwrap();
+                if count == 0 {
+                    return Err(anyhow::anyhow!("controlled save failure"));
+                }
+            }
+            *self.state.lock().unwrap() = state.clone();
+            Ok(())
+        }
+    }
 
     #[test]
     fn test_reload_refreshes_state_from_repository() {
@@ -55,6 +262,8 @@ mod tests {
         assert_eq!(svc.state().persisted.len(), 2);
 
         svc.reload();
+        svc.flush_pending().unwrap();
+        svc.poll_reload();
         /* WHY: After reload, the service state should be the saved repository state again */
         assert_eq!(svc.state().persisted, vec!["/initial"]);
     }
@@ -65,5 +274,61 @@ mod tests {
         let svc = GlobalWorkspaceService::new(Box::new(repo));
 
         assert!(svc.is_ephemeral());
+    }
+
+    #[test]
+    fn state_mut_cancels_stale_reload_result() {
+        let (load_started_tx, load_started_rx) = mpsc::channel();
+        let (load_gate_tx, load_gate_rx) = mpsc::channel();
+        let (save_started_tx, _save_started_rx) = mpsc::channel();
+        let (_save_gate_tx, save_gate_rx) = mpsc::channel();
+        let repo = ControlledRepository::new(
+            GlobalWorkspaceState {
+                persisted: vec!["/disk".into()],
+                ..GlobalWorkspaceState::default()
+            },
+            load_started_tx,
+            load_gate_rx,
+            save_started_tx,
+            save_gate_rx,
+        );
+        let mut svc = GlobalWorkspaceService::new(Box::new(repo));
+        svc.reload();
+        load_started_rx.recv().unwrap();
+        svc.state_mut().persisted.push("/local".into());
+        load_gate_tx.send(()).unwrap();
+        svc.flush_pending().unwrap();
+        svc.poll_reload();
+        assert_eq!(svc.state().persisted, vec!["/disk", "/local"]);
+        assert!(!svc.reload_pending());
+    }
+
+    #[test]
+    fn failed_save_remains_dirty_until_retry_succeeds() {
+        let (load_started_tx, _load_started_rx) = mpsc::channel();
+        let (_load_gate_tx, load_gate_rx) = mpsc::channel();
+        let (save_started_tx, save_started_rx) = mpsc::channel();
+        let (save_gate_tx, save_gate_rx) = mpsc::channel();
+        let repo = ControlledRepository::new(
+            GlobalWorkspaceState::default(),
+            load_started_tx,
+            load_gate_rx,
+            save_started_tx,
+            save_gate_rx,
+        );
+        let mut svc = GlobalWorkspaceService::new(Box::new(repo));
+        svc.state_mut().persisted.push("/dirty".into());
+        svc.save().unwrap();
+        assert_eq!(save_started_rx.recv().unwrap(), 0);
+        save_gate_tx.send(()).unwrap();
+        assert!(svc.flush_pending().is_err());
+        assert!(svc.take_pending_save_error().is_some());
+        svc.reload();
+        assert_eq!(svc.state().persisted, vec!["/dirty"]);
+        assert!(!svc.persistence_pending());
+        svc.save().unwrap();
+        assert_eq!(save_started_rx.recv().unwrap(), 1);
+        svc.flush_pending().unwrap();
+        assert_eq!(svc.state().persisted, vec!["/dirty"]);
     }
 }

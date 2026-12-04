@@ -6,6 +6,7 @@ use defaults::SettingsDefaultOps;
 use tempfile::TempDir;
 
 mod defaults_test;
+mod queued_saves;
 mod repositories;
 mod serde_roundtrip;
 mod service;

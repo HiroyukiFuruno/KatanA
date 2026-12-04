@@ -144,6 +144,12 @@ impl eframe::App for KatanaApp {
 
     fn on_exit(&mut self) {
         self.save_workspace_state();
+        if let Err(error) = self.state.config.settings.flush_pending() {
+            tracing::error!("Failed to flush queued settings: {error}");
+        }
+        if let Err(error) = self.state.global_workspace.flush_pending() {
+            tracing::error!("Failed to flush queued workspace state: {error}");
+        }
     }
 }
 
