@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import tomllib
 import unittest
 
 
@@ -21,6 +22,28 @@ def step_block(job, name):
 
 
 class CiResourceContractTest(unittest.TestCase):
+    def test_screenshot_uses_same_file_dialog_patch_as_app(self):
+        root = Path(__file__).resolve().parents[2]
+        screenshot = root / "scripts/screenshot"
+        with (root / "Cargo.toml").open("rb") as manifest:
+            app_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
+        with (screenshot / "Cargo.toml").open("rb") as manifest:
+            screenshot_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
+        self.assertEqual((root / app_patch).resolve(), (screenshot / screenshot_patch).resolve())
+
+    def test_screenshot_and_metrics_use_app_egui_version(self):
+        root = Path(__file__).resolve().parents[2]
+        with (root / "Cargo.toml").open("rb") as manifest:
+            egui_version = tomllib.load(manifest)["workspace"]["dependencies"]["egui"]
+        for name in ("screenshot", "paint-metrics"):
+            with (root / "scripts" / name / "Cargo.toml").open("rb") as manifest:
+                self.assertEqual(tomllib.load(manifest)["dependencies"]["egui"], egui_version)
+        with (root / "scripts/screenshot/Cargo.toml").open("rb") as manifest:
+            screenshot_kittest = tomllib.load(manifest)["dependencies"]["egui_kittest"]["version"]
+        with (root / "crates/katana-ui/Cargo.toml").open("rb") as manifest:
+            app_kittest = tomllib.load(manifest)["dev-dependencies"]["egui_kittest"]["version"]
+        self.assertEqual(screenshot_kittest, app_kittest)
+
     def test_patched_cursor_contracts_use_root_lock_and_ui_features(self):
         job = current_test_job()
         cache_tests = step_block(job, "Test patched custom cursor cache")

@@ -426,6 +426,7 @@ pub fn run(
                         delta,
                         modifiers: egui::Modifiers::NONE,
                         phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
                     });
                     harness.step();
                     if let Some((_, browser_scale)) = scroll_expectation {
@@ -446,6 +447,7 @@ pub fn run(
                     delta: egui::Vec2::ZERO,
                     modifiers: egui::Modifiers::NONE,
                     phase: egui::TouchPhase::End,
+                    source: egui::MouseWheelSource::Unknown,
                 });
                 for _ in 0..6 {
                     harness.step();
@@ -1133,6 +1135,7 @@ pub fn run(
                             delta: egui::Vec2::new(0.0, *amount),
                             modifiers: egui::Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
                         });
                         let fps = recording.as_ref().map(|r| r.fps).unwrap_or(60);
                         for _ in 0..fps {
@@ -1160,6 +1163,7 @@ pub fn run(
                                 delta: egui::Vec2::new(0.0, -delta),
                                 modifiers: egui::Modifiers::NONE,
                                 phase: egui::TouchPhase::Move,
+                                source: egui::MouseWheelSource::Unknown,
                             });
                             for _ in 0..30 {
                                 harness.step();
@@ -3412,11 +3416,13 @@ fn local_image_frame_size(
                 if meta.name.starts_with("local_image_") {
                     let limit = ctx.input(|input| input.max_texture_side);
                     ensure!(
-                        meta.size.iter().all(|side| *side > 0 && *side <= limit),
+                        meta.resolution
+                            .iter()
+                            .all(|side| *side > 0 && *side <= limit),
                         "local image texture {:?} exceeds device limit {limit}",
-                        meta.size
+                        meta.resolution
                     );
-                    return Ok(Some(meta.size));
+                    return Ok(Some(meta.resolution));
                 }
             }
         }
