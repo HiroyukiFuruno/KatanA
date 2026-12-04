@@ -17,6 +17,36 @@ fn create_app() -> KatanaApp {
     KatanaApp::new(state)
 }
 
+struct FailingSaveRepository;
+
+impl katana_platform::SettingsRepository for FailingSaveRepository {
+    fn load(&self) -> katana_platform::AppSettings {
+        katana_platform::AppSettings::default()
+    }
+
+    fn save(&self, _settings: &katana_platform::AppSettings) -> anyhow::Result<()> {
+        anyhow::bail!("simulated settings save failure")
+    }
+
+    fn load_workspace_state(&self, _workspace_key: &str) -> Option<String> {
+        None
+    }
+
+    fn save_workspace_state(&self, _workspace_key: &str, _state_json: &str) -> anyhow::Result<()> {
+        anyhow::bail!("simulated workspace save failure")
+    }
+}
+
+fn create_app_with_failing_save_repository() -> KatanaApp {
+    let state = AppState::new(
+        AiProviderRegistry::new(),
+        PluginRegistry::new(),
+        katana_platform::SettingsService::new(Box::new(FailingSaveRepository)),
+        Arc::new(katana_platform::InMemoryCacheService::default()),
+    );
+    KatanaApp::new(state)
+}
+
 #[test]
 fn restart_actions_keep_app_open_on_actual_spawn_failure() {
     if let Some(mode) = std::env::var_os(CHILD) {
@@ -30,6 +60,24 @@ fn restart_actions_keep_app_open_on_actual_spawn_failure() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn relaunch_keeps_pending_update_when_persistence_flush_fails() {
+    let mut app = create_app_with_failing_save_repository();
+    let temp_dir = tempfile::tempdir().unwrap();
+    app.pending_relaunch = Some(katana_core::update::UpdatePreparation {
+        script_path: temp_dir.path().join("relauncher"),
+        app_bundle_path: temp_dir.path().join("application"),
+        temp_dir,
+    });
+    app.state.update.phase = Some(crate::app_state::UpdatePhase::ReadyToRelaunch);
+
+    app.dispatch_secondary(&egui::Context::default(), AppAction::ConfirmRelaunch);
+
+    assert!(app.pending_relaunch.is_some());
+    assert!(app.state.update.install_error.is_some());
+    assert!(app.show_update_dialog);
 }
 
 fn run_failed_child(mode: std::ffi::OsString) {

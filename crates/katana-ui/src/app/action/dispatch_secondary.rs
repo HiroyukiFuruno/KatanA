@@ -111,6 +111,19 @@ impl KatanaApp {
     }
 
     pub(super) fn handle_update_relaunch(&mut self, ctx: &egui::Context) {
+        if self.pending_relaunch.is_none() {
+            return;
+        }
+        if let Err(error) = self.flush_pending_persistence_before_relaunch() {
+            tracing::error!(%error, "Failed to flush pending persistence before update relaunch");
+            self.state.update.phase = None;
+            self.state.update.checking = false;
+            self.state.update.install_error =
+                Some(katana_core::update::CheckUpdateError::from_preparation_error(error));
+            self.show_update_dialog = true;
+            ctx.request_repaint();
+            return;
+        }
         let Some(prep) = self.pending_relaunch.take() else {
             return;
         };
@@ -122,6 +135,35 @@ impl KatanaApp {
                 Some(katana_core::update::CheckUpdateError::from_preparation_error(error));
             self.show_update_dialog = true;
             ctx.request_repaint();
+        }
+    }
+
+    fn flush_pending_persistence_before_relaunch(&mut self) -> anyhow::Result<()> {
+        self.save_workspace_state();
+        let mut errors = Vec::new();
+        if let Err(error) = self.state.config.settings.flush_pending() {
+            errors.push(format!("settings: {error}"));
+        }
+        if let Err(error) = self.state.global_workspace.flush_pending() {
+            errors.push(format!("workspace: {error}"));
+        }
+        if !self.state.config.settings.settings_save_succeeded() {
+            errors.push("settings: save request was not accepted or did not complete".to_string());
+        }
+        if !self.state.config.settings.workspace_save_succeeded() {
+            errors.push(
+                "workspace state: save request was not accepted or did not complete".to_string(),
+            );
+        }
+        if !self.state.global_workspace.save_succeeded() {
+            errors.push(
+                "global workspace: save request was not accepted or did not complete".to_string(),
+            );
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!(errors.join("; ")))
         }
     }
 }
