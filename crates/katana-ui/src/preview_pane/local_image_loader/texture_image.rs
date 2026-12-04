@@ -30,7 +30,7 @@ impl std::ops::Deref for LocalImageTexture {
     }
 }
 
-fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage> {
+pub(super) fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage> {
     let [width, height] = image.size;
     let longest = width.max(height);
     if longest <= limit {

@@ -1,4 +1,34 @@
-use super::{Arc, LocalImageTexture, egui};
+use super::{Arc, LocalImageLoader, LocalImageStatus, LocalImageTexture, egui};
+
+#[test]
+fn worker_fits_large_source_before_ready_result() {
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
+    let directory = tempfile::tempdir().expect("fixture directory");
+    let path = directory.path().join("large-source.png");
+    image::RgbaImage::new(4_096, 4)
+        .save(&path)
+        .expect("large source PNG");
+    let loader = LocalImageLoader::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        loader.poll(0);
+        match loader.request_with_limit(&path, crate::theme_bridge::WHITE, 1_024) {
+            LocalImageStatus::Ready(image) => {
+                assert_eq!(image.size, [1_024, 1]);
+                assert_eq!(image.source_size, egui::vec2(4_096.0, 4.0));
+                break;
+            }
+            LocalImageStatus::Failed(error) => panic!("decode failed: {error}"),
+            LocalImageStatus::Pending => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "worker fit remained pending"
+                );
+                std::thread::yield_now();
+            }
+        }
+    }
+}
 
 #[test]
 fn repository_png_that_crashed_startup_fits_the_real_device_limit() {

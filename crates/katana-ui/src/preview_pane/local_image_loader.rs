@@ -113,7 +113,17 @@ impl LocalImageLoader {
         changed
     }
 
+    #[cfg(test)]
     pub(crate) fn request(&self, path: &Path, background: egui::Color32) -> LocalImageStatus {
+        self.request_with_limit(path, background, usize::MAX)
+    }
+
+    pub(crate) fn request_with_limit(
+        &self,
+        path: &Path,
+        background: egui::Color32,
+        max_texture_side: usize,
+    ) -> LocalImageStatus {
         let key = RequestKey {
             path: path.to_path_buf(),
             background,
@@ -131,7 +141,7 @@ impl LocalImageLoader {
         if self.is_pending(&key) {
             return LocalImageStatus::Pending;
         }
-        self.finish_request(key)
+        self.finish_request(key, max_texture_side)
     }
 
     fn cached_request_status(&self, key: &RequestKey) -> Option<LocalImageStatus> {
@@ -155,8 +165,8 @@ impl LocalImageLoader {
         }
     }
 
-    fn finish_request(&self, key: RequestKey) -> LocalImageStatus {
-        let status = self.enqueue(key.clone());
+    fn finish_request(&self, key: RequestKey, max_texture_side: usize) -> LocalImageStatus {
+        let status = self.enqueue_with_limit(key.clone(), max_texture_side);
         if matches!(&status, LocalImageStatus::Failed(_)) {
             self.rearm_decode_failure(&key);
             self.request_decode_repaint(&key);

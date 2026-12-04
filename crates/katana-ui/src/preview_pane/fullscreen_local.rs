@@ -40,13 +40,16 @@ pub(super) fn show_fullscreen_local(
             ui.painter().rect_filled(blocker_rect, 0.0, background);
 
             let texture_handle = if viewer_state.texture.is_none() {
-                match loader.request(path, background) {
+                let max_texture_side = ui.ctx().input(|input| input.max_texture_side);
+                match loader.request_with_limit(path, background, max_texture_side) {
                     super::local_image_loader::LocalImageStatus::Ready(image) => {
-                        viewer_state.texture = Some(ui.ctx().load_texture(
+                        let texture = super::local_image_loader::LocalImageTexture::load(
+                            ui.ctx(),
                             format!("local_image_{idx}"),
                             image,
-                            egui::TextureOptions::LINEAR,
-                        ));
+                        );
+                        viewer_state.texture_source_size = Some(texture.source_size);
+                        viewer_state.texture = Some(texture.handle);
                         viewer_state.texture_background = Some(background);
                         loader.release_active_image(path, background);
                     }
@@ -73,8 +76,10 @@ pub(super) fn show_fullscreen_local(
 
             let (texture_handle, width, height) = match texture_handle {
                 Some(t) => {
-                    let s = t.size();
-                    (t, s[0], s[1])
+                    let size = viewer_state
+                        .texture_source_size
+                        .unwrap_or_else(|| t.size_vec2());
+                    (t, size.x, size.y)
                 }
                 None => return,
             };
@@ -87,12 +92,10 @@ pub(super) fn show_fullscreen_local(
                 (image_area.width() - FULLSCREEN_PADDING * 2.0).max(0.0),
                 (image_area.height() - FULLSCREEN_PADDING * 2.0).max(0.0),
             );
-            let base_scale = (avail.x / width as f32)
-                .min(avail.y / height as f32)
-                .min(1.0);
+            let base_scale = (avail.x / width).min(avail.y / height).min(1.0);
             let size = Vec2::new(
-                width as f32 * base_scale * viewer_state.zoom,
-                height as f32 * base_scale * viewer_state.zoom,
+                width * base_scale * viewer_state.zoom,
+                height * base_scale * viewer_state.zoom,
             );
             let img_pos = image_area.center() - size / 2.0 + viewer_state.pan;
             ui.painter().with_clip_rect(image_area).image(

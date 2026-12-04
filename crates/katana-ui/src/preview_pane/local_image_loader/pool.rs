@@ -10,6 +10,7 @@ pub(super) struct Work {
     pub(super) key: super::RequestKey,
     pub(super) generation: u64,
     pub(super) revision: u64,
+    pub(super) max_texture_side: usize,
 }
 
 impl Work {
@@ -71,6 +72,14 @@ impl Work {
             &cancellation,
             trace,
         );
+        if cancellation.check().is_err() {
+            return;
+        }
+        let image = image.map(|image| {
+            let fitted =
+                super::texture_image::fit_image(std::sync::Arc::new(image), self.max_texture_side);
+            std::sync::Arc::try_unwrap(fitted).unwrap_or_else(|image| image.as_ref().clone())
+        });
         ImagePerf::emit(
             trace,
             "decode_end",

@@ -35,7 +35,8 @@ impl ImageLogicOps {
                 preview_background,
             );
             if state.texture.is_none() || state.texture_background != Some(preview_background) {
-                match loader.request(path, preview_background) {
+                let max_texture_side = ui.ctx().input(|input| input.max_texture_side);
+                match loader.request_with_limit(path, preview_background, max_texture_side) {
                     super::local_image_loader::LocalImageStatus::Ready(image) => {
                         let texture = super::local_image_loader::LocalImageTexture::load(
                             ui.ctx(),

@@ -2,7 +2,11 @@ use super::{Arc, GlobalPool, LocalImageLoader, LocalImageStatus, RequestKey, Wor
 use crate::preview_pane::image_perf::ImagePerf;
 
 impl LocalImageLoader {
-    pub(super) fn enqueue(&self, key: RequestKey) -> LocalImageStatus {
+    pub(super) fn enqueue_with_limit(
+        &self,
+        key: RequestKey,
+        max_texture_side: usize,
+    ) -> LocalImageStatus {
         let Some(pool) = GlobalPool::get() else {
             return LocalImageStatus::Failed("image loader unavailable".to_owned());
         };
@@ -19,6 +23,7 @@ impl LocalImageLoader {
             key: key.clone(),
             generation,
             revision,
+            max_texture_side,
         };
         self.enqueue_to(&pool.request_tx, &key, work)
     }
