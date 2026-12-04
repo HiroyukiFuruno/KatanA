@@ -27,7 +27,7 @@ impl Work {
         })
     }
 
-    fn publish_result(self, image: Result<egui::ColorImage, String>) {
+    fn publish_result(self, image: Result<egui::ColorImage, String>, source_bytes: usize) {
         let owner = self.owner.clone();
         if self
             .result_tx
@@ -35,6 +35,7 @@ impl Work {
                 key: self.key,
                 generation: self.generation,
                 revision: self.revision,
+                source_bytes,
                 image,
             })
             .is_ok()
@@ -72,6 +73,9 @@ impl Work {
             &cancellation,
             trace,
         );
+        let source_bytes = image.as_ref().map_or(0, |image| {
+            image.pixels.len() * std::mem::size_of::<egui::Color32>()
+        });
         if cancellation.check().is_err() {
             return;
         }
@@ -89,7 +93,7 @@ impl Work {
         if cancellation.check().is_err() {
             return;
         }
-        self.publish_result(image);
+        self.publish_result(image, source_bytes);
     }
 }
 
@@ -97,6 +101,7 @@ pub(super) struct ResultMessage {
     pub(super) key: super::RequestKey,
     pub(super) generation: u64,
     pub(super) revision: u64,
+    pub(super) source_bytes: usize,
     pub(super) image: Result<egui::ColorImage, String>,
 }
 

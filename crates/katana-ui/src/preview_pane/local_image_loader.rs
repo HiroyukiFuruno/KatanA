@@ -108,7 +108,7 @@ impl LocalImageLoader {
             }
             changed = true;
             self.remove_pending(&result.key);
-            self.store_result(result.key, result.image);
+            self.store_result_with_source_bytes(result.key, result.image, result.source_bytes);
         }
         changed
     }

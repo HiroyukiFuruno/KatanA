@@ -1,6 +1,34 @@
 use super::{Arc, LocalImageLoader, LocalImageStatus, LocalImageTexture, egui};
 
 #[test]
+fn oversized_source_does_not_cache_fitted_cpu_or_texture_result() {
+    let loader = LocalImageLoader::default();
+    let key = super::RequestKey {
+        path: std::path::PathBuf::from("oversized-source-fitted"),
+        background: crate::theme_bridge::WHITE,
+    };
+    loader.store_result_with_source_bytes(
+        key.clone(),
+        Ok(egui::ColorImage::new(
+            [2, 2],
+            vec![crate::theme_bridge::WHITE; 4],
+        )),
+        super::IMAGE_CACHE_LIMIT + 1,
+    );
+    let cache = loader.inner.cache.lock().expect("cache lock");
+    assert!(!cache.ready.contains_key(&key));
+    assert!(cache.active_images.contains_key(&key));
+    drop(cache);
+    let ctx = egui::Context::default();
+    let super::LocalTextureStatus::Ready(_) = loader.texture(&ctx, &key.path, key.background, 1)
+    else {
+        panic!("fitted oversized source should remain displayable");
+    };
+    let cache = loader.inner.cache.lock().expect("cache lock");
+    assert!(!cache.textures.contains_key(&key));
+}
+
+#[test]
 fn worker_fits_large_source_before_ready_result() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let directory = tempfile::tempdir().expect("fixture directory");

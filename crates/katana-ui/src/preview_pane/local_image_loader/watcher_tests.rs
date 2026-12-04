@@ -267,6 +267,7 @@ fn repeated_watch_failures_preserve_ready_until_reregistered() {
             },
             generation,
             revision: old_revision,
+            source_bytes: 0,
             image: Ok(egui::ColorImage::new(
                 [1, 1],
                 vec![egui::Color32::from_rgba_unmultiplied(255, 0, 0, 255)],
