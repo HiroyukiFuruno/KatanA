@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci"))
@@ -156,6 +157,38 @@ class WindowsTargetCacheIdentityTests(unittest.TestCase):
                             _cache_key({"toolchain": {"rustc": second, "cargo": "cargo-1"}}))
         self.assertNotEqual(_cache_key({"toolchain": {"rustc": first, "cargo": "cargo-1"}}),
                             _cache_key({"toolchain": {"rustc": first, "cargo": "cargo-2"}}))
+
+    def test_llvm_home_binds_clang_cl_version_without_raw_path(self):
+        temporary, root = _fixture()
+        self.addCleanup(temporary.cleanup)
+        environment = _environment(root) | {"LLVM_HOME": str(root)}
+        real_version = _version
+
+        def observed_version(command, command_root, command_environment):
+            if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
+                self.assertEqual(command[0], str(root / "bin" / "clang-cl.exe"))
+                return "clang-cl version 22.1.8"
+            return real_version(command, command_root, command_environment)
+
+        with mock.patch("windows_target_cache_identity._version", side_effect=observed_version):
+            result = cache_identity(root, environment, "dev", (), ("workspace",), diagnostic_payload=True)
+        self.assertTrue(result["cache_eligible"])
+        self.assertIn("clang-cl", result["inputs"]["toolchain"])
+        self.assertNotIn(str(root), json.dumps(result))
+        with mock.patch("windows_target_cache_identity._version", side_effect=observed_version):
+            first = build_cache_key(root, environment, "dev", (), ("workspace",))
+
+        def changed_version(command, command_root, command_environment):
+            if command[-1] == "--version" and command[0].endswith("clang-cl.exe"):
+                self.assertEqual(command[0], str(root / "bin" / "clang-cl.exe"))
+                return "clang-cl version 22.1.9"
+            return real_version(command, command_root, command_environment)
+
+        with mock.patch("windows_target_cache_identity._version", side_effect=changed_version):
+            second = build_cache_key(root, environment, "dev", (), ("workspace",))
+        self.assertNotEqual(first, second)
+        missing = {**environment, "LLVM_HOME": str(root / "missing")}
+        self.assertFalse(cache_identity(root, missing, "dev", (), ("workspace",))["cache_eligible"])
 
     def test_cli_emits_only_a_digest_at_the_github_output_boundary(self):
         temporary, root = _fixture()
