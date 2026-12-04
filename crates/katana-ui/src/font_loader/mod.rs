@@ -78,8 +78,12 @@ impl SystemFontLoader {
             y_offset: LINUX_Y_OFFSET,
             ..Default::default()
         };
-        let prop_name =
-            Self::load_first_valid(&mut fonts, proportional_candidates, Some(prop_tweak), "");
+        let prop_name = Self::load_first_valid(
+            &mut fonts,
+            proportional_candidates,
+            Some(prop_tweak.clone()),
+            "",
+        );
 
         let markdown_tweak = egui::FontTweak {
             coords: Default::default(),
@@ -107,6 +111,23 @@ impl SystemFontLoader {
 
         if let Some(name) = &prop_name {
             Self::prepend_primary(&mut fonts, FontFamily::Proportional, name);
+        }
+        /* WHY: 先頭のシステムフォントが全言語を網羅するとは限らないため、
+         * 最初に見つかる追加フォントだけをfallbackにして読み込み量を抑える。 */
+        let proportional_fallbacks = Self::load_additional_valid(
+            &mut fonts,
+            proportional_candidates,
+            Some(prop_tweak),
+            "",
+            prop_name.as_deref(),
+        );
+        for name in proportional_fallbacks {
+            Self::append_fallback(&mut fonts, FontFamily::Proportional, &name);
+            Self::append_fallback(
+                &mut fonts,
+                FontFamily::Name("MarkdownProportional".into()),
+                &name,
+            );
         }
         if let Some(name) = &mono_name {
             Self::prepend_primary(&mut fonts, FontFamily::Monospace, name);

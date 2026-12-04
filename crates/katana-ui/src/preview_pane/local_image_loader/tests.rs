@@ -3,9 +3,9 @@ use std::time::Duration;
 
 impl LocalImageLoader {
     pub(super) fn store_result(&self, key: RequestKey, image: Result<egui::ColorImage, String>) {
-        let source_bytes = image.as_ref().map_or(0, |image| {
-            image.pixels().len() * std::mem::size_of::<egui::Color32>()
-        });
+        let source_bytes = image
+            .as_ref()
+            .map_or(0, |image| std::mem::size_of_val(image.pixels()));
         self.store_result_with_source_bytes(key, image, source_bytes);
     }
 }
