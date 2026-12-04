@@ -2,6 +2,22 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.49] - 2026-12-04 16:01:42 (UTC)
+
+### ✨ Improvements
+
+- Keep the interface responsive while saving settings and workspace state.
+- Improve responsiveness when displaying large local images.
+
+### 🐛 Bug Fixes
+
+- Keep an image visible while it is refreshed after a file monitoring change.
+- Clear image caches in inactive tabs when clearing all caches.
+
+### 🔧 System
+
+- Update rendering and other dependencies to improve security and maintainability.
+
 ## [0.22.48] - 2026-12-03 02:57:31 (UTC)
 
 ### 🔧 System
