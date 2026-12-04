@@ -168,6 +168,29 @@ class CiResourceContractTest(unittest.TestCase):
         self.assertIn("test_compare_windows_cache_measurements.py", normal)
         self.assertIn("cargo test --workspace", current_test_job())
 
+    def test_release_cache_measurement_reuses_windows_entry_without_publishing(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/windows-cache-measurement.yml").read_text(encoding="utf-8")
+        self.assertIn("release_build:", workflow)
+        self.assertIn("type: boolean", workflow)
+        self.assertIn('profile="release"', workflow)
+        self.assertIn('selection="release-build"', workflow)
+        self.assertIn("cargo build --workspace --release", workflow)
+        self.assertIn("./.github/actions/setup-windows-skia", workflow)
+        for name in ("RUST_TEST_THREADS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+                     "CARGO_PROFILE_DEV_STRIP", "CARGO_PROFILE_TEST_STRIP"):
+            self.assertIn(f"-u {name}", workflow)
+        for path in ("~/.cargo/registry/index", "~/.cargo/registry/cache", "~/.cargo/git/db", "target"):
+            self.assertIn(path, workflow)
+        self.assertIn("measure-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}", workflow)
+        self.assertIn("cache-save.json", workflow)
+        self.assertIn("cache-restore.json", workflow)
+        self.assertIn("archive_size_bytes", workflow)
+        self.assertIn("cache transfer evidence is incomplete", workflow)
+        self.assertNotIn("Publish Release", workflow)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'measure-windows-cache')", workflow)
+        self.assertIn("cargo test --workspace", workflow)
+
     def test_manual_master_ci_runs_all_release_checks(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/test-and-build.yml").read_text(
             encoding="utf-8"
