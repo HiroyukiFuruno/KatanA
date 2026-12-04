@@ -156,13 +156,17 @@ fn no_regression_inline_math_with_spaces_must_not_render_as_raw_text() {
 
     pane.update_markdown_sections(&source, &path);
 
+    let mut fonts_initialized = false;
     let mut harness = Harness::new_ui(move |ui| {
-        katana_ui::font_loader::SystemFontLoader::setup_fonts(
-            ui.ctx(),
-            DiagramColorPreset::current(),
-            None,
-            None,
-        );
+        if !fonts_initialized {
+            katana_ui::font_loader::SystemFontLoader::setup_fonts(
+                ui.ctx(),
+                DiagramColorPreset::current(),
+                None,
+                None,
+            );
+            fonts_initialized = true;
+        }
         pane.show_content(ui, None, None, None, None);
     });
     harness.run_steps(5);

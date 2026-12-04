@@ -52,15 +52,19 @@ fn loop_label_shapes_remain_outside_the_opaque_card() {
 #[test]
 fn painter_content_is_exposed_as_read_only_accessible_labels() {
     let mut surface = CanvasTest::surface();
+    let mut fonts_initialized = false;
     let harness = Harness::builder()
         .with_size(egui::vec2(800.0, 600.0))
         .build_ui(move |ui| {
-            crate::font_loader::SystemFontLoader::setup_fonts(
-                ui.ctx(),
-                katana_core::markdown::color_preset::DiagramColorPreset::current(),
-                None,
-                None,
-            );
+            if !fonts_initialized {
+                crate::font_loader::SystemFontLoader::setup_fonts(
+                    ui.ctx(),
+                    katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                    None,
+                    None,
+                );
+                fonts_initialized = true;
+            }
             surface.show(ui, &CanvasTest::labels());
         });
     for label in [
