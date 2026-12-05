@@ -5,8 +5,7 @@ impl SaveWorker {
     pub fn new(name: &str) -> Self {
         let state = Arc::new((
             Mutex::new(State {
-                pending: std::collections::HashMap::new(),
-                order: std::collections::VecDeque::new(),
+                pending: std::collections::VecDeque::new(),
                 running: false,
                 running_keys: Vec::new(),
                 stopping: false,
@@ -32,15 +31,10 @@ impl SaveWorker {
                         if state.pending.is_empty() && state.stopping {
                             return;
                         }
+                        let Some((key, task)) = state.pending.pop_front() else {
+                            continue;
+                        };
                         state.running = true;
-                        let Some(key) = state.order.pop_front() else {
-                            state.running = false;
-                            continue;
-                        };
-                        let Some(task) = state.pending.remove(&key) else {
-                            state.running = false;
-                            continue;
-                        };
                         state.running_keys = vec![key.clone()];
                         (key, task)
                     };
@@ -74,7 +68,10 @@ impl SaveWorker {
 impl Drop for SaveWorker {
     fn drop(&mut self) {
         let (lock, wake) = &*self.state;
-        let Ok(mut state) = lock.lock() else { return };
+        let mut state = match lock.lock() {
+            Ok(state) => state,
+            Err(poisoned) => poisoned.into_inner(),
+        };
         state.stopping = true;
         wake.notify_all();
         drop(state);

@@ -4,8 +4,7 @@ use std::sync::{Arc, Condvar, Mutex};
 pub(super) type SaveTask = Box<dyn FnOnce() -> anyhow::Result<()> + Send + 'static>;
 
 pub(super) struct State {
-    pub(super) pending: HashMap<String, SaveTask>,
-    pub(super) order: VecDeque<String>,
+    pub(super) pending: VecDeque<(String, SaveTask)>,
     pub(super) running: bool,
     pub(super) running_keys: Vec<String>,
     pub(super) stopping: bool,

@@ -1,14 +1,17 @@
 use super::types::SaveWorker;
 
 impl SaveWorker {
-    pub fn has_pending_for(&self, prefix: &str) -> bool {
+    pub(crate) fn check_pending_for(&self, prefix: &str) -> anyhow::Result<bool> {
         let (lock, _) = &*self.state;
-        lock.lock()
-            .map(|state| {
-                state.pending.keys().any(|key| key.starts_with(prefix))
-                    || state.running_keys.iter().any(|key| key.starts_with(prefix))
-            })
-            .unwrap_or(true)
+        let state = lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("save worker lock poisoned"))?;
+        Ok(state.pending.iter().any(|(key, _)| key.starts_with(prefix))
+            || state.running_keys.iter().any(|key| key.starts_with(prefix)))
+    }
+
+    pub fn has_pending_for(&self, prefix: &str) -> bool {
+        self.check_pending_for(prefix).unwrap_or(true)
     }
 
     pub fn take_error(&self) -> Option<String> {
@@ -44,14 +47,17 @@ impl SaveWorker {
     }
 
     pub fn has_unreported_error_for(&self, prefix: &str) -> bool {
+        self.check_unreported_error_for(prefix).unwrap_or(true)
+    }
+
+    pub(crate) fn check_unreported_error_for(&self, prefix: &str) -> anyhow::Result<bool> {
         let (lock, _) = &*self.state;
-        lock.lock()
-            .map(|state| {
-                state
-                    .error
-                    .keys()
-                    .any(|key| key.starts_with(prefix) && !state.notified_errors.contains(key))
-            })
-            .unwrap_or(true)
+        let state = lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("save worker lock poisoned"))?;
+        Ok(state
+            .error
+            .keys()
+            .any(|key| key.starts_with(prefix) && !state.notified_errors.contains(key)))
     }
 }

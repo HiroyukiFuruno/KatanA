@@ -54,6 +54,8 @@ fn duplicate_legacy_groups_restore_and_edit_persists() {
             new_name: "Edited".into(),
         },
     );
+    reopened.state.config.settings.flush_pending().unwrap();
+    reopened.state.global_workspace.flush_pending().unwrap();
     let mut again = app(root);
     WorkspaceOpenSessionOps::restore_session_tabs(&mut again, &root.to_string_lossy());
     assert_eq!(again.state.document.tab_groups[0], original[0]);

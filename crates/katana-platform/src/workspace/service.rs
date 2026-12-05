@@ -2,9 +2,11 @@ use super::super::save_worker::SaveWorker;
 use super::repository::GlobalWorkspaceRepository;
 use super::types::GlobalWorkspaceState;
 use std::sync::{
-    Arc, Mutex,
+    Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
+
+mod reload;
 
 static NEXT_WORKSPACE_SERVICE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -15,9 +17,10 @@ pub struct GlobalWorkspaceService {
     ephemeral: bool,
     queue_prefix: String,
     reload_pending: bool,
+    reload_enqueue_error: Option<String>,
     enqueue_failed: AtomicBool,
     reload_generation: u64,
-    pending_reload: Option<(u64, Arc<Mutex<Option<GlobalWorkspaceState>>>)>,
+    pending_reload: Option<(u64, Arc<std::sync::Mutex<Option<GlobalWorkspaceState>>>)>,
 }
 
 impl GlobalWorkspaceService {
@@ -45,6 +48,7 @@ impl GlobalWorkspaceService {
                 NEXT_WORKSPACE_SERVICE_ID.fetch_add(1, Ordering::Relaxed)
             ),
             reload_pending: false,
+            reload_enqueue_error: None,
             enqueue_failed: AtomicBool::new(false),
             reload_generation: 0,
             pending_reload: None,
@@ -92,73 +96,18 @@ impl GlobalWorkspaceService {
         self.save_queue.flush_for(&self.queue_prefix)
     }
 
-    pub fn take_pending_save_error(&self) -> Option<String> {
+    pub fn take_pending_save_error(&mut self) -> Option<String> {
+        if self.reload_enqueue_error.is_some() {
+            return self.reload_enqueue_error.take();
+        }
         self.save_queue.take_error_for(&self.queue_prefix)
     }
 
     pub fn save_succeeded(&self) -> bool {
         !self.save_queue.has_pending_for(&self.queue_prefix)
             && !self.save_queue.has_error_for(&self.queue_prefix)
+            && self.reload_enqueue_error.is_none()
             && !self.enqueue_failed.load(Ordering::Acquire)
-    }
-
-    pub fn reload(&mut self) {
-        self.reload_generation = self.reload_generation.wrapping_add(1);
-        self.reload_pending = true;
-        self.schedule_reload_if_ready();
-    }
-
-    pub fn poll_reload(&mut self) {
-        if !self.reload_pending {
-            return;
-        }
-
-        if let Some((generation, result)) = self.pending_reload.take() {
-            if self.save_queue.has_pending_for(&self.queue_prefix) {
-                self.pending_reload = Some((generation, result));
-                return;
-            }
-            let loaded = result.lock().ok().and_then(|mut result| result.take());
-            if generation == self.reload_generation
-                && !self.save_queue.has_error_for(&self.queue_prefix)
-                && !self.enqueue_failed.load(Ordering::Acquire)
-                && let Some(loaded) = loaded
-            {
-                self.state = loaded;
-                self.reload_pending = false;
-                return;
-            }
-        }
-
-        self.schedule_reload_if_ready();
-    }
-
-    fn schedule_reload_if_ready(&mut self) {
-        if self.pending_reload.is_some()
-            || self.save_queue.has_pending_for(&self.queue_prefix)
-            || self.save_queue.has_error_for(&self.queue_prefix)
-            || self.enqueue_failed.load(Ordering::Acquire)
-        {
-            return;
-        }
-
-        let generation = self.reload_generation;
-        let result = Arc::new(Mutex::new(None));
-        let result_for_task = Arc::clone(&result);
-        let repository = Arc::clone(&self.repository);
-        let key = format!("{}reload", self.queue_prefix);
-        if let Err(error) = self.save_queue.enqueue(key, move || {
-            let state = repository.load();
-            result_for_task
-                .lock()
-                .map_err(|_| anyhow::anyhow!("reload result lock poisoned"))?
-                .replace(state);
-            Ok(())
-        }) {
-            tracing::warn!("Failed to queue workspace reload: {error}");
-            return;
-        }
-        self.pending_reload = Some((generation, result));
     }
 
     pub fn reload_pending(&self) -> bool {
@@ -166,8 +115,13 @@ impl GlobalWorkspaceService {
     }
 
     pub fn persistence_pending(&self) -> bool {
-        self.save_queue.has_pending_for(&self.queue_prefix)
-            || self.save_queue.has_unreported_error_for(&self.queue_prefix)
+        self.save_queue
+            .check_pending_for(&self.queue_prefix)
+            .unwrap_or(false)
+            || self
+                .save_queue
+                .check_unreported_error_for(&self.queue_prefix)
+                .unwrap_or(false)
             || (self.reload_pending
                 && !self.save_queue.has_error_for(&self.queue_prefix)
                 && !self.enqueue_failed.load(Ordering::Acquire))
@@ -188,8 +142,19 @@ impl Drop for GlobalWorkspaceService {
 mod tests {
     use super::*;
     use crate::workspace::repository::{GlobalWorkspaceRepository, InMemoryWorkspaceRepository};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    struct PanickingKey;
+
+    impl Into<String> for PanickingKey {
+        fn into(self) -> String {
+            panic!("intentional key conversion panic");
+        }
+    }
 
     struct ControlledRepository {
         state: Mutex<GlobalWorkspaceState>,
@@ -277,6 +242,91 @@ mod tests {
     }
 
     #[test]
+    fn poisoned_worker_reload_failure_is_reported_without_stuck_pending_state() {
+        let worker = Arc::new(SaveWorker::new("test-workspace-reload-poison"));
+        let panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe({
+            let worker = Arc::clone(&worker);
+            move || worker.enqueue(PanickingKey, || Ok(()))
+        }));
+        assert!(panic_result.is_err());
+
+        let mut svc = GlobalWorkspaceService::with_save_worker(
+            Box::new(InMemoryWorkspaceRepository::default()),
+            worker,
+        );
+        svc.reload();
+
+        assert!(!svc.reload_pending());
+        assert!(!svc.persistence_pending());
+        let error = svc.take_pending_save_error().unwrap();
+        assert!(error.contains("save worker lock poisoned"));
+        assert!(!svc.save_succeeded());
+    }
+
+    #[test]
+    fn poisoned_worker_during_reload_is_reported_without_stuck_pending_state() {
+        let (load_started_tx, load_started_rx) = mpsc::channel();
+        let (load_gate_tx, load_gate_rx) = mpsc::channel();
+        let (save_started_tx, _save_started_rx) = mpsc::channel();
+        let (_save_gate_tx, save_gate_rx) = mpsc::channel();
+        let repo = ControlledRepository::new(
+            GlobalWorkspaceState::default(),
+            load_started_tx,
+            load_gate_rx,
+            save_started_tx,
+            save_gate_rx,
+        );
+        let worker = Arc::new(SaveWorker::new("test-workspace-reload-running-poison"));
+        let mut svc = GlobalWorkspaceService::with_save_worker(Box::new(repo), Arc::clone(&worker));
+
+        svc.reload();
+        load_started_rx.recv().unwrap();
+        let panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe({
+            let worker = Arc::clone(&worker);
+            move || worker.enqueue(PanickingKey, || Ok(()))
+        }));
+        assert!(panic_result.is_err());
+
+        svc.poll_reload();
+        assert!(!svc.reload_pending());
+        assert!(!svc.persistence_pending());
+        assert!(
+            svc.take_pending_save_error()
+                .is_some_and(|error| error.contains("save worker lock poisoned"))
+        );
+
+        load_gate_tx.send(()).unwrap();
+    }
+
+    #[test]
+    fn poll_reload_keeps_completed_registration_until_worker_finishes() {
+        let (load_started_tx, load_started_rx) = mpsc::channel();
+        let (load_gate_tx, load_gate_rx) = mpsc::channel();
+        let (save_started_tx, _save_started_rx) = mpsc::channel();
+        let (_save_gate_tx, save_gate_rx) = mpsc::channel();
+        let repo = ControlledRepository::new(
+            GlobalWorkspaceState::default(),
+            load_started_tx,
+            load_gate_rx,
+            save_started_tx,
+            save_gate_rx,
+        );
+        let mut svc = GlobalWorkspaceService::new(Box::new(repo));
+
+        svc.reload();
+        load_started_rx.recv().unwrap();
+        /* WHY: 読み込み中の結果を破棄せず、次の確認まで保持する。 */
+        svc.poll_reload();
+        assert!(svc.reload_pending());
+
+        load_gate_tx.send(()).unwrap();
+        svc.flush_pending().unwrap();
+        assert!(svc.persistence_pending());
+        svc.poll_reload();
+        assert!(!svc.reload_pending());
+    }
+
+    #[test]
     fn state_mut_cancels_stale_reload_result() {
         let (load_started_tx, load_started_rx) = mpsc::channel();
         let (load_gate_tx, load_gate_rx) = mpsc::channel();
@@ -304,6 +354,41 @@ mod tests {
     }
 
     #[test]
+    fn stale_reload_is_reregistered_and_applied_after_the_next_poll() {
+        let (load_started_tx, load_started_rx) = mpsc::channel();
+        let (load_gate_tx, load_gate_rx) = mpsc::channel();
+        let (save_started_tx, _save_started_rx) = mpsc::channel();
+        let (_save_gate_tx, save_gate_rx) = mpsc::channel();
+        let repo = ControlledRepository::new(
+            GlobalWorkspaceState {
+                persisted: vec!["/disk".into()],
+                ..GlobalWorkspaceState::default()
+            },
+            load_started_tx,
+            load_gate_rx,
+            save_started_tx,
+            save_gate_rx,
+        );
+        let mut svc = GlobalWorkspaceService::new(Box::new(repo));
+
+        svc.reload();
+        load_started_rx.recv().unwrap();
+        /* WHY: 読み込み中の再要求で古い結果を無効にする。 */
+        svc.reload();
+        load_gate_tx.send(()).unwrap();
+        svc.flush_pending().unwrap();
+
+        /* WHY: 古い結果を破棄して新しい読み込みを登録する。 */
+        svc.poll_reload();
+        assert!(svc.reload_pending());
+        svc.flush_pending().unwrap();
+        svc.poll_reload();
+
+        assert_eq!(svc.state().persisted, vec!["/disk"]);
+        assert!(!svc.reload_pending());
+    }
+
+    #[test]
     fn failed_save_remains_dirty_until_retry_succeeds() {
         let (load_started_tx, _load_started_rx) = mpsc::channel();
         let (_load_gate_tx, load_gate_rx) = mpsc::channel();
@@ -326,9 +411,10 @@ mod tests {
         svc.reload();
         assert_eq!(svc.state().persisted, vec!["/dirty"]);
         assert!(!svc.persistence_pending());
-        svc.save().unwrap();
+        svc.enqueue_save().unwrap();
         assert_eq!(save_started_rx.recv().unwrap(), 1);
         svc.flush_pending().unwrap();
+        assert!(svc.save_succeeded());
         assert_eq!(svc.state().persisted, vec!["/dirty"]);
     }
 }

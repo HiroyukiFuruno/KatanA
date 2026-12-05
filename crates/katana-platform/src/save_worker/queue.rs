@@ -4,7 +4,7 @@ impl SaveWorker {
     /// Enqueues or replaces pending work for a save-source key.
     ///
     /// # Errors
-    /// Returns an error when the worker is stopped or its state lock is poisoned.
+    /// Returns an error when the worker state lock is poisoned.
     pub fn enqueue<F>(&self, key: impl Into<String>, task: F) -> anyhow::Result<()>
     where
         F: FnOnce() -> anyhow::Result<()> + Send + 'static,
@@ -13,15 +13,9 @@ impl SaveWorker {
         let mut state = lock
             .lock()
             .map_err(|_| anyhow::anyhow!("save worker lock poisoned"))?;
-        if state.stopping {
-            return Err(anyhow::anyhow!("save worker stopped"));
-        }
         let key = key.into();
-        if state.pending.contains_key(&key) {
-            state.order.retain(|pending| pending != &key);
-        }
-        state.order.push_back(key.clone());
-        state.pending.insert(key, Box::new(task) as SaveTask);
+        state.pending.retain(|(pending, _)| pending != &key);
+        state.pending.push_back((key, Box::new(task) as SaveTask));
         wake.notify_one();
         Ok(())
     }
@@ -62,7 +56,7 @@ impl SaveWorker {
         let mut state = lock
             .lock()
             .map_err(|_| anyhow::anyhow!("save worker lock poisoned"))?;
-        while state.pending.keys().any(|key| key.starts_with(prefix))
+        while state.pending.iter().any(|(key, _)| key.starts_with(prefix))
             || state.running_keys.iter().any(|key| key.starts_with(prefix))
         {
             state = wake
