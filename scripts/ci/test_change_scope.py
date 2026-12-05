@@ -1,12 +1,15 @@
 """Regression tests for the narrow CI change-scope classifications."""
 
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,34 +60,43 @@ class ChangeScopeContractTests(unittest.TestCase):
         )
 
     def run_scope(self, head_deny: str, *, extra_change: str | None = None) -> str:
-        with tempfile.TemporaryDirectory(prefix="katana-scope-") as directory:
-            root = Path(directory)
-            (root / ".github/scripts").mkdir(parents=True)
-            shutil.copy2(SCOPE_SCRIPT, root / ".github/scripts/check-docs-change-scope.sh")
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.name", "Fixture"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.email", "fixture@example.invalid"], cwd=root, check=True)
-            (root / "deny.toml").write_text(BASE_DENY, encoding="utf-8")
-            subprocess.run(["git", "add", "."], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-qm", "base"], cwd=root, check=True)
-            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
-                                  capture_output=True, text=True).stdout.strip()
-            (root / "deny.toml").write_text(head_deny, encoding="utf-8")
-            if extra_change is not None:
-                (root / "README.md").write_text(extra_change, encoding="utf-8")
-            subprocess.run(["git", "add", "."], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-qm", "head"], cwd=root, check=True)
-            output = root / "github-output"
-            environment = os.environ.copy()
-            environment.update({
-                "BASE_SHA": base,
-                "GITHUB_OUTPUT": str(output),
-                "PR_NUMBER": "0",
-                "HEAD_REPOSITORY": "fixture/repo",
-            })
-            subprocess.run(["bash", str(root / ".github/scripts/check-docs-change-scope.sh")],
-                           cwd=root, env=environment, check=True, capture_output=True, text=True)
-            return output.read_text(encoding="utf-8") if output.exists() else ""
+        scratch = os.environ.get("KATANA_SCRATCH_DIR")
+        if not scratch:
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/with-scratch.py"), "--",
+                 sys.executable, __file__, "--scope-fixture", json.dumps([head_deny, extra_change])],
+                capture_output=True, text=True,
+            )
+            if result.returncode:
+                raise RuntimeError(f"scope fixture failed: {result.stderr.strip()}")
+            return result.stdout
+        root = Path(tempfile.mkdtemp(prefix="katana-scope-", dir=scratch))
+        (root / ".github/scripts").mkdir(parents=True)
+        shutil.copy2(SCOPE_SCRIPT, root / ".github/scripts/check-docs-change-scope.sh")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "config", "user.name", "Fixture"], cwd=root, check=True)
+        subprocess.run(["git", "config", "user.email", "fixture@example.invalid"], cwd=root, check=True)
+        (root / "deny.toml").write_text(BASE_DENY, encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        subprocess.run(["git", "commit", "-qm", "base"], cwd=root, check=True)
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        (root / "deny.toml").write_text(head_deny, encoding="utf-8")
+        if extra_change is not None:
+            (root / "README.md").write_text(extra_change, encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        subprocess.run(["git", "commit", "-qm", "head"], cwd=root, check=True)
+        output = root / "github-output"
+        environment = os.environ.copy()
+        environment.update({
+            "BASE_SHA": base,
+            "GITHUB_OUTPUT": str(output),
+            "PR_NUMBER": "0",
+            "HEAD_REPOSITORY": "fixture/repo",
+        })
+        subprocess.run(["bash", str(root / ".github/scripts/check-docs-change-scope.sh")],
+                       cwd=root, env=environment, check=True, capture_output=True, text=True)
+        return output.read_text(encoding="utf-8") if output.exists() else ""
 
     def test_advisory_reasons_only_are_narrowly_classified(self):
         head = BASE_DENY.replace("old reason one", "new reason one").replace("old reason two", "new reason two")
@@ -108,6 +120,14 @@ class ChangeScopeContractTests(unittest.TestCase):
 
     def test_malformed_toml_is_full_scope(self):
         self.assertEqual(self.run_scope('[advisories]\nignore = [\n'), "")
+
+    def test_scratch_cleanup_failure_reports_retained_path(self):
+        failure = subprocess.CompletedProcess([], 1, "", "Scratch cleanup refused for /tmp/retained")
+        environment = dict(os.environ)
+        environment.pop("KATANA_SCRATCH_DIR", None)
+        with mock.patch.dict(os.environ, environment, clear=True), mock.patch("subprocess.run", return_value=failure):
+            with self.assertRaisesRegex(RuntimeError, "/tmp/retained"):
+                self.run_scope(BASE_DENY)
 
     def test_workflows_keep_product_skip_and_supply_chain_gate_separate(self):
         workflow = (ROOT / ".github/workflows/test-and-build.yml").read_text(encoding="utf-8")
@@ -171,4 +191,8 @@ class ChangeScopeContractTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    if len(sys.argv) == 3 and sys.argv[1] == "--scope-fixture":
+        head_deny, extra_change = json.loads(sys.argv[2])
+        print(ChangeScopeContractTests().run_scope(head_deny, extra_change=extra_change), end="")
+    else:
+        unittest.main(verbosity=2)
