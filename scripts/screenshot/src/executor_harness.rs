@@ -216,7 +216,7 @@ pub fn run(
     if let Some(show_controls) = fixture.settings.preview_show_diagram_controls {
         harness.ctx.data_mut(|data| {
             data.insert_temp(
-                egui::Id::new("katana_preview_diagram_controls"),
+                egui::Id::unique("katana_preview_diagram_controls"),
                 show_controls,
             );
         });
@@ -1097,7 +1097,7 @@ pub fn run(
                         }
                     }
                     UiAction::ForceOpenAccordion { id } => {
-                        let egui_id = egui::Id::new(id.as_str());
+                        let egui_id = egui::Id::unique(id.as_str());
                         let mut state =
                             egui::collapsing_header::CollapsingState::load_with_default_open(
                                 &harness.ctx,
@@ -1114,7 +1114,7 @@ pub fn run(
                     }
                     UiAction::OpenIconsAdvancedPanel => {
                         harness.ctx.data_mut(|d| {
-                            d.insert_temp(egui::Id::new("icons_advanced_is_open"), true);
+                            d.insert_temp(egui::Id::unique("icons_advanced_is_open"), true);
                         });
                         let fps = recording.as_ref().map(|r| r.fps).unwrap_or(60);
                         for _ in 0..fps {
@@ -1175,7 +1175,7 @@ pub fn run(
                         // Changelog accordion IDs are the version strings.
                         // The first (top) section matches the current app version.
                         let version = katana_ui::about_info::APP_VERSION;
-                        let egui_id = egui::Id::new(version);
+                        let egui_id = egui::Id::unique(version);
                         let mut state =
                             egui::collapsing_header::CollapsingState::load_with_default_open(
                                 &harness.ctx,

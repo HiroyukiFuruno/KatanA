@@ -22,6 +22,12 @@ def step_block(job, name):
 
 
 class CiResourceContractTest(unittest.TestCase):
+    def test_screenshot_avoids_deprecated_egui_id_constructor(self):
+        source_dir = Path(__file__).resolve().parents[2] / "scripts/screenshot/src"
+        for source in source_dir.glob("*.rs"):
+            with self.subTest(source=source.name):
+                self.assertNotRegex(source.read_text(encoding="utf-8"), r"egui::Id::new\s*\(")
+
     def test_screenshot_uses_same_file_dialog_patch_as_app(self):
         root = Path(__file__).resolve().parents[2]
         screenshot = root / "scripts/screenshot"
