@@ -15,6 +15,16 @@ impl ExplorerSidebarItems {
                 .button(ui, crate::icon::IconSize::Large)
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .open_workspace_button
+                    .clone(),
+            )
+        });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(
@@ -44,6 +54,16 @@ impl ExplorerSidebarItems {
                 )
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .sidebar_workspace_tooltip
+                    .clone(),
+            )
+        });
         app.state.layout.workspace_toggle_y = resp.rect.top();
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
@@ -74,6 +94,13 @@ impl ExplorerSidebarItems {
             )
             .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::I18nOps::get().workspace.explorer_title.clone(),
+            )
+        });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(crate::i18n::I18nOps::get().workspace.explorer_title.clone());
@@ -132,13 +159,20 @@ impl ExplorerSidebarItems {
                 )
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Image,
+                ui.is_enabled(),
+                crate::i18n::I18nOps::get().help.shortcut_search.clone(),
+            )
+        });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(crate::i18n::I18nOps::get().search.modal_title.clone());
         interact_resp.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                true,
+                egui::Role::Button,
+                ui.is_enabled(),
                 crate::i18n::I18nOps::get().search.modal_title.clone(),
             )
         });

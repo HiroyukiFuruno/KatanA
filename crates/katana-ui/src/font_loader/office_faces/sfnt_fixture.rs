@@ -31,6 +31,8 @@ const UTF16_CODE_UNIT_BYTES: usize = 2;
 pub(super) fn embedded_font() -> Vec<u8> {
     FontDefinitions::default().font_data["Ubuntu-Light"]
         .font
+        .as_ref()
+        .as_ref()
         .to_vec()
 }
 

@@ -156,7 +156,7 @@ mod tests {
         let html = concat!(
             "<p align=\"center\">",
             "<a href=\"https://github.com/sponsors/HiroyukiFuruno\">",
-            "<img src=\"https://img.shields.io/badge/Sponsor-❤️-ea4aaa?style=for-the-badge&logo=github-sponsors\" alt=\"Sponsor\">",
+            "<img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMjgiPjxyZWN0IHdpZHRoPSIxNDQiIGhlaWdodD0iMjgiIGZpbGw9IiNlYTRhYWEiLz48L3N2Zz4=\" alt=\"Sponsor\">",
             "</a>",
             "</p>",
         );
@@ -164,6 +164,7 @@ mod tests {
         let mut harness = Harness::builder()
             .with_size(egui::vec2(800.0, 240.0))
             .build_ui(move |ui| {
+                crate::svg_loader::KatanaSvgLoader::install(ui.ctx());
                 ui.vertical(|ui| {
                     HtmlLogicOps::render_html_block(ui, html, None, Path::new("/tmp/README.md"));
                     after_html_y_capture.set(ui.next_widget_position().y);

@@ -24,7 +24,12 @@ impl<'a> MainPanels<'a> {
 
         let mut resolved_status_ref = app.state.layout.status_message.as_ref();
         let settings_err_tuple;
-        if let Some(err) = &app.state.config.settings_save_error {
+        if let Some(err) = app.state.config.workspace_save_error.as_ref().or(app
+            .state
+            .config
+            .settings_save_error
+            .as_ref())
+        {
             settings_err_tuple = (err.clone(), crate::app_state::StatusType::Error);
             resolved_status_ref = Some(&settings_err_tuple);
         }

@@ -152,7 +152,7 @@ impl<'a> PreviewContent<'a> {
                 },
             );
 
-        preview.markdown_scroll_offset = output.inner.state.offset.y;
+        preview.markdown_scroll_offset = output.inner.state.offset().y;
         if scroll_sync {
             PreviewLogicOps::update_scroll_sync(
                 scroll,
@@ -160,7 +160,7 @@ impl<'a> PreviewContent<'a> {
                 crate::shell::TREE_ROW_HEIGHT,
                 output.inner.content_size.y,
                 output.inner.inner_rect.height(),
-                output.inner.state.offset.y,
+                output.inner.state.offset().y,
             );
         }
 
@@ -168,7 +168,7 @@ impl<'a> PreviewContent<'a> {
         Export and Story view are now floating buttons at the bottom right. */
 
         /* WHY: Render floating action buttons at the bottom right. */
-        let scroll_offset = output.inner.state.offset.y;
+        let scroll_offset = output.inner.state.offset().y;
         let show_back_to_top = scroll_offset > BACK_TO_TOP_THRESHOLD;
         PreviewLogicOps::render_floating_buttons(
             ui,

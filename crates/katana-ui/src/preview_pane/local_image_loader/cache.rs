@@ -39,11 +39,17 @@ impl LocalImageLoader {
         image: Arc<egui::ColorImage>,
         id: usize,
     ) -> super::LocalTextureStatus {
-        let bytes = image.pixels.len() * std::mem::size_of::<egui::Color32>();
+        let bytes = std::mem::size_of_val(image.pixels());
         let texture = super::LocalImageTexture::load(ctx, format!("local_image_{id}"), image);
         self.trace_texture_queued(&key.path, texture.id());
         self.store_active_texture(key.clone(), texture.clone());
-        if bytes <= IMAGE_CACHE_LIMIT {
+        let cacheable = self
+            .inner
+            .cache
+            .lock()
+            .ok()
+            .is_some_and(|cache| cache.ready.contains_key(&key));
+        if bytes <= IMAGE_CACHE_LIMIT && cacheable {
             self.store_texture(key, texture.clone());
         }
         super::LocalTextureStatus::Ready(texture)
@@ -99,15 +105,20 @@ impl LocalImageLoader {
         None
     }
 
-    pub(super) fn store_result(&self, key: RequestKey, image: Result<egui::ColorImage, String>) {
-        let bytes = image.as_ref().map_or(0, |image| {
-            image.pixels.len() * std::mem::size_of::<egui::Color32>()
-        });
+    pub(super) fn store_result_with_source_bytes(
+        &self,
+        key: RequestKey,
+        image: Result<egui::ColorImage, String>,
+        source_bytes: usize,
+    ) {
+        let bytes = image
+            .as_ref()
+            .map_or(0, |image| std::mem::size_of_val(image.pixels()));
         let Ok(mut cache) = self.inner.cache.lock() else {
             return;
         };
         let frame = self.inner.active_frame.load(Ordering::Acquire);
-        if bytes > IMAGE_CACHE_LIMIT {
+        if source_bytes > IMAGE_CACHE_LIMIT {
             store_oversized(&mut cache, key, image, frame);
             return;
         }

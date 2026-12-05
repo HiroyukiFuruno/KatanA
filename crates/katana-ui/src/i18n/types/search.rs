@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 pub struct SearchMessages {
     pub modal_title: String,
     pub query_hint: String,
+    pub match_case: String,
+    pub match_word: String,
+    pub use_regex: String,
     pub include_pattern_hint: String,
     pub exclude_pattern_hint: String,
     pub no_results: String,

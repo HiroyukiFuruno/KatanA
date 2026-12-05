@@ -1,3 +1,4 @@
+use eframe::egui;
 use katana_platform::theme::{Rgb, Rgba, ThemeColors};
 
 pub struct BehaviorTabOps;
@@ -16,7 +17,6 @@ pub(crate) enum ColorPropType {
 }
 
 use crate::settings::*;
-use eframe::egui;
 
 impl ColorPropType {
     pub(crate) fn render_row(
@@ -30,12 +30,14 @@ impl ColorPropType {
             ColorPropType::Rgb(get, apply) => {
                 let mut color =
                     crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(get(new_colors));
-                if crate::widgets::LabeledColorPicker::new(label)
+                let response = crate::widgets::LabeledColorPicker::new(label)
                     .label_width(COLOR_GRID_LABEL_WIDTH)
                     .spacing(SECTION_SPACING)
-                    .show_rgb(ui, &mut color)
-                    .changed()
-                {
+                    .show_rgb(ui, &mut color);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+                });
+                if response.changed() {
                     apply(
                         new_colors,
                         Rgb {
@@ -50,12 +52,14 @@ impl ColorPropType {
             ColorPropType::Rgba(get, apply) => {
                 let mut color =
                     crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(get(new_colors));
-                if crate::widgets::LabeledColorPicker::new(label)
+                let response = crate::widgets::LabeledColorPicker::new(label)
                     .label_width(COLOR_GRID_LABEL_WIDTH)
                     .spacing(SECTION_SPACING)
-                    .show_rgba(ui, &mut color)
-                    .changed()
-                {
+                    .show_rgba(ui, &mut color);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+                });
+                if response.changed() {
                     let [r, g, b, a] = color.to_srgba_unmultiplied();
                     apply(new_colors, Rgba { r, g, b, a });
                     changed = true;

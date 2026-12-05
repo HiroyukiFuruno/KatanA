@@ -68,6 +68,25 @@ impl AppState {
         settings: SettingsService,
         cache: std::sync::Arc<dyn katana_platform::CacheFacade>,
     ) -> Self {
+        let global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
+            katana_platform::workspace::JsonWorkspaceRepository::with_default_path(),
+        ));
+        Self::new_with_workspace(
+            ai_registry,
+            plugin_registry,
+            settings,
+            cache,
+            global_workspace,
+        )
+    }
+
+    pub fn new_with_workspace(
+        ai_registry: AiProviderRegistry,
+        plugin_registry: PluginRegistry,
+        settings: SettingsService,
+        cache: std::sync::Arc<dyn katana_platform::CacheFacade>,
+        global_workspace: katana_platform::workspace::GlobalWorkspaceService,
+    ) -> Self {
         let _ = ai_registry;
         let mut search = SearchState::new();
         search.md_history.recent_terms = settings.settings().search.recent_md_queries.clone();
@@ -94,9 +113,7 @@ impl AppState {
             diagnostics: DiagnosticsState::new(),
             command_palette: CommandPaletteState::new(),
             document_operation_runtime: DocumentOperationRuntimeSnapshot::default(),
-            global_workspace: katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-                katana_platform::workspace::JsonWorkspaceRepository::with_default_path(),
-            )),
+            global_workspace,
         }
     }
 

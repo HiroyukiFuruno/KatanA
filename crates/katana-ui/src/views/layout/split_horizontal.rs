@@ -46,12 +46,13 @@ impl<'a> HorizontalSplit<'a> {
                 PreviewLogicOps::preview_panel_id(active_path.as_deref(), "preview_panel_h_left")
             }
         };
+        let panel_state_id = ui.scope_id().with(panel_id);
 
         let panel_side = match pane_order {
             PaneOrder::EditorFirst => egui::Panel::right(panel_id),
             PaneOrder::PreviewFirst => egui::Panel::left(panel_id),
         };
-        let prev_panel_state = egui::containers::panel::PanelState::load(ui.ctx(), panel_id);
+        let prev_panel_state = egui::containers::panel::PanelState::load(ui.ctx(), panel_state_id);
 
         let scroll_sync = app.state.scroll.sync_override.unwrap_or(
             app.state
@@ -99,7 +100,8 @@ impl<'a> HorizontalSplit<'a> {
                     );
                 }
             });
-        let current_panel_state = egui::containers::panel::PanelState::load(ui.ctx(), panel_id);
+        let current_panel_state =
+            egui::containers::panel::PanelState::load(ui.ctx(), panel_state_id);
         if let (Some(prev), Some(curr)) = (prev_panel_state, current_panel_state) {
             let was_dragging = ui.ctx().input(|i| i.pointer.primary_down());
             /* WHY: Guard against intrinsic-size leaks from preview contents.
@@ -110,7 +112,7 @@ impl<'a> HorizontalSplit<'a> {
             {
                 ui.ctx().data_mut(|data| {
                     data.insert_persisted(
-                        panel_id,
+                        panel_state_id,
                         egui::containers::panel::PanelState {
                             outer_rect: egui::Rect::from_min_size(
                                 curr.outer_rect.min,
@@ -121,7 +123,6 @@ impl<'a> HorizontalSplit<'a> {
                 });
             }
         }
-
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ui.ctx().global_style()).inner_margin(0.0))
             .show_inside(ui, |ui| {

@@ -10,6 +10,7 @@ pub(super) struct Work {
     pub(super) key: super::RequestKey,
     pub(super) generation: u64,
     pub(super) revision: u64,
+    pub(super) max_texture_side: usize,
 }
 
 impl Work {
@@ -26,7 +27,7 @@ impl Work {
         })
     }
 
-    fn publish_result(self, image: Result<egui::ColorImage, String>) {
+    fn publish_result(self, image: Result<egui::ColorImage, String>, source_bytes: usize) {
         let owner = self.owner.clone();
         if self
             .result_tx
@@ -34,6 +35,7 @@ impl Work {
                 key: self.key,
                 generation: self.generation,
                 revision: self.revision,
+                source_bytes,
                 image,
             })
             .is_ok()
@@ -71,6 +73,17 @@ impl Work {
             &cancellation,
             trace,
         );
+        let source_bytes = image
+            .as_ref()
+            .map_or(0, |image| std::mem::size_of_val(image.pixels()));
+        if cancellation.check().is_err() {
+            return;
+        }
+        let image = image.map(|image| {
+            let fitted =
+                super::texture_image::fit_image(std::sync::Arc::new(image), self.max_texture_side);
+            std::sync::Arc::try_unwrap(fitted).unwrap_or_else(|image| image.as_ref().clone())
+        });
         ImagePerf::emit(
             trace,
             "decode_end",
@@ -80,7 +93,7 @@ impl Work {
         if cancellation.check().is_err() {
             return;
         }
-        self.publish_result(image);
+        self.publish_result(image, source_bytes);
     }
 }
 
@@ -88,6 +101,7 @@ pub(super) struct ResultMessage {
     pub(super) key: super::RequestKey,
     pub(super) generation: u64,
     pub(super) revision: u64,
+    pub(super) source_bytes: usize,
     pub(super) image: Result<egui::ColorImage, String>,
 }
 

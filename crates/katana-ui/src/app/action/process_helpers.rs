@@ -92,6 +92,13 @@ impl KatanaApp {
         crate::http_cache_loader::PersistentHttpLoader::default().forget_all();
         ctx.forget_all_images();
         crate::icon::IconRegistry::install(ctx);
+        for tab in &mut self.tab_previews {
+            tab.pane.local_image_loader.reset();
+            for viewer in &mut tab.pane.viewer_states {
+                viewer.texture = None;
+            }
+            tab.pane.fullscreen_viewer_state.texture = None;
+        }
         self.state.layout.status_message = Some((
             crate::i18n::I18nOps::get()
                 .settings

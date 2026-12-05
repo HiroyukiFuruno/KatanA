@@ -20,7 +20,7 @@ except ModuleNotFoundError:
 MAX_VERSION_BYTES = 65536
 KNOWN_ENVIRONMENT = frozenset((*INPUT_ENVIRONMENT, "CARGO_TERM_COLOR", "CARGO_HOME",
                                "RUSTUP_HOME", "ImageOS", "ImageVersion", "RUNNER_OS",
-                               "RUNNER_ARCH"))
+                               "RUNNER_ARCH", "LLVM_HOME"))
 ENVIRONMENT_PREFIXES = ("CARGO_", "RUST", "LLVM_", "KATANA_", "JOBS", "DEBUG",
                         "Image")
 IGNORED_ENVIRONMENT_NAMES = frozenset((
@@ -88,6 +88,24 @@ def _host_version(value: str) -> str:
     raise ValueError("rustc host is unavailable")
 
 
+def _llvm_version(environment: dict[str, str], root: Path) -> str | None:
+    llvm_home = environment.get("LLVM_HOME")
+    if not llvm_home:
+        return None
+    clang_cl = Path(llvm_home) / "bin" / "clang-cl.exe"
+    output = _version([str(clang_cl), "--version"], root, environment)
+    lines = output.splitlines()
+    if not any(line.startswith("clang version ") for line in lines):
+        raise ValueError("clang-cl version is unavailable")
+    normalized = "\n".join(
+        "InstalledDir: <redacted>" if line.startswith("InstalledDir:") else line
+        for line in lines
+    ).strip()
+    if not normalized:
+        raise ValueError("clang-cl version is unavailable")
+    return normalized
+
+
 def _source_stable(before: dict, root: Path) -> bool:
     return source_identity(root) == before
 
@@ -106,10 +124,17 @@ def _payload(root: Path, environment: dict[str, str], profile: str,
         raise ValueError("compiler wrapper is not identity-bound")
     rustc = _version([environment.get("RUSTC", "rustc"), "-vV"], root, environment)
     cargo = _version(["cargo", "--version"], root, environment)
+    llvm = _llvm_version(environment, root)
     host = _host_version(rustc)
     target = environment.get("CARGO_BUILD_TARGET") or host
     values = {key: environment.get(key) for key in sorted(KNOWN_ENVIRONMENT)}
-    return {"source": source, "toolchain": {"rustc": rustc, "cargo": cargo},
+    # Runner temp paths differ between jobs; clang-cl's bounded version output is the identity.
+    if llvm is not None:
+        values["LLVM_HOME"] = None
+    toolchain = {"rustc": rustc, "cargo": cargo}
+    if llvm is not None:
+        toolchain["clang-cl"] = llvm
+    return {"source": source, "toolchain": toolchain,
             "platform": {"os": platform.system(), "arch": platform.machine(), "host": host,
                           "target": target}, "profile": profile, "features": features,
             "test_selection": test_selection, "environment": values}

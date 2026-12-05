@@ -87,6 +87,7 @@ fn grid_commands_cover_selection_scroll_drag_and_navigation() {
                 delta: egui::vec2(-5.0, 7.0),
                 modifiers: egui::Modifiers::NONE,
                 phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
             },
         ],
     );

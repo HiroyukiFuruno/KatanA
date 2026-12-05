@@ -53,7 +53,7 @@ fn update_candidate_value(ui: &mut egui::Ui, state: &mut SpreadsheetFilterUiStat
     crate::widgets::AlignCenter::new()
         .shrink_to_fit(true)
         .left(|ui| ui.label(&value))
-        .right(|ui| crate::widgets::ToggleOps::switch(ui, &mut selected))
+        .right(|ui| crate::widgets::ToggleOps::switch_labeled(ui, &mut selected, value.clone()))
         .show(ui);
     if selected != was_selected {
         if selected {
@@ -68,7 +68,7 @@ fn show_blank_toggle(ui: &mut egui::Ui, state: &mut SpreadsheetFilterUiState, la
     crate::widgets::AlignCenter::new()
         .shrink_to_fit(true)
         .left(|ui| ui.label(label))
-        .right(|ui| crate::widgets::ToggleOps::switch(ui, &mut state.include_blank))
+        .right(|ui| crate::widgets::ToggleOps::switch_labeled(ui, &mut state.include_blank, label))
         .show(ui);
 }
 

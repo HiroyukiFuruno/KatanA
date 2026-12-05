@@ -16,6 +16,7 @@ use std::sync::mpsc::Receiver;
 
 pub(crate) mod manage;
 mod open;
+mod persistence;
 mod poll;
 pub(crate) mod tabs;
 

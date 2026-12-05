@@ -103,7 +103,7 @@ fn test_macos_ui_font_setup_does_not_own_the_giant_apple_color_emoji_payload() {
         .fonts()
         .font_data
         .values()
-        .map(|font| font.font.len())
+        .map(|font| font.font.as_ref().as_ref().len())
         .sum::<usize>();
     assert!(
         owned_bytes <= 128 * 1024 * 1024,

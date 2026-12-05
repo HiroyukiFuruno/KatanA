@@ -18,6 +18,13 @@ impl ExplorerSidebarItems {
                 )
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::I18nOps::get().settings.title.clone(),
+            )
+        });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(crate::i18n::I18nOps::get().settings.title.clone());
@@ -51,6 +58,16 @@ impl ExplorerSidebarItems {
                 )
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                !recent_paths.is_empty(),
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .sidebar_history_tooltip
+                    .clone(),
+            )
+        });
         app.state.layout.history_toggle_y = resp.rect.top();
 
         let interact_resp = ui.interact(resp.rect, interact_id, egui::Sense::click_and_drag());
@@ -85,6 +102,13 @@ impl ExplorerSidebarItems {
                 )
                 .sense(egui::Sense::hover()),
         );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::I18nOps::get().menu.help.clone(),
+            )
+        });
         let interact_resp = ui
             .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
             .on_hover_text(crate::i18n::I18nOps::get().menu.help.clone());

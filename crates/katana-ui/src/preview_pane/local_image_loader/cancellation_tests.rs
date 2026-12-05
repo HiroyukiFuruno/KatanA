@@ -139,9 +139,9 @@ fn assert_followup_ready(loader: &LocalImageLoader, path: &Path) {
     while Instant::now() < deadline {
         loader.poll(0);
         if let LocalImageStatus::Ready(image) = loader.request(path, TEST_BACKGROUND) {
-            assert_eq!(image.size, [1, 1]);
-            assert_eq!(image.pixels.len(), 1);
-            assert_eq!(image.pixels[0].to_array(), FOLLOWUP_PIXEL);
+            assert_eq!(image.size(), [1, 1]);
+            assert_eq!(image.pixels().len(), 1);
+            assert_eq!(image.pixels()[0].to_array(), FOLLOWUP_PIXEL);
             return;
         }
         std::thread::yield_now();

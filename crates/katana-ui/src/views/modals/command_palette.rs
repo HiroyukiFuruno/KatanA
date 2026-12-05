@@ -78,6 +78,14 @@ impl<'a> CommandPaletteModal<'a> {
 
                 let mut output = text_edit.show(ui);
                 let response = output.response;
+                response.widget_info(|| {
+                    egui::WidgetInfo::text_edit(
+                        ui.is_enabled(),
+                        self.state.current_query.clone(),
+                        self.state.current_query.clone(),
+                        crate::i18n::I18nOps::get().search.palette_query_hint.clone(),
+                    )
+                });
 
                 if !response.has_focus() {
                     response.request_focus();

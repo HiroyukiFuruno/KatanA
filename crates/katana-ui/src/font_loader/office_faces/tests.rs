@@ -27,7 +27,7 @@ fn resolves_embedded_font_by_name_table_not_filename_stem() {
     assert!(!resolved.bold);
     assert!(!resolved.italic);
     assert!(!resolved.monospaced);
-    assert_eq!(resolved.payload.font.as_ref(), bytes.as_slice());
+    assert_eq!(resolved.payload.font.as_ref().as_ref(), bytes.as_slice());
 }
 
 #[test]
@@ -141,6 +141,8 @@ fn request(family: &str, bold: bool, italic: bool) -> FontFaceRequest {
 fn embedded_regular_font() -> Vec<u8> {
     FontDefinitions::default().font_data["Ubuntu-Light"]
         .font
+        .as_ref()
+        .as_ref()
         .to_vec()
 }
 

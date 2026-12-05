@@ -63,6 +63,7 @@ fn font_size_roundtrip_via_json_repository() {
     let mut svc = SettingsService::new(Box::new(repo));
     svc.settings_mut().set_font_size(18.0);
     svc.save().unwrap();
+    svc.flush_pending().unwrap();
 
     let repo2 = katana_platform::JsonFileRepository::new(path);
     let svc2 = SettingsService::new(Box::new(repo2));
@@ -78,6 +79,7 @@ fn font_family_roundtrip_via_json_repository() {
     let mut svc = SettingsService::new(Box::new(repo));
     svc.settings_mut().font.family = "sans-serif".to_string();
     svc.save().unwrap();
+    svc.flush_pending().unwrap();
 
     let repo2 = katana_platform::JsonFileRepository::new(path);
     let svc2 = SettingsService::new(Box::new(repo2));

@@ -120,6 +120,7 @@ pub struct State {
     pub accesskit: Option<accesskit_winit::Adapter>,
 
     allow_ime: bool,
+    clipboard_shortcuts: bool,
     ime_rect_px: Option<egui::Rect>,
     old_ime_purpose: egui::IMEPurpose,
 
@@ -171,6 +172,7 @@ impl State {
             accesskit: None,
 
             allow_ime: false,
+            clipboard_shortcuts: true,
             ime_rect_px: None,
             old_ime_purpose: egui::IMEPurpose::Normal,
             #[cfg(target_os = "windows")]
@@ -215,6 +217,18 @@ impl State {
     /// Fetches text from the clipboard and returns it.
     pub fn clipboard_text(&mut self) -> Option<String> {
         self.clipboard.get()
+    }
+
+    pub fn clipboard_image(&mut self) -> Option<egui::ColorImage> {
+        self.clipboard.get_image()
+    }
+
+    pub fn set_clipboard_shortcuts(&mut self, enabled: bool) {
+        self.clipboard_shortcuts = enabled;
+    }
+
+    pub fn clipboard_shortcuts(&self) -> bool {
+        self.clipboard_shortcuts
     }
 
     /// Places the text onto the clipboard.
@@ -558,6 +572,7 @@ impl State {
                     unit: egui::MouseWheelUnit::Point,
                     delta: Vec2::new(delta.x, delta.y) / pixels_per_point,
                     phase: to_egui_touch_phase(*phase),
+                    source: egui::MouseWheelSource::Trackpad,
                     modifiers: self.modifiers,
                 });
                 EventResponse {
@@ -959,6 +974,12 @@ impl State {
                 unit,
                 delta,
                 phase,
+                source: match unit {
+                    egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                        egui::MouseWheelSource::Wheel
+                    }
+                },
                 modifiers,
             });
         }
@@ -1029,13 +1050,19 @@ impl State {
         // See also: https://github.com/emilk/egui/issues/3653
         if let Some(active_key) = logical_key.or(physical_key) {
             if pressed {
-                if is_cut_command(self.modifiers, active_key) {
+                if should_translate_clipboard_shortcuts(self.clipboard_shortcuts, pressed)
+                    && is_cut_command(self.modifiers, active_key)
+                {
                     self.egui_input.events.push(egui::Event::Cut);
                     return;
-                } else if is_copy_command(self.modifiers, active_key) {
+                } else if should_translate_clipboard_shortcuts(self.clipboard_shortcuts, pressed)
+                    && is_copy_command(self.modifiers, active_key)
+                {
                     self.egui_input.events.push(egui::Event::Copy);
                     return;
-                } else if is_paste_command(self.modifiers, active_key) {
+                } else if should_translate_clipboard_shortcuts(self.clipboard_shortcuts, pressed)
+                    && is_paste_command(self.modifiers, active_key)
+                {
                     if let Some(contents) = self.clipboard.get() {
                         let contents = contents.replace("\r\n", "\n");
                         if !contents.is_empty() {
@@ -1128,6 +1155,7 @@ impl State {
             accesskit_update,
             num_completed_passes: _,    // `egui::Context::run` handles this
             request_discard_reasons: _, // `egui::Context::run` handles this
+            ..
         } = platform_output;
 
         for command in commands {
@@ -1141,6 +1169,7 @@ impl State {
                 egui::OutputCommand::OpenUrl(open_url) => {
                     open_url_in_browser(&open_url.url);
                 }
+                egui::OutputCommand::TextSelectionSettled(_) => {}
             }
         }
 
@@ -1431,6 +1460,10 @@ fn is_cut_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
         || (cfg!(target_os = "windows") && modifiers.shift && keycode == egui::Key::Delete)
 }
 
+fn should_translate_clipboard_shortcuts(enabled: bool, pressed: bool) -> bool {
+    enabled && pressed
+}
+
 fn is_copy_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
     keycode == egui::Key::Copy
         || (modifiers.command && keycode == egui::Key::C)
@@ -1529,6 +1562,23 @@ fn key_from_named_key(named_key: winit::keyboard::NamedKey) -> Option<egui::Key>
             return None;
         }
     })
+}
+
+#[cfg(test)]
+mod clipboard_shortcut_tests {
+    use super::should_translate_clipboard_shortcuts;
+
+    #[test]
+    fn disabled_clipboard_shortcuts_are_not_translated() {
+        assert!(!should_translate_clipboard_shortcuts(false, true));
+        assert!(!should_translate_clipboard_shortcuts(false, false));
+    }
+
+    #[test]
+    fn enabled_clipboard_shortcuts_are_translated_only_on_press() {
+        assert!(should_translate_clipboard_shortcuts(true, true));
+        assert!(!should_translate_clipboard_shortcuts(true, false));
+    }
 }
 
 fn key_from_key_code(key: winit::keyboard::KeyCode) -> Option<egui::Key> {
@@ -1719,12 +1769,27 @@ fn translate_cursor(cursor_icon: egui::CursorIcon) -> Option<winit::window::Curs
 
 // Helpers for egui Viewports
 // ---------------------------------------------------------------------------
-#[derive(PartialEq, Eq, Hash, Debug)]
+#[derive(Debug)]
 pub enum ActionRequested {
-    Screenshot(egui::UserData),
+    Screenshot(egui::ScreenshotCallback),
+    PaintWhileHidden,
     Cut,
     Copy,
     Paste,
+}
+
+impl ActionRequested {
+    pub fn wants_paint(&self) -> bool {
+        matches!(self, Self::Screenshot(_) | Self::PaintWhileHidden)
+    }
+}
+
+pub fn surface_size(window: &winit::window::Window) -> winit::dpi::PhysicalSize<u32> {
+    if cfg!(target_os = "ios") {
+        window.outer_size()
+    } else {
+        window.inner_size()
+    }
 }
 
 pub fn process_viewport_commands(
@@ -1962,6 +2027,9 @@ fn process_viewport_command(
         }
         ViewportCommand::RequestPaste => {
             actions_requested.push(ActionRequested::Paste);
+        }
+        ViewportCommand::RequestPaintWhileHidden => {
+            actions_requested.push(ActionRequested::PaintWhileHidden);
         }
     }
 }

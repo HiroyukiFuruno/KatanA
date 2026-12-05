@@ -72,10 +72,15 @@ fn show_header_filter(
     let column = cell.coordinate.column;
     let mut button_ui = ui.new_child(egui::UiBuilder::new().max_rect(button_rect));
     button_ui.shrink_clip_rect(cell_clip);
-    let response =
-        crate::widgets::MenuButtonOps::show_unframed_interactive(&mut button_ui, "▾", |menu| {
-            filter_menu(menu, messages, state, sheet_index, column)
-        });
+    let button_image = crate::Icon::TriangleDown
+        .ui_image(&button_ui, crate::icon::IconSize::Small)
+        .alt_text(messages.open.clone());
+    let response = crate::widgets::MenuButtonOps::show_unframed_interactive_sized(
+        &mut button_ui,
+        button_image,
+        button_rect.size(),
+        |menu| filter_menu(menu, messages, state, sheet_index, column),
+    );
     let mut commands = Vec::new();
     if response.response.clicked() {
         state.request(sheet_index, column);
