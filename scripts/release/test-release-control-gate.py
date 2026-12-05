@@ -29,6 +29,17 @@ on:
 
 
 class ReleaseControlGateTests(unittest.TestCase):
+    def test_audit_ignore_addition_is_control_only_but_other_workflow_edits_are_not(self):
+        path = ".github/workflows/build-and-release.yml"
+        self.write(path, WORKFLOW.replace("    paths-ignore:\n", "    paths-ignore:\n      - 'deny.toml'\n"))
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qam", "exclude audit configuration from publication")
+        result = subprocess.run(["python3", str(self.root / "scripts/release/classify-release-change.py"), "--base", self.base, "--head", self.rev(), "--root", str(self.root)], capture_output=True, text=True, check=True)
+        self.assertIn("release_control_only=true", result.stdout)
+        self.write(path, WORKFLOW.replace("    paths-ignore:\n", "    paths-ignore:\n      - 'deny.toml'\n").replace("tags: ['v*']", "tags: ['*']"))
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qam", "modify release trigger")
+        result = subprocess.run(["python3", str(self.root / "scripts/release/classify-release-change.py"), "--base", self.base, "--head", self.rev(), "--root", str(self.root)], capture_output=True, text=True, check=True)
+        self.assertIn("release_control_only=false", result.stdout)
+
     def test_control_only_workflow_uses_current_version_for_old_branch(self):
         workflow = (ROOT.parent.parent / ".github/workflows/release-readiness.yml").read_text()
         selection = workflow.split('          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}\n        run: |\n', 1)[1].split('\n          if [[ "${GITHUB_HEAD_REF}" == release/v0.22.42', 1)[0]

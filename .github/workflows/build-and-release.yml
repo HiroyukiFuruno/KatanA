@@ -37,11 +37,11 @@ on:
     branches:
       - master
     paths-ignore:
+      - 'deny.toml'
       - '**.md'
       - '**.txt'
       - 'LICENSE'
       - '.gitignore'
-      - 'deny.toml'
       - 'openspec/**'
       - 'docs/**'
       - 'evidence/**'
