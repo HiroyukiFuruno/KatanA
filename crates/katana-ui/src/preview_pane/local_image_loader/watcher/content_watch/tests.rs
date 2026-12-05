@@ -50,7 +50,7 @@ fn new_content_baseline_rechecks_cached_image_once_without_sync_invalidation_loo
     else {
         panic!("old image must remain cached before polling")
     };
-    assert_eq!(cached.pixels[0].to_array(), RED);
+    assert_eq!(cached.pixels()[0].to_array(), RED);
     loader
         .inner
         .invalidation_rx

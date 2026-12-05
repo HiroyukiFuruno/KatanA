@@ -82,9 +82,19 @@ pub fn extract_section(source: &str, start_marker: &str, end_marker: &str) -> St
 }
 
 pub fn build_harness(sections: Vec<RenderedSection>, width: f32, height: f32) -> Harness<'static> {
+    let mut fonts_initialized = false;
     Harness::builder()
         .with_size(egui::vec2(width, height))
         .build_ui(move |ui| {
+            if !fonts_initialized {
+                katana_ui::font_loader::SystemFontLoader::setup_fonts(
+                    ui.ctx(),
+                    katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                    None,
+                    None,
+                );
+                fonts_initialized = true;
+            }
             let mut pane = PreviewPane::default();
             pane.sections = sections.clone();
             pane.show_content(ui, None, None, None, None);

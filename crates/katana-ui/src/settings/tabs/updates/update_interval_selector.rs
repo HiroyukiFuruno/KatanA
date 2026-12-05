@@ -20,6 +20,7 @@ impl UpdateIntervalSelector {
             .left(|ui| ui.label(&i18n_update.interval))
             .right(|ui| {
                 crate::widgets::StyledComboBox::new("update_check_interval", selected_label)
+                    .accessible_label(&i18n_update.interval)
                     .show(ui, |ui| {
                         for candidate in UpdateInterval::ui_options() {
                             let candidate = *candidate;

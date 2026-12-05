@@ -13,6 +13,7 @@ fn work(loader: &LocalImageLoader, path: &str) -> Work {
         },
         generation: loader.generation(),
         revision: 0,
+        max_texture_side: usize::MAX,
     }
 }
 

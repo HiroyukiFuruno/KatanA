@@ -21,6 +21,9 @@ mod ttc_payload_regression_tests;
 pub(super) mod ttc_payload_assertions;
 
 #[cfg(test)]
+mod sfnt_assertions;
+
+#[cfg(test)]
 pub(super) mod ttc_payload_fixture;
 
 #[cfg(test)]

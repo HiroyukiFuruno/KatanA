@@ -7,6 +7,15 @@ pub const TOGGLE_ATTACHED_DEFAULT_MARGIN: f32 = 8.0;
 
 impl ToggleOps {
     pub fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
+        Self::switch_labeled(ui, on, "")
+    }
+
+    pub fn switch_labeled(
+        ui: &mut egui::Ui,
+        on: &mut bool,
+        label: impl Into<String>,
+    ) -> egui::Response {
+        let label = label.into();
         let desired_size = ui.spacing().interact_size.y * egui::vec2(TOGGLE_WIDTH_RATIO, 1.0);
         let (rect, mut response) = ui.allocate_exact_size(desired_size, egui::Sense::click());
         if response.clicked() {
@@ -14,7 +23,12 @@ impl ToggleOps {
             response.mark_changed();
         }
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, "")
+            egui::WidgetInfo::selected(
+                egui::WidgetType::CheckBox,
+                ui.is_enabled(),
+                *on,
+                label.clone(),
+            )
         });
 
         Self::paint_switch(ui, rect, &response, *on);
@@ -96,7 +110,7 @@ impl<'a> egui::Widget for LabeledToggle<'a> {
         }
 
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *self.on, "")
+            egui::WidgetInfo::selected(egui::WidgetType::CheckBox, ui.is_enabled(), *self.on, "")
         });
 
         if response.hovered() {

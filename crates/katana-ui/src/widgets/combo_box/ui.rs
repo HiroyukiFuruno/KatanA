@@ -5,6 +5,7 @@ impl<'a> StyledComboBox<'a> {
         Self {
             id,
             selected_text: selected_text.into(),
+            accessible_label: None,
             width: None,
             truncate: false,
         }
@@ -20,12 +21,30 @@ impl<'a> StyledComboBox<'a> {
         self
     }
 
+    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+        self.accessible_label = Some(label.into());
+        self
+    }
+
     pub fn show(self, ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-        ui.scope(|ui| {
-            Self::apply_popup_visuals(ui);
-            self.show_inner(ui, content)
-        })
-        .inner
+        let accessible_label = self
+            .accessible_label
+            .clone()
+            .unwrap_or_else(|| self.selected_text.clone());
+        let response = ui
+            .scope(|ui| {
+                Self::apply_popup_visuals(ui);
+                self.show_inner(ui, content)
+            })
+            .inner;
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::accesskit::Role::ComboBox,
+                ui.is_enabled(),
+                accessible_label.clone(),
+            )
+        });
+        response
     }
 
     fn show_inner(self, ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) -> egui::Response {

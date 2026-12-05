@@ -55,7 +55,7 @@ fn candidate_alias(
     registered_names: &HashSet<String>,
 ) -> Option<(String, Vec<String>)> {
     let data = fonts.font_data.get(key)?;
-    let face = FontRef::from_index(data.font.as_ref(), data.index).ok()?;
+    let face = FontRef::from_index(data.font.as_ref().as_ref(), data.index).ok()?;
     if !regular_face(&face) {
         return None;
     }

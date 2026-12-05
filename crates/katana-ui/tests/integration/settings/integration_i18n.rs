@@ -30,7 +30,13 @@ fn setup_harness_with_json_repo(settings_path: &std::path::Path) -> Harness<'sta
     /* WHY: Factory to create a test harness with a persistent JSON-backed settings repository. */
     I18nOps::set_language("en");
     let path = settings_path.to_path_buf();
-    Harness::builder().build_eframe(move |_cc| {
+    Harness::builder().build_eframe(move |cc| {
+        katana_ui::font_loader::SystemFontLoader::setup_fonts(
+            &cc.egui_ctx,
+            katana_core::markdown::color_preset::DiagramColorPreset::current(),
+            None,
+            None,
+        );
         let repo = katana_platform::JsonFileRepository::new(path.clone());
         let settings = katana_platform::SettingsService::new(Box::new(repo));
         let mut state = AppState::new(
@@ -74,6 +80,13 @@ fn test_persistence_language_roundtrip() {
             .state_mut()
             .trigger_action(AppAction::ChangeLanguage("ja".to_string()));
         harness.step();
+        harness
+            .state_mut()
+            .app_state_mut()
+            .config
+            .settings
+            .flush_pending()
+            .expect("language setting must be saved");
 
         let json = std::fs::read_to_string(&settings_path).unwrap();
         assert!(

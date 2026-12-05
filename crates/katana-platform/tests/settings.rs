@@ -75,6 +75,7 @@ fn json_repository_roundtrip() {
     svc.settings_mut().theme.theme = "light".to_string();
     svc.settings_mut().language = "ja".to_string();
     svc.save().unwrap();
+    svc.flush_pending().unwrap();
 
     let repo2 = katana_platform::JsonFileRepository::new(path);
     let svc2 = SettingsService::new(Box::new(repo2));

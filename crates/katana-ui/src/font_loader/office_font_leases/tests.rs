@@ -8,7 +8,11 @@ mod support;
 
 fn owned_ubuntu_payload(base: &egui::FontDefinitions) -> Arc<FontData> {
     Arc::new(FontData::from_owned(
-        base.font_data["Ubuntu-Light"].font.to_vec(),
+        base.font_data["Ubuntu-Light"]
+            .font
+            .as_ref()
+            .as_ref()
+            .to_vec(),
     ))
 }
 
@@ -18,7 +22,10 @@ fn independently_owned_equal_payloads_share_alias_and_epoch() {
     let first_payload = owned_ubuntu_payload(&base);
     let second_payload = owned_ubuntu_payload(&base);
     assert!(!Arc::ptr_eq(&first_payload, &second_payload));
-    assert_eq!(first_payload.font, second_payload.font);
+    assert_eq!(
+        first_payload.font.as_ref().as_ref(),
+        second_payload.font.as_ref().as_ref()
+    );
 
     let mut first = manager.lease(&context);
     let mut second = manager.lease(&context);

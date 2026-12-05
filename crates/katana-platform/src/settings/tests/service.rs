@@ -19,6 +19,7 @@ fn test_settings_service_save_delegates_to_repository() {
     let mut svc = SettingsService::new(Box::new(JsonFileRepository::new(path.clone())));
     svc.settings_mut().theme.theme = "light".to_string();
     svc.save().unwrap();
+    svc.flush_pending().unwrap();
 
     let loaded = JsonFileRepository::new(path).load();
     assert_eq!(loaded.theme.theme, "light");
@@ -32,6 +33,33 @@ fn test_settings_service_default_uses_in_memory() {
         SettingsDefaultOps::default_theme()
     );
     assert!(svc.save().is_ok());
+}
+
+#[test]
+fn enqueue_failure_state_is_not_reported_as_persisted_until_retry_succeeds() {
+    let svc = SettingsService::default();
+    svc.mark_settings_enqueue_failed_for_test();
+    assert!(!svc.settings_save_succeeded());
+
+    svc.save().unwrap();
+    svc.flush_pending().unwrap();
+    assert!(svc.settings_save_succeeded());
+}
+
+#[test]
+fn workspace_enqueue_failures_clear_only_after_each_key_succeeds() {
+    let svc = SettingsService::default();
+    svc.mark_workspace_enqueue_failed_for_test("a");
+    svc.mark_workspace_enqueue_failed_for_test("b");
+    assert!(!svc.workspace_save_succeeded());
+
+    svc.save_workspace_state("a", "{}").unwrap();
+    svc.flush_pending().unwrap();
+    assert!(!svc.workspace_save_succeeded());
+
+    svc.save_workspace_state("b", "{}").unwrap();
+    svc.flush_pending().unwrap();
+    assert!(svc.workspace_save_succeeded());
 }
 
 #[test]

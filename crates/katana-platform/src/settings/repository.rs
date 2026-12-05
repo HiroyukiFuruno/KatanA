@@ -5,7 +5,7 @@ use super::migration::{
 use super::types::{AppSettings, SettingsLoadOrigin};
 use std::path::PathBuf;
 
-pub trait SettingsRepository: Send {
+pub trait SettingsRepository: Send + Sync {
     fn load(&self) -> AppSettings;
     /// # Errors
     /// Returns an error if the settings cannot be serialized or written to disk.

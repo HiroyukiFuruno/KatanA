@@ -3,6 +3,7 @@ use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
 };
+use katana_core::markdown::color_preset::DiagramColorPreset;
 use katana_ui::preview_pane::{PreviewPane, RenderedSection};
 use std::path::Path;
 
@@ -29,9 +30,19 @@ fn load_sample_sections() -> Vec<RenderedSection> {
 
 fn build_harness(sections: Vec<RenderedSection>) -> Harness<'static> {
     /* WHY: Factory to create a UI harness with pre-rendered sections for footnote testing. */
+    let mut fonts_initialized = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(PANEL_WIDTH, PANEL_HEIGHT))
         .build_ui(move |ui| {
+            if !fonts_initialized {
+                katana_ui::font_loader::SystemFontLoader::setup_fonts(
+                    ui.ctx(),
+                    DiagramColorPreset::current(),
+                    None,
+                    None,
+                );
+                fonts_initialized = true;
+            }
             let mut pane = PreviewPane::default();
             pane.sections = sections.clone();
             pane.show_content(ui, None, None, None, None);

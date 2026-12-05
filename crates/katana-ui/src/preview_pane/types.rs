@@ -160,6 +160,7 @@ pub struct ViewerTextureIdentity {
     pub display_width_bits: u32,
     pub display_height_bits: u32,
     pub content_hash: u64,
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -69,7 +69,11 @@ fn preserves_payloads_generic_chains_and_fallback_membership() {
     let mut fonts = renamed_default_fonts();
     let proportional = fonts.families[&FontFamily::Proportional].clone();
     let monospace = fonts.families[&FontFamily::Monospace].clone();
-    let byte_total: usize = fonts.font_data.values().map(|data| data.font.len()).sum();
+    let byte_total: usize = fonts
+        .font_data
+        .values()
+        .map(|data| data.font.as_ref().as_ref().len())
+        .sum();
     let pointers: Vec<_> = fonts.font_data.values().map(Arc::as_ptr).collect();
     NamedFontFamiliesOps::register(&mut fonts);
 
@@ -79,7 +83,7 @@ fn preserves_payloads_generic_chains_and_fallback_membership() {
         fonts
             .font_data
             .values()
-            .map(|data| data.font.len())
+            .map(|data| data.font.as_ref().as_ref().len())
             .sum::<usize>(),
         byte_total
     );
@@ -112,7 +116,13 @@ fn ignores_invalid_and_truncated_payloads_without_rewriting_them() {
     let before: Vec<_> = fonts
         .font_data
         .iter()
-        .map(|(key, data)| (key.clone(), Arc::as_ptr(data), data.font.len()))
+        .map(|(key, data)| {
+            (
+                key.clone(),
+                Arc::as_ptr(data),
+                data.font.as_ref().as_ref().len(),
+            )
+        })
         .collect();
     NamedFontFamiliesOps::register(&mut fonts);
     assert!(
@@ -124,7 +134,11 @@ fn ignores_invalid_and_truncated_payloads_without_rewriting_them() {
         fonts
             .font_data
             .iter()
-            .map(|(key, data)| (key.clone(), Arc::as_ptr(data), data.font.len()))
+            .map(|(key, data)| (
+                key.clone(),
+                Arc::as_ptr(data),
+                data.font.as_ref().as_ref().len()
+            ))
             .collect::<Vec<_>>(),
         before
     );
@@ -136,7 +150,7 @@ fn invalid_payload_fonts() -> FontDefinitions {
         .font_data
         .remove("Ubuntu-Light")
         .expect("default Ubuntu font");
-    let truncated = FontData::from_owned(valid.font[..24].to_vec());
+    let truncated = FontData::from_owned(valid.font.as_ref().as_ref()[..24].to_vec());
     fonts
         .font_data
         .insert("truncated".into(), Arc::new(truncated));

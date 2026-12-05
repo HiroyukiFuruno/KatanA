@@ -3,6 +3,7 @@ use eframe::egui;
 
 mod layout;
 mod params;
+mod toggle;
 
 use params::SearchParamsRef;
 
@@ -105,12 +106,19 @@ impl<'a> SearchBar<'a> {
                     ui.spacing_mut().item_spacing.x = layout::ITEM_SPACING;
                 let icon_slot_width = ui.spacing().icon_width;
                 if self.show_search_icon {
-                    ui.add_sized(
+                    let icon_response = ui.add_sized(
                         [icon_slot_width, row_height],
                         Icon::Search
                             .image(IconSize::Small)
                             .tint(ui.visuals().text_color().gamma_multiply(ICON_OPACITY)),
                     );
+                    icon_response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::accesskit::Role::Image,
+                            ui.is_enabled(),
+                            crate::i18n::I18nOps::get().search.command_global_search.clone(),
+                        )
+                    });
                 } else {
                     /* WHY: Preserve text alignment when the icon is hidden. */
                     ui.add_space(icon_slot_width);
@@ -127,32 +135,36 @@ impl<'a> SearchBar<'a> {
                 if let Some(color) = self.text_color {
                     text_edit = text_edit.text_color(color);
                 }
+                let accessibility_label = self
+                    .hint_text
+                    .as_ref()
+                    .map(|hint| hint.text().to_owned())
+                    .unwrap_or_else(|| {
+                        crate::i18n::I18nOps::get().search.command_global_search.clone()
+                    });
                 if let Some(hint) = self.hint_text.take() {
                     text_edit = text_edit.hint_text(hint);
                 }
                 let resp = ui.add(text_edit);
+                resp.widget_info(|| {
+                    egui::WidgetInfo::text_edit(
+                        ui.is_enabled(),
+                        self.params.query().to_string(),
+                        self.params.query().to_string(),
+                        accessibility_label.clone(),
+                    )
+                });
                 if resp.changed() {
                     changed = true;
                 }
                 text_response = Some(resp);
 
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), row_height),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        if has_toggles
-                            && let Some((match_case, match_word, use_regex)) = self.params.toggles()
-                        {
-                            Self::toggle_button(ui, Icon::MatchCase, match_case, &mut changed);
-                            Self::toggle_button(ui, Icon::WholeWord, match_word, &mut changed);
-                            Self::toggle_button(ui, Icon::UseRegex, use_regex, &mut changed);
-                        }
-                        if !query_empty && ui.add(Icon::Close.button(ui, IconSize::Small)).clicked()
-                        {
-                            self.params.query_mut().clear();
-                            changed = true;
-                        }
-                    },
+                toggle::render_controls(
+                    ui,
+                    &mut self.params,
+                    has_toggles,
+                    query_empty,
+                    &mut changed,
                 );
             });
             text_response.expect("TextEdit must be drawn")
@@ -174,15 +186,5 @@ impl<'a> SearchBar<'a> {
             final_resp.mark_changed();
         }
         final_resp
-    }
-
-    fn toggle_button(ui: &mut egui::Ui, icon: Icon, is_active: &mut bool, changed: &mut bool) {
-        if ui
-            .add(icon.selected_button(ui, IconSize::Small, *is_active))
-            .clicked()
-        {
-            *is_active = !*is_active;
-            *changed = true;
-        }
     }
 }

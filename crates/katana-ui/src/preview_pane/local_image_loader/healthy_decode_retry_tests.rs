@@ -180,6 +180,6 @@ fn healthy_watcher_real_decode_failure_retries_to_ready() {
     let LocalImageStatus::Ready(image) = wait_status(&loader, &path) else {
         panic!("healthy watcher retry did not decode");
     };
-    assert_eq!(image.size, [1, 1]);
-    assert_eq!(image.pixels[0].to_array(), [255, 0, 0, 255]);
+    assert_eq!(image.size(), [1, 1]);
+    assert_eq!(image.pixels()[0].to_array(), [255, 0, 0, 255]);
 }

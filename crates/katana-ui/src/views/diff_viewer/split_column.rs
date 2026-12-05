@@ -25,7 +25,7 @@ impl DiffViewerSplitColumnOps {
                 Self::show_row(ui_inner, row, &params, code_width, pending_toggles);
             }
         });
-        out.state.offset.x
+        out.state.offset().x
     }
 
     fn show_row(

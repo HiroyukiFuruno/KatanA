@@ -14,7 +14,7 @@ fn wait_ready_and_registered(loader: &LocalImageLoader, path: &Path) {
         loader.poll(0);
         /* WHY: decode復旧と非同期watch登録は独立して完了するため、同じ期限内で両方の契約を確認する。 */
         if let LocalImageStatus::Ready(image) = loader.request(path, TEST_BACKGROUND)
-            && image.pixels.first().map(egui::Color32::to_array) == Some(RED_PIXEL)
+            && image.pixels().first().map(egui::Color32::to_array) == Some(RED_PIXEL)
             && loader.watch_error(path).is_none()
         {
             return;

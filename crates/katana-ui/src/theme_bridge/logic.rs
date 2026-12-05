@@ -35,8 +35,8 @@ impl ThemeBridgeOps {
 
         visuals.panel_fill = panel_bg;
         visuals.window_fill = bg;
-        visuals.extreme_bg_color = code_bg;
-        visuals.code_bg_color = code_bg;
+        visuals.extreme_bg_color = bg;
+        visuals.code.bg_color = code_bg;
         visuals.faint_bg_color = panel_bg;
         visuals.warn_fg_color = warning;
 
@@ -304,6 +304,21 @@ mod tests {
         assert_eq!(colors.mode, ThemeMode::Dark);
         let visuals = ThemeBridgeOps::visuals_from_theme(&colors);
         assert!(visuals.dark_mode);
+    }
+
+    #[test]
+    fn visuals_from_theme_preserves_system_and_code_backgrounds() {
+        let colors = ThemePreset::KatanaLight.colors();
+        let visuals = ThemeBridgeOps::visuals_from_theme(&colors);
+
+        assert_eq!(
+            visuals.extreme_bg_color,
+            ThemeBridgeOps::rgb_to_color32(colors.system.background)
+        );
+        assert_eq!(
+            visuals.code.bg_color,
+            ThemeBridgeOps::rgb_to_color32(colors.code.background)
+        );
     }
 
     #[test]

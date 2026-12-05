@@ -77,5 +77,7 @@ fn write_legacy(root: &Path) -> (Vec<TabGroup>, Vec<katana_core::document::Docum
         .push(katana_core::document::Document::new(path, "fixture"));
     writer.state.document.tab_groups = original.clone();
     writer.save_workspace_state();
+    writer.state.config.settings.flush_pending().unwrap();
+    writer.state.global_workspace.flush_pending().unwrap();
     (original, writer.state.document.open_documents)
 }

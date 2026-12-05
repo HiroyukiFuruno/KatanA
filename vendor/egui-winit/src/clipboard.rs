@@ -129,7 +129,7 @@ impl Clipboard {
             if let Err(err) = clipboard.set_image(arboard::ImageData {
                 width: image.width(),
                 height: image.height(),
-                bytes: std::borrow::Cow::Borrowed(bytemuck::cast_slice(&image.pixels)),
+                bytes: std::borrow::Cow::Borrowed(bytemuck::cast_slice(image.pixels())),
             }) {
                 log::error!("arboard copy/cut error: {err}");
             }
@@ -141,6 +141,23 @@ impl Clipboard {
             "Copying images is not supported. Enable the 'clipboard' feature of `egui-winit` to enable it."
         );
         _ = image;
+    }
+
+    pub fn get_image(&mut self) -> Option<egui::ColorImage> {
+        #[cfg(all(
+            not(any(target_os = "android", target_os = "ios")),
+            feature = "arboard",
+        ))]
+        if let Some(clipboard) = &mut self.arboard {
+            return clipboard
+                .get_image()
+                .ok()
+                .map(|image| egui::ColorImage::from_rgba_unmultiplied(
+                    [image.width, image.height],
+                    &image.bytes,
+                ));
+        }
+        None
     }
 }
 

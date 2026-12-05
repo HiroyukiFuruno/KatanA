@@ -2,12 +2,19 @@ name: Windows cache measurement
 
 on:
   workflow_dispatch:
+    inputs:
+      release_build:
+        description: Measure the non-publishing Windows release build cache
+        required: true
+        default: false
+        type: boolean
   pull_request:
     branches: [master]
     types: [ready_for_review, synchronize, labeled, reopened]
 
 permissions:
   contents: read
+  actions: read
 
 env:
   CARGO_INCREMENTAL: 0
@@ -31,48 +38,114 @@ jobs:
       CARGO_PROFILE_TEST_STRIP: none
     outputs:
       key: ${{ steps.identity.outputs.cache_key }}
+      release_key: ${{ steps.release_key.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
+      - uses: ./.github/actions/setup-windows-skia
+        if: inputs.release_build == true
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
       - name: Fetch identical locked dependencies
+        if: inputs.release_build != true
         run: cargo fetch --locked
       - name: Capture cold identity
         id: identity
         shell: bash
         run: |
-          python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile test --selection ci-test --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/cold-before.json"
+          profile="test"
+          selection="ci-test"
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then profile="release"; selection="release-build"; fi
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/cold-before.json"
+          else
+            python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/cold-before.json"
+          fi
       - name: Require measured identity
         if: steps.identity.outputs.cache_eligible != 'true'
         run: exit 1
       - name: Verify cold compiled target is absent
         shell: bash
-        run: test ! -e target/debug && test ! -e target/.rustc_info.json
-      - name: Run cold test
+        run: |
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then test ! -e target; else test ! -e target/debug && test ! -e target/.rustc_info.json; fi
+      - name: Run cold measurement
         shell: bash
         run: |
           BASH_EXECUTABLE="$(cygpath -w "$BASH")"
-          python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/cold.json" --cache-hit false --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit false -- "$BASH_EXECUTABLE" scripts/ci/with-office-test-worker.sh 'cargo test --workspace'
-      - name: Capture cold identity after test
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/cold.json" --cache-hit false --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit false -- env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP "$BASH_EXECUTABLE" -euc 'cargo build --workspace --release'
+          else
+            python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/cold.json" --cache-hit false --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit false -- "$BASH_EXECUTABLE" scripts/ci/with-office-test-worker.sh 'cargo test --workspace'
+          fi
+      - name: Capture cold identity after build
         shell: bash
-        run: python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile test --selection ci-test --diagnostic-payload > "$RUNNER_TEMP/cold-after.json"
+        run: |
+          profile="test"
+          selection="ci-test"
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then profile="release"; selection="release-build"; fi
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload > "$RUNNER_TEMP/cold-after.json"
+          else
+            python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload > "$RUNNER_TEMP/cold-after.json"
+          fi
+      - name: Set dedicated release cache key
+        id: release_key
+        if: inputs.release_build == true
+        shell: bash
+        run: echo "value=measure-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ steps.identity.outputs.cache_key }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.release_build != true
         with:
           path: |
             target/debug
             target/.rustc_info.json
           key: measure-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.identity.outputs.cache_key }}
+      - name: Capture release cache save start
+        if: inputs.release_build == true
+        shell: bash
+        run: python3 -c 'import os,time,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"],"cache-save-start").write_text(str(time.time()))'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.release_build == true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.release_key.outputs.value }}
+      - name: Record release cache save evidence
+        if: inputs.release_build == true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: ${{ steps.release_key.outputs.value }}
+        run: |
+          python3 -c 'import os,time,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"],"cache-save-finish").write_text(str(time.time()))'
+          size="$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${CACHE_KEY}" --jq '.actions_caches[0].size_in_bytes // empty')"
+          [[ "$size" =~ ^[1-9][0-9]*$ ]]
+          export CACHE_SIZE="$size"
+          python3 -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); (p/"cache-save.json").write_text(json.dumps({"archive_size_bytes":int(os.environ["CACHE_SIZE"]),"elapsed_seconds":float((p/"cache-save-finish").read_text())-float((p/"cache-save-start").read_text())},sort_keys=True)+"\n")'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release_build != true
         with:
           name: windows-cache-cold
           path: |
             ${{ runner.temp }}/cold.json
             ${{ runner.temp }}/cold-before.json
             ${{ runner.temp }}/cold-after.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release_build == true
+        with:
+          name: windows-cache-cold
+          path: |
+            ${{ runner.temp }}/cold.json
+            ${{ runner.temp }}/cold-before.json
+            ${{ runner.temp }}/cold-after.json
+            ${{ runner.temp }}/cache-save.json
           if-no-files-found: error
 
   windows-cache-warm:
@@ -91,16 +164,26 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
+      - uses: ./.github/actions/setup-windows-skia
+        if: inputs.release_build == true
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
       - name: Fetch identical locked dependencies
+        if: inputs.release_build != true
         run: cargo fetch --locked
       - name: Capture warm identity
         id: identity
         shell: bash
         run: |
-          python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile test --selection ci-test --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/warm-before.json"
+          profile="test"
+          selection="ci-test"
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then profile="release"; selection="release-build"; fi
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/warm-before.json"
+          else
+            python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/warm-before.json"
+          fi
       - name: Require matching warm identity
         shell: bash
         run: |
@@ -108,27 +191,76 @@ jobs:
           [[ '${{ needs.windows-cache-cold.outputs.key }}' == '${{ steps.identity.outputs.cache_key }}' ]]
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
+        if: inputs.release_build != true
         with:
           path: |
             target/debug
             target/.rustc_info.json
           key: measure-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.windows-cache-cold.outputs.key }}
           fail-on-cache-miss: true
-      - name: Run warm test
+      - name: Capture release cache restore start
+        if: inputs.release_build == true
+        shell: bash
+        run: python3 -c 'import os,time,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"],"cache-restore-start").write_text(str(time.time()))'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: release_cache
+        if: inputs.release_build == true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ needs.windows-cache-cold.outputs.release_key }}
+          fail-on-cache-miss: true
+      - name: Record release cache restore start and hit
+        if: inputs.release_build == true
+        shell: bash
+        run: |
+          python3 -c 'import os,time,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"],"cache-restore-finish").write_text(str(time.time()))'
+          test "${{ steps.release_cache.outputs.cache-hit }}" = true
+      - name: Run warm measurement
         shell: bash
         run: |
           BASH_EXECUTABLE="$(cygpath -w "$BASH")"
-          python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/warm.json" --cache-hit false --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit '${{ steps.cache.outputs.cache-hit }}' -- "$BASH_EXECUTABLE" scripts/ci/with-office-test-worker.sh 'cargo test --workspace'
-      - name: Capture warm identity after test
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/warm.json" --cache-hit '${{ steps.release_cache.outputs.cache-hit }}' --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit '${{ steps.release_cache.outputs.cache-hit }}' -- env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP "$BASH_EXECUTABLE" -euc 'cargo build --workspace --release'
+          else
+            python3 -B scripts/ci/observe-ci-command.py --output "$RUNNER_TEMP/warm.json" --cache-hit false --compiled-cache-eligible true --compiled-cache-key '${{ steps.identity.outputs.cache_key }}' --compiled-cache-hit '${{ steps.cache.outputs.cache-hit }}' -- "$BASH_EXECUTABLE" scripts/ci/with-office-test-worker.sh 'cargo test --workspace'
+          fi
+      - name: Capture warm identity after build
         shell: bash
-        run: python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile test --selection ci-test --diagnostic-payload > "$RUNNER_TEMP/warm-after.json"
+        run: |
+          profile="test"
+          selection="ci-test"
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then profile="release"; selection="release-build"; fi
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            env -u RUST_TEST_THREADS -u CARGO_PROFILE_DEV_DEBUG -u CARGO_PROFILE_TEST_DEBUG -u CARGO_PROFILE_DEV_STRIP -u CARGO_PROFILE_TEST_STRIP python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload > "$RUNNER_TEMP/warm-after.json"
+          else
+            python3 -B scripts/ci/windows_target_cache_identity.py --repo . --profile "$profile" --selection "$selection" --diagnostic-payload > "$RUNNER_TEMP/warm-after.json"
+          fi
+      - name: Record release cache restore evidence
+        if: inputs.release_build == true
+        shell: bash
+        run: python3 -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); (p/"cache-restore.json").write_text(json.dumps({"elapsed_seconds":float((p/"cache-restore-finish").read_text())-float((p/"cache-restore-start").read_text())},sort_keys=True)+"\n")'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release_build != true
         with:
           name: windows-cache-warm
           path: |
             ${{ runner.temp }}/warm.json
             ${{ runner.temp }}/warm-before.json
             ${{ runner.temp }}/warm-after.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release_build == true
+        with:
+          name: windows-cache-warm
+          path: |
+            ${{ runner.temp }}/warm.json
+            ${{ runner.temp }}/warm-before.json
+            ${{ runner.temp }}/warm-after.json
+            ${{ runner.temp }}/cache-restore.json
           if-no-files-found: error
 
   windows-cache-comparison:
@@ -151,6 +283,21 @@ jobs:
         run: |
           set -o pipefail
           python3 -B scripts/ci/compare_windows_cache_measurements.py cold/cold.json warm/warm.json cold/cold-before.json cold/cold-after.json warm/warm-before.json warm/warm-after.json | tee "$RUNNER_TEMP/windows-cache-comparison.json"
+          if [[ "${{ inputs.release_build }}" == "true" ]]; then
+            python3 - "$RUNNER_TEMP/windows-cache-comparison.json" cold/cache-save.json warm/cache-restore.json <<'PY'
+          import json
+          import pathlib
+          import sys
+          output, save_path, restore_path = map(pathlib.Path, sys.argv[1:])
+          result = json.loads(output.read_text())
+          save = json.loads(save_path.read_text())
+          restore = json.loads(restore_path.read_text())
+          if save.get("archive_size_bytes", 0) <= 0 or save.get("elapsed_seconds", 0) <= 0 or restore.get("elapsed_seconds", 0) <= 0:
+              raise SystemExit("cache transfer evidence is incomplete")
+          result.update({"release_build": True, "cache_save_seconds": save["elapsed_seconds"], "cache_restore_seconds": restore["elapsed_seconds"], "cache_archive_bytes": save["archive_size_bytes"]})
+          output.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
+          PY
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-cache-comparison

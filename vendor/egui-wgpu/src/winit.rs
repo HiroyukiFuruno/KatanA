@@ -9,7 +9,7 @@ use crate::{
     capture::{CaptureReceiver, CaptureSender, CaptureState, capture_channel},
 };
 use core::num::NonZeroU32;
-use egui::{Context, Event, UserData, ViewportId, ViewportIdMap, ViewportIdSet};
+use egui::{Context, Event, ScreenshotCallback, ViewportId, ViewportIdMap, ViewportIdSet};
 use std::sync::Arc;
 
 #[cfg(any(target_os = "windows", test))]
@@ -18,12 +18,31 @@ mod native_surface_size;
 
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
+    transparent: bool,
     alpha_mode: wgpu::CompositeAlphaMode,
     width: u32,
     height: u32,
     resizing: bool,
+    present_with_transaction: bool,
     needs_reconfigure: bool,
     needs_recreate: bool,
+}
+
+impl SurfaceState {
+    fn update_present_with_transaction(&self) {
+        #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
+        {
+            // SAFETY: wgpu exposes the Metal HAL only for Metal-backed surfaces.
+            unsafe {
+                if let Some(hal_surface) = self.surface.as_hal::<wgpu::hal::api::Metal>() {
+                    hal_surface
+                        .render_layer()
+                        .lock()
+                        .setPresentsWithTransaction(self.resizing || self.present_with_transaction);
+                }
+            }
+        }
+    }
 }
 
 /// Everything you need to paint egui with [`wgpu`] on [`winit`].
@@ -47,6 +66,14 @@ pub struct Painter {
     surfaces: ViewportIdMap<SurfaceState>,
     capture_tx: CaptureSender,
     capture_rx: CaptureReceiver,
+}
+
+pub fn surface_size(window: &winit::window::Window) -> winit::dpi::PhysicalSize<u32> {
+    if cfg!(target_os = "ios") {
+        window.outer_size()
+    } else {
+        window.inner_size()
+    }
 }
 
 impl Painter {
@@ -97,6 +124,74 @@ impl Painter {
         self.render_state.clone()
     }
 
+    pub fn surface_config(&self) -> SurfaceConfig {
+        self.config.surface
+    }
+
+    pub fn set_surface_config(&mut self, surface_config: SurfaceConfig) {
+        if self.config.surface == surface_config {
+            return;
+        }
+        self.config.surface = surface_config;
+        for surface in self.surfaces.values_mut() {
+            surface.needs_reconfigure = true;
+        }
+    }
+
+    pub fn set_transparent(&mut self, viewport_id: ViewportId, transparent: bool) {
+        let Some(render_state) = &self.render_state else {
+            return;
+        };
+        let Some(surface) = self.surfaces.get_mut(&viewport_id) else {
+            return;
+        };
+        if surface.transparent == transparent {
+            return;
+        }
+
+        surface.transparent = transparent;
+        surface.alpha_mode = Self::alpha_mode(&surface.surface, render_state, transparent);
+        surface.needs_reconfigure = true;
+    }
+
+    pub fn set_present_with_transaction(
+        &mut self,
+        viewport_id: ViewportId,
+        present_with_transaction: bool,
+    ) {
+        let Some(surface) = self.surfaces.get_mut(&viewport_id) else {
+            return;
+        };
+        if surface.present_with_transaction == present_with_transaction {
+            return;
+        }
+
+        surface.present_with_transaction = present_with_transaction;
+        surface.update_present_with_transaction();
+        surface.needs_reconfigure = true;
+    }
+
+    fn alpha_mode(
+        surface: &wgpu::Surface<'static>,
+        render_state: &RenderState,
+        transparent: bool,
+    ) -> wgpu::CompositeAlphaMode {
+        if !transparent {
+            return wgpu::CompositeAlphaMode::Auto;
+        }
+        let supported_alpha_modes = surface.get_capabilities(&render_state.adapter).alpha_modes;
+        if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
+            wgpu::CompositeAlphaMode::PreMultiplied
+        } else if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied) {
+            wgpu::CompositeAlphaMode::PostMultiplied
+        } else {
+            log::warn!(
+                "A transparent surface was requested, but the active wgpu surface does not support a `CompositeAlphaMode` with transparency."
+            );
+            wgpu::CompositeAlphaMode::Auto
+        }
+    }
+
     fn configure_surface(
         surface_state: &SurfaceState,
         render_state: &RenderState,
@@ -112,11 +207,12 @@ impl Painter {
         // Transaction presentation can hold a drawable during AppKit live resize. Keep the
         // configured low-latency path normally, but use three Metal drawables while resizing.
         #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
-        let desired_maximum_frame_latency = if surface_state.resizing {
-            Some(desired_maximum_frame_latency.unwrap_or(2).max(2))
-        } else {
-            desired_maximum_frame_latency
-        };
+        let desired_maximum_frame_latency =
+            if surface_state.resizing || surface_state.present_with_transaction {
+                Some(desired_maximum_frame_latency.unwrap_or(2).max(2))
+            } else {
+                desired_maximum_frame_latency
+            };
 
         let width = surface_state.width;
         let height = surface_state.height;
@@ -158,14 +254,20 @@ impl Painter {
             return Ok(());
         };
 
+        let SurfaceState {
+            width,
+            height,
+            resizing,
+            transparent,
+            present_with_transaction,
+            ..
+        } = old_state;
+        // DirectCompositionなど、windowごとにsurfaceを1つしか持てないbackendがある。
+        drop(old_state);
+
         let surface = self.instance.create_surface(Arc::clone(window))?;
-        self.install_surface(
-            surface,
-            viewport_id,
-            old_state.width,
-            old_state.height,
-            old_state.resizing,
-        );
+        self.install_surface(surface, viewport_id, width, height, resizing, transparent);
+        self.set_present_with_transaction(viewport_id, present_with_transaction);
         Ok(())
     }
 
@@ -251,7 +353,15 @@ impl Painter {
                     .await?;
             self.render_state = Some(render_state);
         }
-        self.install_surface(surface, viewport_id, size.width, size.height, false);
+        let transparent = self.support_transparent_backbuffer;
+        self.install_surface(
+            surface,
+            viewport_id,
+            size.width,
+            size.height,
+            false,
+            transparent,
+        );
         Ok(())
     }
 
@@ -266,6 +376,7 @@ impl Painter {
         width: u32,
         height: u32,
         resizing: bool,
+        transparent: bool,
     ) {
         let alpha_mode = {
             // Panic: We use the same failure mode as `resize_and_generate_depth_texture_view_and_msaa_view`
@@ -273,33 +384,18 @@ impl Painter {
                 .render_state
                 .as_ref()
                 .expect("install_surface called before render_state initialization");
-            if self.support_transparent_backbuffer {
-                let supported_alpha_modes =
-                    surface.get_capabilities(&render_state.adapter).alpha_modes;
-                // Prefer pre multiplied over post multiplied!
-                if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
-                    wgpu::CompositeAlphaMode::PreMultiplied
-                } else if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied)
-                {
-                    wgpu::CompositeAlphaMode::PostMultiplied
-                } else {
-                    log::warn!(
-                        "Transparent window was requested, but the active wgpu surface does not support a `CompositeAlphaMode` with transparency."
-                    );
-                    wgpu::CompositeAlphaMode::Auto
-                }
-            } else {
-                wgpu::CompositeAlphaMode::Auto
-            }
+            Self::alpha_mode(&surface, render_state, transparent)
         };
         self.surfaces.insert(
             viewport_id,
             SurfaceState {
                 surface,
+                transparent,
                 width,
                 height,
                 alpha_mode,
                 resizing,
+                present_with_transaction: false,
                 needs_reconfigure: false,
                 needs_recreate: false,
             },
@@ -422,30 +518,11 @@ impl Painter {
 
         // Set before reconfiguring so macOS live resize uses the temporary latency bump above.
         state.resizing = resizing;
+        state.update_present_with_transaction();
 
-        // Resizing is a bit tricky on macOS.
-        // It requires enabling ["present_with_transaction"](https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction)
-        // flag to avoid jittering during the resize. Even though resize jittering on macOS
-        // is common across rendering backends, the solution for wgpu/metal is known.
-        //
-        // See https://github.com/emilk/egui/issues/903
         #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
-        {
-            // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
-            // Metal backend.
-            unsafe {
-                if let (Some(render_state), Some(hal_surface)) = (
-                    self.render_state.as_ref(),
-                    state.surface.as_hal::<wgpu::hal::api::Metal>(),
-                ) {
-                    hal_surface
-                        .render_layer()
-                        .lock()
-                        .setPresentsWithTransaction(resizing);
-
-                    Self::configure_surface(state, render_state, &self.config.surface);
-                }
-            }
+        if let Some(render_state) = &self.render_state {
+            Self::configure_surface(state, render_state, &self.config.surface);
         }
     }
 
@@ -506,7 +583,7 @@ impl Painter {
         clear_color: [f32; 4],
         clipped_primitives: &[epaint::ClippedPrimitive],
         textures_delta: &mut epaint::textures::TexturesDelta,
-        capture_data: Vec<UserData>,
+        capture_data: Vec<ScreenshotCallback>,
         window: &Arc<winit::window::Window>,
     ) -> f32 {
         profiling::function_scope!();
@@ -802,16 +879,13 @@ impl Painter {
 
     /// Call this at the beginning of each frame to receive the requested screenshots.
     pub fn handle_screenshots(&self, events: &mut Vec<Event>) {
-        for (viewport_id, user_data, screenshot) in self.capture_rx.try_iter() {
+        for (_viewport_id, user_data, screenshot) in self.capture_rx.try_iter() {
             let screenshot = Arc::new(screenshot);
             for data in user_data {
-                events.push(Event::Screenshot {
-                    viewport_id,
-                    user_data: data,
-                    image: Arc::clone(&screenshot),
-                });
+                data.complete(Arc::clone(&screenshot));
             }
         }
+        let _ = events;
     }
 
     pub fn gc_viewports(&mut self, active_viewports: &ViewportIdSet) {

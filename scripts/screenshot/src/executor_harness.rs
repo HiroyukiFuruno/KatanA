@@ -216,7 +216,7 @@ pub fn run(
     if let Some(show_controls) = fixture.settings.preview_show_diagram_controls {
         harness.ctx.data_mut(|data| {
             data.insert_temp(
-                egui::Id::new("katana_preview_diagram_controls"),
+                egui::Id::unique("katana_preview_diagram_controls"),
                 show_controls,
             );
         });
@@ -426,6 +426,7 @@ pub fn run(
                         delta,
                         modifiers: egui::Modifiers::NONE,
                         phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
                     });
                     harness.step();
                     if let Some((_, browser_scale)) = scroll_expectation {
@@ -446,6 +447,7 @@ pub fn run(
                     delta: egui::Vec2::ZERO,
                     modifiers: egui::Modifiers::NONE,
                     phase: egui::TouchPhase::End,
+                    source: egui::MouseWheelSource::Unknown,
                 });
                 for _ in 0..6 {
                     harness.step();
@@ -1095,7 +1097,7 @@ pub fn run(
                         }
                     }
                     UiAction::ForceOpenAccordion { id } => {
-                        let egui_id = egui::Id::new(id.as_str());
+                        let egui_id = egui::Id::unique(id.as_str());
                         let mut state =
                             egui::collapsing_header::CollapsingState::load_with_default_open(
                                 &harness.ctx,
@@ -1112,7 +1114,7 @@ pub fn run(
                     }
                     UiAction::OpenIconsAdvancedPanel => {
                         harness.ctx.data_mut(|d| {
-                            d.insert_temp(egui::Id::new("icons_advanced_is_open"), true);
+                            d.insert_temp(egui::Id::unique("icons_advanced_is_open"), true);
                         });
                         let fps = recording.as_ref().map(|r| r.fps).unwrap_or(60);
                         for _ in 0..fps {
@@ -1133,6 +1135,7 @@ pub fn run(
                             delta: egui::Vec2::new(0.0, *amount),
                             modifiers: egui::Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
                         });
                         let fps = recording.as_ref().map(|r| r.fps).unwrap_or(60);
                         for _ in 0..fps {
@@ -1160,6 +1163,7 @@ pub fn run(
                                 delta: egui::Vec2::new(0.0, -delta),
                                 modifiers: egui::Modifiers::NONE,
                                 phase: egui::TouchPhase::Move,
+                                source: egui::MouseWheelSource::Unknown,
                             });
                             for _ in 0..30 {
                                 harness.step();
@@ -1171,7 +1175,7 @@ pub fn run(
                         // Changelog accordion IDs are the version strings.
                         // The first (top) section matches the current app version.
                         let version = katana_ui::about_info::APP_VERSION;
-                        let egui_id = egui::Id::new(version);
+                        let egui_id = egui::Id::unique(version);
                         let mut state =
                             egui::collapsing_header::CollapsingState::load_with_default_open(
                                 &harness.ctx,
@@ -3412,11 +3416,13 @@ fn local_image_frame_size(
                 if meta.name.starts_with("local_image_") {
                     let limit = ctx.input(|input| input.max_texture_side);
                     ensure!(
-                        meta.size.iter().all(|side| *side > 0 && *side <= limit),
+                        meta.resolution
+                            .iter()
+                            .all(|side| *side > 0 && *side <= limit),
                         "local image texture {:?} exceeds device limit {limit}",
-                        meta.size
+                        meta.resolution
                     );
-                    return Ok(Some(meta.size));
+                    return Ok(Some(meta.resolution));
                 }
             }
         }

@@ -1,4 +1,4 @@
-use egui::{UserData, ViewportId};
+use egui::{ScreenshotCallback, ViewportId};
 use epaint::ColorImage;
 use std::sync::{Arc, mpsc};
 use wgpu::{BindGroupLayout, MultisampleState, StoreOp};
@@ -18,8 +18,8 @@ pub struct CaptureState {
     bind_group: wgpu::BindGroup,
 }
 
-pub type CaptureReceiver = mpsc::Receiver<(ViewportId, Vec<UserData>, ColorImage)>;
-pub type CaptureSender = mpsc::Sender<(ViewportId, Vec<UserData>, ColorImage)>;
+pub type CaptureReceiver = mpsc::Receiver<(ViewportId, Vec<ScreenshotCallback>, ColorImage)>;
+pub type CaptureSender = mpsc::Sender<(ViewportId, Vec<ScreenshotCallback>, ColorImage)>;
 pub use mpsc::channel as capture_channel;
 
 impl CaptureState {
@@ -183,7 +183,7 @@ impl CaptureState {
         &self,
         ctx: egui::Context,
         buffer: wgpu::Buffer,
-        data: Vec<UserData>,
+        data: Vec<ScreenshotCallback>,
         tx: CaptureSender,
         viewport_id: ViewportId,
     ) {

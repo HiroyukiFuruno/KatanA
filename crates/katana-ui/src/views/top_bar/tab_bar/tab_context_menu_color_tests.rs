@@ -96,7 +96,8 @@ fn open_menu(
         );
     harness.get_by_label("Context").click();
     harness.step();
-    let submenu = format!("{} ⏵", crate::i18n::I18nOps::get().tab.add_to_group);
+    harness.step();
+    let submenu = crate::i18n::I18nOps::get().tab.add_to_group.clone();
     harness.get_by_label(&submenu).click();
     harness.step();
     harness

@@ -117,6 +117,7 @@ fn test_font_jitter_6_monospace() {
             let shapes = vec![egui::epaint::ClippedShape {
                 clip_rect: egui::Rect::EVERYTHING,
                 shape: egui::epaint::Shape::galley(egui::Pos2::ZERO, galley, egui::Color32::WHITE),
+                transform_after_tessellation: egui::emath::TSTransform::IDENTITY,
             }];
             primitives = ui.ctx().tessellate(shapes, 1.0);
         });
@@ -202,6 +203,7 @@ fn test_font_jitter_7_codeblock_layoutjob() {
             let shapes = vec![egui::epaint::ClippedShape {
                 clip_rect: egui::Rect::EVERYTHING,
                 shape: egui::epaint::Shape::galley(egui::Pos2::ZERO, galley, egui::Color32::WHITE),
+                transform_after_tessellation: egui::emath::TSTransform::IDENTITY,
             }];
             primitives = ui.ctx().tessellate(shapes, 1.0);
         });
@@ -293,6 +295,7 @@ fn test_font_jitter_8_inline_code_cross_family() {
                         galley,
                         egui::Color32::WHITE,
                     ),
+                    transform_after_tessellation: egui::emath::TSTransform::IDENTITY,
                 }];
                 primitives = ui.ctx().tessellate(shapes, 1.0);
 

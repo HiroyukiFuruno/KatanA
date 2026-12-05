@@ -14,6 +14,7 @@ impl RulePropertyComboboxOps {
 
         let selected_label = Self::format_label(current_val.as_str());
         crate::widgets::StyledComboBox::new(combo_id, &selected_label)
+            .accessible_label(combo_id)
             .width(COMBO_BOX_WIDTH)
             .show(ui, |ui| {
                 for opt in opts {

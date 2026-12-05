@@ -90,6 +90,12 @@ fn test_integration_command_palette_keyboard_navigation() {
 
     let sp_clone = settings_path.clone();
     let mut harness = Harness::builder().build_eframe(move |_cc| {
+        katana_ui::font_loader::SystemFontLoader::setup_fonts(
+            &_cc.egui_ctx,
+            katana_core::markdown::color_preset::DiagramColorPreset::current(),
+            None,
+            None,
+        );
         let mut state = AppState::new(
             AiProviderRegistry::new(),
             PluginRegistry::new(),

@@ -1,7 +1,7 @@
 use super::types::GlobalWorkspaceState;
 use std::path::PathBuf;
 
-pub trait GlobalWorkspaceRepository: Send {
+pub trait GlobalWorkspaceRepository: Send + Sync {
     fn load(&self) -> GlobalWorkspaceState;
     /// # Errors
     /// Returns an error if the workspace state cannot be serialized or written to disk.

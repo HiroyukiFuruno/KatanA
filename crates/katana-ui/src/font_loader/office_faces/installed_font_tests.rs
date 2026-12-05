@@ -93,7 +93,7 @@ fn installed_bold_face_is_selected_with_usable_glyph_distinct_from_regular() {
         resolved.weight,
         source.attributes().weight.value().round() as u16
     );
-    assert_eq!(resolved.payload.font.as_ref(), bytes.as_slice());
+    assert_eq!(resolved.payload.font.as_ref().as_ref(), bytes.as_slice());
     assert_glyph_matches_payload(resolved);
     assert_ne!(glyph_bounds(&regular_path), glyph_bounds(&bold_path));
 }
@@ -187,8 +187,11 @@ fn face_metadata_at(path: &Path) -> Option<FaceMetadata> {
 }
 
 fn assert_glyph_matches_payload(resolved: &super::types::ResolvedFontFace) {
-    let font = skrifa::FontRef::from_index(resolved.payload.font.as_ref(), resolved.payload.index)
-        .expect("resolved face index is valid");
+    let font = skrifa::FontRef::from_index(
+        resolved.payload.font.as_ref().as_ref(),
+        resolved.payload.index,
+    )
+    .expect("resolved face index is valid");
     let glyph_id = font.charmap().map('A').expect("bold face maps A");
     assert!(
         font.outline_glyphs().get(glyph_id).is_some(),
