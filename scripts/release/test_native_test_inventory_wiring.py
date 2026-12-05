@@ -120,7 +120,21 @@ class InventoryWiringTests(unittest.TestCase):
         upload = source[start:source.index("\n  lint:", start)]
         self.assertIn("if: always()", upload)
         self.assertIn("path: ${{ env.KATANA_TEST_INVENTORY_ROOT }}", upload)
-        self.assertNotIn("continue-on-error", source)
+        before_scope, scope_and_after = source.split("\n  docs-scope:", 1)
+        scope, after_scope = scope_and_after.split("\n  test:", 1)
+        self.assertNotIn("continue-on-error", before_scope + after_scope)
+        self.assertEqual(scope.count("continue-on-error"), 4)
+        continued_steps = [
+            step.splitlines()[0].strip()
+            for step in scope.split("      - name: ")[1:]
+            if "continue-on-error" in step
+        ]
+        self.assertEqual(continued_steps, [
+            "Check change scope",
+            "Install audit tool for advisory reason-only scope",
+            "Run advisory reason-only supply-chain audit",
+            "Verify change-scope classification contract",
+        ])
         self.assertIn("!github.event.pull_request.draft", source)
 
 
