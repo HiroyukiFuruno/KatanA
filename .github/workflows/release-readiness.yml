@@ -92,7 +92,7 @@ jobs:
           RELEASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}
         run: |
-          if [[ "${GITHUB_HEAD_REF}" == release/* ]]; then
+          if [[ "${GITHUB_HEAD_REF}" == release/* && "${RELEASE_CONTROL_ONLY:-false}" != "true" ]]; then
             version="${GITHUB_HEAD_REF#release/v}"
             version="${version%%-*}"
           else

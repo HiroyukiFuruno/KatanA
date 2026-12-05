@@ -29,6 +29,16 @@ on:
 
 
 class ReleaseControlGateTests(unittest.TestCase):
+    def test_control_only_workflow_uses_current_version_for_old_branch(self):
+        workflow = (ROOT.parent.parent / ".github/workflows/release-readiness.yml").read_text()
+        selection = workflow.split('          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}\n        run: |\n', 1)[1].split('\n          if [[ "${GITHUB_HEAD_REF}" == release/v0.22.42', 1)[0]
+        for control_only, expected in (("true", "1.2.3"), ("false", "1.2.2")):
+            with self.subTest(control_only=control_only):
+                result = subprocess.run(["bash", "-c", selection + '\nprintf "%s" "$version"'], cwd=self.root,
+                                        env=os.environ | {"GITHUB_HEAD_REF": "release/v1.2.2-ca", "RELEASE_CONTROL_ONLY": control_only},
+                                        capture_output=True, text=True, check=True)
+                self.assertEqual(result.stdout, expected)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
