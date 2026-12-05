@@ -74,7 +74,48 @@ class ImpactedPackageTests(unittest.TestCase):
                     with self.assertRaises(subprocess.CalledProcessError):
                         impacted.get_git_diff()
 
-    def test_vendor_changes_impact_every_workspace_package(self):
+    @mock.patch.object(impacted, "get_full_cargo_metadata")
+    def test_vendor_package_changes_use_resolved_workspace_dependents(self, metadata):
+        metadata.return_value = {
+            "workspace_root": "/repo",
+            "workspace_members": ["katana-core", "katana-ui"],
+            "packages": [
+                {"id": "katana-core", "name": "katana-core", "manifest_path": "/repo/crates/katana-core/Cargo.toml"},
+                {"id": "katana-ui", "name": "katana-ui", "manifest_path": "/repo/crates/katana-ui/Cargo.toml"},
+                {"id": "vendor-markdown", "name": "egui_commonmark_backend", "manifest_path": "/repo/vendor/egui_commonmark_upstream/egui_commonmark_backend/Cargo.toml"},
+                {"id": "vendor-markdown-adapter", "name": "egui_commonmark", "manifest_path": "/repo/vendor/egui_commonmark_upstream/egui_commonmark/Cargo.toml"},
+            ],
+            "resolve": {"nodes": [
+                {"id": "katana-core", "dependencies": []},
+                {"id": "katana-ui", "dependencies": ["katana-core", "vendor-markdown-adapter"]},
+                {"id": "vendor-markdown", "dependencies": []},
+                {"id": "vendor-markdown-adapter", "dependencies": ["vendor-markdown"]},
+            ]},
+        }
+        self.assertEqual(
+            self.determine_for(["vendor/egui_commonmark_upstream/egui_commonmark_backend/src/lib.rs"]),
+            {"katana-ui"},
+        )
+        metadata.assert_called_once()
+
+    @mock.patch.object(impacted, "get_full_cargo_metadata")
+    def test_unknown_vendor_changes_keep_global_workspace_impact(self, metadata):
+        metadata.return_value = {
+            "workspace_root": "/repo",
+            "workspace_members": ["katana-core", "katana-platform", "katana-ui", "katana-linter"],
+            "packages": [
+                {"id": "katana-core", "name": "katana-core", "manifest_path": "/repo/crates/katana-core/Cargo.toml"},
+                {"id": "katana-platform", "name": "katana-platform", "manifest_path": "/repo/crates/katana-platform/Cargo.toml"},
+                {"id": "katana-ui", "name": "katana-ui", "manifest_path": "/repo/crates/katana-ui/Cargo.toml"},
+                {"id": "katana-linter", "name": "katana-linter", "manifest_path": "/repo/crates/katana-linter/Cargo.toml"},
+            ],
+            "resolve": {"nodes": []},
+        }
+        self.assertEqual(self.determine_for(["vendor/shared/README.md"]), ALL_PACKAGES)
+        self.assertEqual(self.determine_for(["vendor/egui_commonmark_upstream/Cargo.toml"]), ALL_PACKAGES)
+
+    @mock.patch.object(impacted, "get_full_cargo_metadata", side_effect=subprocess.CalledProcessError(1, "cargo metadata"))
+    def test_vendor_metadata_failure_keeps_global_workspace_impact(self, _metadata):
         self.assertEqual(self.determine_for(["vendor/egui_commonmark_upstream/src/lib.rs"]), ALL_PACKAGES)
 
     def test_screenshot_only_changes_do_not_impact_workspace_packages(self):
@@ -179,6 +220,14 @@ class ImpactedPackageTests(unittest.TestCase):
         self.assertEqual(impacted.run_screenshot_check(), 0)
         self.assertEqual(len(run.call_args_list), 2)
         self.assertNotIn("RUSTFLAGS", run.call_args_list[0].kwargs["env"])
+
+    @mock.patch.object(impacted, "get_impacted_paths", return_value=["vendor/egui-wgpu/src/native_surface_size.rs"])
+    @mock.patch.object(impacted.subprocess, "run")
+    def test_vendor_changes_run_screenshot_check_for_direct_patches(self, run, _paths):
+        run.return_value.returncode = 0
+        self.assertEqual(impacted.run_screenshot_check(), 0)
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertIn("scripts/screenshot/Cargo.toml", run.call_args_list[0].args[0])
 
 
 if __name__ == "__main__":
