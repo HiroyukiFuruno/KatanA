@@ -204,7 +204,7 @@ impl Style {
             // Use monospace font + explicit background_color instead of `code()`.
             // Both paths share the same TextFormat.background rendering, giving
             // consistent vertical centering with `<mark>` highlight backgrounds.
-            let code_bg = ui.visuals().faint_bg_color;
+            let code_bg = ui.visuals().code.bg_color;
             text = text.monospace().background_color(code_bg);
         }
 

@@ -1169,6 +1169,40 @@ mod tests {
     }
 
     #[test]
+    fn inline_code_uses_configured_background_in_preview() {
+        let ctx = test_context();
+        let code_background = crate::theme_bridge::WHITE;
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            ctx.style_mut_of(theme, |style| {
+                style.visuals.code.bg_color = code_background;
+                style.visuals.faint_bg_color = crate::theme_bridge::BLACK;
+            });
+        }
+        let path = PathBuf::from("/tmp/inline-code-background.md");
+        let mut app = app_with_preview_doc(&path, "normal `code-background-marker` text");
+        let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let egui_ctx = ui.ctx().clone();
+                crate::views::layout::split::HorizontalSplit::new(
+                    &egui_ctx,
+                    &mut app,
+                    PaneOrder::EditorFirst,
+                )
+                .show(ui);
+            });
+        });
+        let shapes = flatten_shapes(output.shapes.iter());
+        let code = shapes.iter().find_map(|shape| match shape {
+            egui::epaint::Shape::Text(text) => text.galley.job.sections.iter().find(|section| {
+                text.galley.job.text[section.byte_range.start.0..section.byte_range.end.0]
+                    .contains("code-background-marker")
+            }),
+            _ => None,
+        });
+        assert_eq!(code.expect("inline code text").format.background, code_background);
+    }
+
+    #[test]
     fn split_preview_wraps_long_inline_code_without_horizontal_overflow() {
         let ctx = test_context();
         let path = PathBuf::from("/tmp/long-inline-code.md");
