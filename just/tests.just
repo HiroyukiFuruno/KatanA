@@ -13,6 +13,10 @@ type-check:
 # Run impacted unit tests (local default)
 test: test-docker-volume-lifecycle test-cargo-sweep-contract test-ci-resource-contract test-html-host-contract test-commonmark-html-trace test-commonmark-backend test-custom-cursor-cache test-wgpu-native-surface-size test-impacted
 
+# WHY: screenshot専用workspaceの変更を全workspace検査から分離し、macOS strict検査を条件付きで実行する。
+test-screenshot-impacted:
+    {{RTK_CMD}}scripts/runner/impacted.py screenshot-test
+
 # vendor workspaceの別lockを更新せず、Cargo成果物とは独立したcacheで実要約moduleを直接検査する。
 test-commonmark-html-trace:
     {{RTK_CMD}}python3 -B scripts/ci/cargo_target_init.py tmp/contract-test-cache --run bash -euc '{{RTK_CMD}}rustc --edition 2024 -D warnings --test vendor/egui_commonmark_upstream/egui_commonmark/src/parsers/pulldown/html_trace_summary.rs -o tmp/contract-test-cache/commonmark-html-trace.exe && {{RTK_CMD}}tmp/contract-test-cache/commonmark-html-trace.exe'
@@ -131,7 +135,7 @@ check-light: sweep fmt-check biome-js-lint lint-impacted
 check: sweep fmt-check biome-js-lint lint-impacted test check-platforms
 
 # WHY: push 前はホスト上の検査を実行し、他OSはCIで検証する。
-check-push: sweep fmt-check biome-js-lint lint-impacted test
+check-push: sweep fmt-check biome-js-lint lint-impacted test test-screenshot-impacted
     @echo "✅ All checks passed"
 
 # Full local verification incl. cross-platform checks

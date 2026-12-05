@@ -2,6 +2,7 @@
 import subprocess
 import json
 import os
+import platform
 import sys
 
 def get_workspace_members():
@@ -11,28 +12,57 @@ def get_workspace_members():
     return metadata['packages'], metadata.get('resolve', {'nodes': []})
 
 def get_git_diff():
-    try:
-        cmd = ["git", "diff", "--name-only", "origin/master...HEAD"]
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        lines = result.stdout.splitlines()
-        if not lines:
-            cmd = ["git", "diff", "--name-only", "HEAD"]
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            lines = result.stdout.splitlines()
-        return lines
-    except subprocess.CalledProcessError:
-        cmd = ["git", "diff", "--name-only", "HEAD"]
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        return result.stdout.splitlines()
+    paths = set()
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "origin/master...HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    paths.update(result.stdout.splitlines())
+
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    paths.update(result.stdout.splitlines())
+
+    result = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    paths.update(result.stdout.splitlines())
+    return sorted(path for path in paths if path)
+
+
+def get_impacted_paths():
+    return get_git_diff()
+
+
+def has_screenshot_changes(diffs):
+    return any(diff == "scripts/screenshot" or diff.startswith("scripts/screenshot/") for diff in diffs)
+
+
+def screenshot_target_dir():
+    scratch = os.environ.get("KATANA_SCRATCH_DIR")
+    if scratch:
+        return f"{scratch}/cargo-target/screenshot-harness"
+    return "target/screenshot-harness"
 
 def determine_impacted_packages():
     packages, resolve = get_workspace_members()
-    diffs = get_git_diff()
+    diffs = get_impacted_paths()
 
     impacted_packages = set()
     global_impact = False
 
     for diff in diffs:
+        if diff == "scripts/screenshot" or diff.startswith("scripts/screenshot/"):
+            continue
         if (
             diff in ["Cargo.toml", "Cargo.lock", "Justfile", "rust-toolchain.toml"]
             or diff.startswith("just/")
@@ -72,8 +102,36 @@ def determine_impacted_packages():
 
     return list(final_impacted)
 
+
+def run_screenshot_check():
+    diffs = get_impacted_paths()
+    if not has_screenshot_changes(diffs):
+        print("No screenshot workspace changes. Skipping screenshot check.")
+        return 0
+    manifest = "scripts/screenshot/Cargo.toml"
+    environment = os.environ.copy()
+    if platform.system() == "Darwin":
+        existing_flags = environment.get("RUSTFLAGS", "").strip()
+        environment["RUSTFLAGS"] = f"{existing_flags} -D warnings".strip()
+    target_dir = screenshot_target_dir()
+    commands = [
+        ["python3", "-B", "scripts/ci/isolated-test-config.py", "--", "env",
+         f"CARGO_TARGET_DIR={target_dir}", "cargo", "check", "--locked",
+         "--release", "--manifest-path", manifest, "--all-targets"],
+        ["python3", "-B", "scripts/ci/isolated-test-config.py", "--", "env",
+         f"CARGO_TARGET_DIR={target_dir}", "cargo", "test", "--locked",
+         "--release", "--manifest-path", manifest, "--all-targets"],
+    ]
+    for command in commands:
+        status = subprocess.run(command, env=environment).returncode
+        if status:
+            return status
+    return 0
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "list"
+    if action == "screenshot-test":
+        sys.exit(run_screenshot_check())
     packages = determine_impacted_packages()
 
     if action == "clippy":
