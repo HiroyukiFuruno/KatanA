@@ -41,6 +41,7 @@ on:
       - '**.txt'
       - 'LICENSE'
       - '.gitignore'
+      - 'deny.toml'
       - 'openspec/**'
       - 'docs/**'
       - 'evidence/**'
