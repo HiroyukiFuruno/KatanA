@@ -91,3 +91,72 @@ if [[ -n "$(git diff --no-renames --name-only "$BASE_SHA" HEAD -- scripts/ci/wit
   echo 'scratch_only=true' >> "$GITHUB_OUTPUT"
   echo 'Scratch management change scope verified.'
 fi
+
+# WHY: deny.toml の advisory ignore reason だけの変更は cargo-deny を必須にし、製品の 3 OS 検査を省略する。
+#      TOML の解析失敗、ID/件数/理由以外の値の変更、他ファイルとの混在は出力せず通常検査へ戻す。
+if git diff --no-renames --name-status "$BASE_SHA" HEAD -- deny.toml | grep -Fx $'M\tdeny.toml' >/dev/null &&
+   git diff --no-renames --quiet "$BASE_SHA" HEAD -- . ':(exclude,top,literal)deny.toml'; then
+  if python3 - "$BASE_SHA" <<'PY'
+import copy
+import subprocess
+import sys
+import tomllib
+
+base_sha = sys.argv[1]
+
+
+def read_toml(revision: str) -> dict:
+    source = subprocess.run(
+        ["git", "show", f"{revision}:deny.toml"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    parsed = tomllib.loads(source.decode("utf-8"))
+    if not isinstance(parsed, dict):
+        raise ValueError("deny.toml root must be a table")
+    return parsed
+
+
+base = read_toml(base_sha)
+head = read_toml("HEAD")
+base_advisories = base.get("advisories")
+head_advisories = head.get("advisories")
+if not isinstance(base_advisories, dict) or not isinstance(head_advisories, dict):
+    raise ValueError("missing advisories table")
+base_ignores = base_advisories.get("ignore")
+head_ignores = head_advisories.get("ignore")
+if not isinstance(base_ignores, list) or not isinstance(head_ignores, list):
+    raise ValueError("advisories.ignore must be an array")
+if len(base_ignores) != len(head_ignores) or not base_ignores:
+    raise ValueError("advisory ignore count changed")
+
+base_reasons = []
+head_reasons = []
+for base_entry, head_entry in zip(base_ignores, head_ignores):
+    if not isinstance(base_entry, dict) or not isinstance(head_entry, dict):
+        raise ValueError("advisory ignore entries must be tables")
+    if base_entry.get("id") != head_entry.get("id"):
+        raise ValueError("advisory ID changed")
+    if not isinstance(base_entry.get("id"), str):
+        raise ValueError("advisory ID must be a string")
+    if not isinstance(base_entry.get("reason"), str) or not isinstance(head_entry.get("reason"), str):
+        raise ValueError("advisory reason must be a string")
+    base_reasons.append(base_entry["reason"])
+    head_reasons.append(head_entry["reason"])
+
+base_without_reasons = copy.deepcopy(base)
+head_without_reasons = copy.deepcopy(head)
+for entries in (base_without_reasons, head_without_reasons):
+    for entry in entries["advisories"]["ignore"]:
+        del entry["reason"]
+
+if base_without_reasons != head_without_reasons:
+    raise ValueError("value other than advisory ignore reason changed")
+if base_reasons == head_reasons:
+    raise ValueError("advisory reasons did not change")
+PY
+  then
+    echo 'audit_reason_only=true' >> "$GITHUB_OUTPUT"
+    echo 'Advisory ignore reason-only change scope verified. Product checks remain skipped; supply-chain audit is required.'
+  fi
+fi
