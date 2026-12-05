@@ -10,8 +10,8 @@ all-features = true
 [advisories]
 unmaintained = "workspace"
 ignore = [
-  { id = "RUSTSEC-2026-0194", reason = "quick-xml is confined to the bounded KDV Office worker; office2pdf-katana 0.6.6 cannot resolve quick-xml 0.41 yet, and the worker timeout forcibly terminates quadratic parsing" },
-  { id = "RUSTSEC-2026-0195", reason = "quick-xml is confined to the bounded KDV Office worker; OOXML expansion and worker memory are capped before untrusted XML reaches the parser" },
+  { id = "RUSTSEC-2026-0194", reason = "Typst's bibliography stack uses quick-xml 0.38.4 through Citationberg 0.7.0, whose ^0.38.1 requirement excludes the duplicate-attribute check fix in 0.41.0. Reassess when published dependencies can resolve quick-xml >= 0.41.0 (KatanA #434)." },
+  { id = "RUSTSEC-2026-0195", reason = "Typst's bibliography stack uses quick-xml 0.38.4 through Citationberg 0.7.0, whose ^0.38.1 requirement excludes the namespace allocation fix in 0.41.0. Reassess when published dependencies can resolve quick-xml >= 0.41.0 (KatanA #434)." },
 ]
 
 [licenses]
