@@ -23,7 +23,9 @@ pub mod filesystem;
 pub mod os_fonts;
 pub mod os_locale;
 pub mod os_theme;
+pub(crate) mod save_worker;
 pub mod settings;
+pub use save_worker::SaveWorker;
 pub mod theme;
 pub mod workspace;
 

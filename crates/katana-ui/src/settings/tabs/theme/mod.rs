@@ -45,8 +45,14 @@ impl ThemeTabOps {
         );
         let mut offset = state.config.settings.settings().theme.ui_contrast_offset;
         let original_offset = offset;
+        let contrast_label = crate::i18n::I18nOps::get()
+            .settings
+            .theme
+            .ui_contrast_offset
+            .clone();
         let slider = egui::Slider::new(&mut offset, -100.0..=100.0)
             .step_by(1.0)
+            .text(contrast_label)
             .suffix(" %");
         if SettingsOps::add_styled_slider(ui, slider).changed() {
             state
@@ -76,11 +82,18 @@ impl ThemeTabOps {
         crate::widgets::AlignCenter::new()
             .left(|ui| ui.heading(&crate::i18n::I18nOps::get().common.advanced_settings))
             .right(|ui| {
-                if ui
-                    .button(&crate::i18n::I18nOps::get().common.close)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
+                let close_label = crate::i18n::I18nOps::get().common.close.clone();
+                let close_response = ui
+                    .button(&close_label)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                close_response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Button,
+                        ui.is_enabled(),
+                        close_label.clone(),
+                    )
+                });
+                if close_response.clicked() {
                     *is_advanced_open = false;
                 }
                 ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover())

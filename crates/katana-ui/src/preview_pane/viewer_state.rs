@@ -39,6 +39,7 @@ impl ViewerTextureIdentity {
             display_width_bits: image.display_width.to_bits(),
             display_height_bits: image.display_height.to_bits(),
             content_hash: image.content_hash,
+            revision: 0,
         }
     }
 
@@ -50,14 +51,13 @@ impl ViewerTextureIdentity {
             display_width_bits: 0,
             display_height_bits: 0,
             content_hash: stable_path_hash(path),
+            revision: 0,
         }
     }
 
     pub(crate) fn local_file_revision(path: &Path, revision: u64) -> Self {
         let mut identity = Self::local_file(path);
-        if revision != 0 {
-            identity.content_hash = stable_hash_u64(identity.content_hash, revision);
-        }
+        identity.revision = revision;
         identity
     }
 }
@@ -68,7 +68,16 @@ impl ViewerState {
         identity: ViewerTextureIdentity,
         background: egui::Color32,
     ) {
+        let same_local_file = self.texture_identity.is_some_and(|previous| {
+            previous.source == ViewerTextureSource::LocalFile
+                && identity.source == ViewerTextureSource::LocalFile
+                && previous.content_hash == identity.content_hash
+        });
         if self.texture_identity != Some(identity) {
+            if same_local_file {
+                /* WHY: 更新画像の読み込み中も表示を維持する。 */
+                return;
+            }
             self.zoom = 1.0;
             self.pan = egui::Vec2::ZERO;
             self.texture = None;

@@ -67,8 +67,8 @@ fn assert_stages(log: &str) {
     assert!(log.contains("monotonic_us="));
     assert!(log.contains("owner=") && log.contains("generation=0 revision=0"));
     assert_eq!(
-        transition_identities(log, "texture_cpu_queued"),
-        transition_identities(log, "mesh_added")
+        transition_request_keys(log, "texture_cpu_queued"),
+        transition_request_keys(log, "mesh_added")
     );
     assert!(log.contains("gpu_complete=false"));
 }
@@ -85,6 +85,35 @@ fn transition_identities<'a>(log: &'a str, stage: &str) -> HashSet<&'a str> {
     }
     assert!(!identities.is_empty(), "missing {stage}");
     identities
+}
+
+fn transition_request_keys(log: &str, stage: &str) -> HashSet<String> {
+    transition_identities(log, stage)
+        .into_iter()
+        .map(|identity| {
+            identity
+                .split_whitespace()
+                .filter(|token| !token.starts_with("revision="))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn transition_request_keys_reject_different_textures() {
+    let queued = concat!(
+        "event=image_perf stage=texture_cpu_queued path=\"trace.png\" ",
+        "owner=1 generation=0 revision=0 texture=Some(1) gpu_complete=false\n"
+    );
+    let mesh = concat!(
+        "event=image_perf stage=mesh_added path=\"trace.png\" ",
+        "owner=1 generation=0 revision=2 texture=Some(2) gpu_complete=false\n"
+    );
+    assert_ne!(
+        transition_request_keys(queued, "texture_cpu_queued"),
+        transition_request_keys(mesh, "mesh_added")
+    );
 }
 
 fn run_real_png() {

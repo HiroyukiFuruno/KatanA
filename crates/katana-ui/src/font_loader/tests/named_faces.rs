@@ -13,7 +13,7 @@ fn bold_and_italic_os2_faces_do_not_register_regular_aliases() {
         [(700, 0x0020, false, true), (400, 0x0001, true, false)]
     {
         let mut fonts = ubuntu_face_with_os2(weight, selection);
-        let bytes = fonts.font_data["Ubuntu-Light"].font.as_ref();
+        let bytes = fonts.font_data["Ubuntu-Light"].font.as_ref().as_ref();
         assert_os2_metadata(bytes, weight, italic, bold);
 
         NamedFontFamiliesOps::register(&mut fonts);
@@ -28,7 +28,11 @@ fn bold_and_italic_os2_faces_do_not_register_regular_aliases() {
 #[test]
 fn nonzero_post_angle_does_not_register_a_regular_alias() {
     let mut fonts = ubuntu_face_with_os2(400, 0x0040);
-    let mut bytes = fonts.font_data["Ubuntu-Light"].font.to_vec();
+    let mut bytes = fonts.font_data["Ubuntu-Light"]
+        .font
+        .as_ref()
+        .as_ref()
+        .to_vec();
     let post_offset = font_table_offset(&bytes, Tag::new(b"post"));
     let angle = -12_i32 << 16;
     bytes[post_offset + 4..post_offset + 8].copy_from_slice(&angle.to_be_bytes());
@@ -53,7 +57,7 @@ fn ubuntu_face_with_os2(weight: u16, selection: u16) -> FontDefinitions {
         .font_data
         .get("Ubuntu-Light")
         .expect("default Ubuntu font");
-    let mut bytes = original.font.to_vec();
+    let mut bytes = original.font.as_ref().as_ref().to_vec();
     let os2_offset = font_table_offset(&bytes, Tag::new(b"OS/2"));
     bytes[os2_offset + 4..os2_offset + 6].copy_from_slice(&weight.to_be_bytes());
     bytes[os2_offset + 62..os2_offset + 64].copy_from_slice(&selection.to_be_bytes());

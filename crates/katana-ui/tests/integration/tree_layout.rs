@@ -17,7 +17,13 @@ mod tests {
         let settings_path = unique_temp_path("katana_test_layout").join("settings.json");
         let _ = std::fs::remove_file(&settings_path);
 
-        Harness::builder().build_eframe(move |_cc| {
+        Harness::builder().build_eframe(move |cc| {
+            katana_ui::font_loader::SystemFontLoader::setup_fonts(
+                &cc.egui_ctx,
+                katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                None,
+                None,
+            );
             let ai_registry = AiProviderRegistry::new();
             let plugin_registry = PluginRegistry::new();
             let mut state = AppState::new(

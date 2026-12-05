@@ -119,11 +119,19 @@ impl KatanaTableRenderer {
                              * between the separator line and the next row's content. */
                             grid_ui.spacing_mut().item_spacing.y = 0.0;
 
-                            egui::Grid::new(table_id.with("grid"))
+                            let mut table_grid = egui::Grid::new(table_id.with("grid"))
                                 .num_columns(num_cols)
                                 .striped(false) // Handle striping manually via KatanaTableDecorations
-                                .min_col_width(MIN_COL_WIDTH)
-                                .show(grid_ui, |grid_ui| {
+                                .min_col_width(MIN_COL_WIDTH);
+                            if col_alloc_width
+                                .windows(2)
+                                .all(|pair| (pair[0] - pair[1]).abs() < f32::EPSILON)
+                            {
+                                table_grid = table_grid
+                                    .min_col_width(col_alloc_width[0])
+                                    .max_col_width(col_alloc_width[0]);
+                            }
+                            table_grid.show(grid_ui, |grid_ui| {
                                     KatanaTableRendererParts::render_header(
                                         grid_ui,
                                         cache,
@@ -166,13 +174,41 @@ impl KatanaTableRenderer {
                                 row_bounds,
                             ) = frame_res.inner;
 
+                            let mut table_response = frame_res.response;
+                            /* WHY: The separator coordinates are measured from the actual Grid
+                             * cell cursors.  Frame::inner_margin makes the outer response
+                             * asymmetric around those cursors, so derive the uniform outer
+                             * edges from the measured first two cell intervals.  This keeps the
+                             * border and separators on the same geometry as the cells. */
+                            if col_alloc_width
+                                .windows(2)
+                                .all(|pair| (pair[0] - pair[1]).abs() < f32::EPSILON)
+                                && col_boundaries.len() == num_cols.saturating_sub(1)
+                                && num_cols > 1
+                            {
+                                let first_boundary = col_boundaries[0];
+                                let last_boundary = *col_boundaries.last().unwrap();
+                                /* The inner spacing is part of each Grid column pitch.  For
+                                 * 3+ columns, prefer the measured pitch; 2-column tables have
+                                 * only one separator, so derive the same pitch from the fixed
+                                 * cell width and Grid spacing. */
+                                let interval = col_boundaries
+                                    .get(1)
+                                    .map(|boundary| *boundary - first_boundary)
+                                    .unwrap_or(col_alloc_width[0] + ITEM_SPACING);
+                                if interval > 0.0 {
+                                    table_response.rect.min.x = first_boundary - interval;
+                                    table_response.rect.max.x = last_boundary + interval;
+                                }
+                            }
+
                             /* WHY: Pass the Frame's own rect directly — no top/bottom shrink.
                              * Frame::inner_margin provides natural padding on all sides, and
                              * CELL_PAD_Y inside apply_alignment handles per-row breathing room.
                              * Any additional offset here would de-sync the border from the fill. */
                             KatanaTableDecorations::draw_decorations(
                                 inner_ui,
-                                frame_res.response.rect,
+                                table_response.rect,
                                 header_bg_idx,
                                 header_bounds,
                                 &col_boundaries,
@@ -181,7 +217,7 @@ impl KatanaTableRenderer {
                                 &row_bounds,
                             );
 
-                            frame_res.response
+                            table_response
                         });
 
                 let mut out_res = scroll_output.inner;

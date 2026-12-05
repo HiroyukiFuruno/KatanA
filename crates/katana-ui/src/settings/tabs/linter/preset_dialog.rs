@@ -62,11 +62,19 @@ impl LinterPresetDialogOps {
                     .shrink_to_fit(true)
                     .content(|ui| {
                         ui.label(&i18n.settings.icons.preset_name);
-                        ui.add(
+                        let response = ui.add(
                             egui::TextEdit::singleline(preset_name)
                                 .desired_width(LINTER_SAVE_INPUT_WIDTH),
-                        )
-                        .request_focus();
+                        );
+                        response.widget_info(|| {
+                            egui::WidgetInfo::text_edit(
+                                ui.is_enabled(),
+                                preset_name.clone(),
+                                preset_name.clone(),
+                                i18n.settings.icons.preset_name.clone(),
+                            )
+                        });
+                        response.request_focus();
                     })
                     .show(ui);
                 ui.add_space(crate::settings::SUBSECTION_SPACING);

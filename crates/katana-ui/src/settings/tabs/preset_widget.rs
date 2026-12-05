@@ -37,6 +37,7 @@ impl PresetWidgetOps {
             state,
             built_in_presets,
             user_presets,
+            labels.title,
             &mut response,
         );
         ui.add_space(crate::settings::SUBSECTION_SPACING);
@@ -51,10 +52,12 @@ impl PresetWidgetOps {
         state: &PresetState,
         built_in_presets: &[PresetReference],
         user_presets: &[PresetReference],
+        accessible_label: &str,
         response: &mut PresetWidgetResponse,
     ) {
         let selected_text = Self::selected_text(state);
         crate::widgets::StyledComboBox::new(id_source, &selected_text)
+            .accessible_label(accessible_label)
             .width(ui.available_width())
             .truncate()
             .show(ui, |ui| {

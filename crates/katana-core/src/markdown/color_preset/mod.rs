@@ -68,11 +68,18 @@ impl DiagramColorPreset {
     pub fn default_proportional_fonts() -> Vec<&'static str> {
         vec![
             "/System/Library/Fonts/\u{30d2}\u{30e9}\u{30ae}\u{30ce}\u{89d2}\u{30b4}\u{30b7}\u{30c3}\u{30af} W3.ttc",
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
             "/System/Library/Fonts/Hiragino Sans GB.ttc",
+            "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+            "/System/Library/Fonts/Supplemental/NotoSansGothic-Regular.ttf",
             "/System/Library/Fonts/AquaKana.ttc",
             "C:/Windows/Fonts/YuGothR.ttc",
+            "C:/Windows/Fonts/arialuni.ttf",
             "C:/Windows/Fonts/yugothic.ttf",
             "C:/Windows/Fonts/meiryo.ttc",
+            "C:/Windows/Fonts/msyh.ttc",
+            "C:/Windows/Fonts/simsun.ttc",
+            "C:/Windows/Fonts/malgun.ttf",
             "C:/Windows/Fonts/segoeui.ttf",
             "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",

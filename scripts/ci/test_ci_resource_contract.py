@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import tomllib
 import unittest
 
 
@@ -21,6 +22,34 @@ def step_block(job, name):
 
 
 class CiResourceContractTest(unittest.TestCase):
+    def test_screenshot_avoids_deprecated_egui_id_constructor(self):
+        source_dir = Path(__file__).resolve().parents[2] / "scripts/screenshot/src"
+        for source in source_dir.glob("*.rs"):
+            with self.subTest(source=source.name):
+                self.assertNotRegex(source.read_text(encoding="utf-8"), r"egui::Id::new\s*\(")
+
+    def test_screenshot_uses_same_file_dialog_patch_as_app(self):
+        root = Path(__file__).resolve().parents[2]
+        screenshot = root / "scripts/screenshot"
+        with (root / "Cargo.toml").open("rb") as manifest:
+            app_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
+        with (screenshot / "Cargo.toml").open("rb") as manifest:
+            screenshot_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
+        self.assertEqual((root / app_patch).resolve(), (screenshot / screenshot_patch).resolve())
+
+    def test_screenshot_and_metrics_use_app_egui_version(self):
+        root = Path(__file__).resolve().parents[2]
+        with (root / "Cargo.toml").open("rb") as manifest:
+            egui_version = tomllib.load(manifest)["workspace"]["dependencies"]["egui"]
+        for name in ("screenshot", "paint-metrics"):
+            with (root / "scripts" / name / "Cargo.toml").open("rb") as manifest:
+                self.assertEqual(tomllib.load(manifest)["dependencies"]["egui"], egui_version)
+        with (root / "scripts/screenshot/Cargo.toml").open("rb") as manifest:
+            screenshot_kittest = tomllib.load(manifest)["dependencies"]["egui_kittest"]["version"]
+        with (root / "crates/katana-ui/Cargo.toml").open("rb") as manifest:
+            app_kittest = tomllib.load(manifest)["dev-dependencies"]["egui_kittest"]["version"]
+        self.assertEqual(screenshot_kittest, app_kittest)
+
     def test_patched_cursor_contracts_use_root_lock_and_ui_features(self):
         job = current_test_job()
         cache_tests = step_block(job, "Test patched custom cursor cache")
@@ -167,6 +196,29 @@ class CiResourceContractTest(unittest.TestCase):
         self.assertIn("scripts/ci/compare_windows_cache_measurements.py", workflow)
         self.assertIn("test_compare_windows_cache_measurements.py", normal)
         self.assertIn("cargo test --workspace", current_test_job())
+
+    def test_release_cache_measurement_reuses_windows_entry_without_publishing(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/windows-cache-measurement.yml").read_text(encoding="utf-8")
+        self.assertIn("release_build:", workflow)
+        self.assertIn("type: boolean", workflow)
+        self.assertIn('profile="release"', workflow)
+        self.assertIn('selection="release-build"', workflow)
+        self.assertIn("cargo build --workspace --release", workflow)
+        self.assertIn("./.github/actions/setup-windows-skia", workflow)
+        for name in ("RUST_TEST_THREADS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+                     "CARGO_PROFILE_DEV_STRIP", "CARGO_PROFILE_TEST_STRIP"):
+            self.assertIn(f"-u {name}", workflow)
+        for path in ("~/.cargo/registry/index", "~/.cargo/registry/cache", "~/.cargo/git/db", "target"):
+            self.assertIn(path, workflow)
+        self.assertIn("measure-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}", workflow)
+        self.assertIn("cache-save.json", workflow)
+        self.assertIn("cache-restore.json", workflow)
+        self.assertIn("archive_size_bytes", workflow)
+        self.assertIn("cache transfer evidence is incomplete", workflow)
+        self.assertNotIn("Publish Release", workflow)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'measure-windows-cache')", workflow)
+        self.assertIn("cargo test --workspace", workflow)
 
     def test_manual_master_ci_runs_all_release_checks(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/test-and-build.yml").read_text(

@@ -45,6 +45,7 @@ pub(super) fn assert_global_queue_full(loader: &LocalImageLoader, probe_path: &P
         },
         generation: loader.generation(),
         revision: loader.path_revision(probe_path),
+        max_texture_side: TEST_MAX_TEXTURE_SIDE,
     };
     let pool = GlobalPool::get().expect("production image pool");
     assert!(matches!(

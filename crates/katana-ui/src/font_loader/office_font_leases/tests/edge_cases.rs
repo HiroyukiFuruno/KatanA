@@ -59,10 +59,14 @@ fn duplicate_owned_payloads_release_weak_entries_after_external_faces_drop() {
 #[test]
 fn different_payload_index_style_and_tweak_do_not_share() {
     let (context, manager, base) = installed_context();
-    let bytes = base.font_data["Ubuntu-Light"].font.to_vec();
+    let bytes = base.font_data["Ubuntu-Light"]
+        .font
+        .as_ref()
+        .as_ref()
+        .to_vec();
 
     let changed_payload = Arc::new(egui::FontData::from_owned(
-        base.font_data["Hack"].font.to_vec(),
+        base.font_data["Hack"].font.as_ref().as_ref().to_vec(),
     ));
 
     let mut indexed = egui::FontData::from_owned(bytes.clone());

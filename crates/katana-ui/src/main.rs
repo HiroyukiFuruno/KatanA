@@ -53,7 +53,8 @@ fn main() -> eframe::Result<()> {
     let plugin_registry = PluginRegistry::new();
 
     let repo = JsonFileRepository::with_default_path();
-    let mut settings = SettingsService::new(Box::new(repo));
+    let save_worker = std::sync::Arc::new(katana_platform::SaveWorker::new("katana-save-worker"));
+    let mut settings = SettingsService::with_save_worker(Box::new(repo), save_worker.clone());
 
     settings.apply_os_default_theme();
     settings.apply_os_default_language();
@@ -64,7 +65,17 @@ fn main() -> eframe::Result<()> {
     let saved_icon_settings = settings.settings().icon.clone();
 
     let cache = std::sync::Arc::new(katana_platform::DefaultCacheService::default());
-    let state = AppState::new(ai_registry, plugin_registry, settings, cache);
+    let global_workspace = katana_platform::workspace::GlobalWorkspaceService::with_save_worker(
+        Box::new(katana_platform::workspace::JsonWorkspaceRepository::with_default_path()),
+        save_worker,
+    );
+    let state = AppState::new_with_workspace(
+        ai_registry,
+        plugin_registry,
+        settings,
+        cache,
+        global_workspace,
+    );
 
     let mut native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

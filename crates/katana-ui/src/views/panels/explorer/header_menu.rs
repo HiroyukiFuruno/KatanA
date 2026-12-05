@@ -13,11 +13,20 @@ pub(crate) struct ExplorerHeaderMenu<'a> {
 
 impl<'a> ExplorerHeaderMenu<'a> {
     pub(crate) fn show(mut self, ui: &mut egui::Ui) {
-        let more_img = crate::Icon::More.ui_image(ui, crate::icon::IconSize::Small);
-        ui.menu_image_button(more_img, |ui| {
-            self.show_open_items(ui);
-            self.show_workspace_items(ui);
-        });
+        let label = crate::i18n::I18nOps::get().workspace.explorer_title.clone();
+        let more_img = crate::Icon::More
+            .ui_image(ui, crate::icon::IconSize::Small)
+            .alt_text(label.clone());
+        let response = ui
+            .menu_image_button(more_img, |ui| {
+                self.show_open_items(ui);
+                self.show_workspace_items(ui);
+            })
+            .response
+            .on_hover_text(label.clone());
+        response
+            .ctx
+            .accesskit_node_builder(response.id, |node| node.set_label(label));
     }
 
     fn show_open_items(&mut self, ui: &mut egui::Ui) {

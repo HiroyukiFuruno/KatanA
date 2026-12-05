@@ -890,7 +890,7 @@ impl<'a> CommonMarkViewerInternal<'a> {
         // When inside a <details> block, check if the CollapsingHeader was just entered.
         // The first event after setting details_summary triggers the header rendering.
         if let Some(summary) = self.details_summary.take() {
-            let id = ui.id().with("_details").with(self.details_id_counter);
+            let id = ui.scope_id().with("_details").with(self.details_id_counter);
 
             // Collect the body events up to </details>
             let mut body_events = Vec::new();
@@ -944,7 +944,7 @@ impl<'a> CommonMarkViewerInternal<'a> {
                     // Instead of inflating/deflating interact_size, we use standard spacing and apply an optical shift.
                     ui.spacing_mut().interact_size.y = OPTICAL_DEFAULT_INTERACT_HEIGHT;
 
-                    let id_salt = egui::Id::new(&summary).with(id);
+                    let id_salt = egui::Id::unique(&summary).with(id);
                     let mut collapsing = egui::CollapsingHeader::new(
                         egui::RichText::new(&summary)
                             .strong()
@@ -1057,8 +1057,8 @@ impl<'a> CommonMarkViewerInternal<'a> {
                 // so we can render them inside a single top_down scope — eliminating any
                 // inter-block spacing that the outer left_to_right+main_wrap layout would insert.
                 // Each collected entry: (note_name, is_highlighted, should_scroll, frame, body_events)
-                let active_highlight_key = egui::Id::new("highlight_footnote_active");
-                let scroll_key = egui::Id::new("scroll_to_footnote");
+                let active_highlight_key = egui::Id::unique("highlight_footnote_active");
+                let scroll_key = egui::Id::unique("scroll_to_footnote");
 
                 // Helper to clone an Event<'e> into an owned Event<'static> so we can
                 // store it across lifetime boundaries inside the local Vec.
@@ -1638,7 +1638,7 @@ impl<'a> CommonMarkViewerInternal<'a> {
         if let Some(_alignments) = self.table_alignments.take() {
             self.line.try_insert_start(ui);
 
-            let id = ui.id().with("_table").with(self.curr_table);
+            let id = ui.scope_id().with("_table").with(self.curr_table);
             self.curr_table += 1;
 
             egui::Frame::group(ui.style()).show(ui, |ui| {
@@ -1881,7 +1881,7 @@ impl<'a> CommonMarkViewerInternal<'a> {
                 self.after_inline_widget = false;
                 self.flush_pending_inline(ui, max_width);
 
-                let scroll_back_key = egui::Id::new("scroll_to_footnote_ref");
+                let scroll_back_key = egui::Id::unique("scroll_to_footnote_ref");
                 let should_scroll_back = ui.memory_mut(|m| {
                     if let Some(target) = m.data.get_temp::<String>(scroll_back_key) {
                         if target == footnote.as_ref() {
@@ -1910,12 +1910,12 @@ impl<'a> CommonMarkViewerInternal<'a> {
                 resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
 
                 if resp.clicked() {
-                    let scroll_key = egui::Id::new("scroll_to_footnote");
+                    let scroll_key = egui::Id::unique("scroll_to_footnote");
                     ui.ctx()
                         .memory_mut(|m| m.data.insert_temp(scroll_key, footnote.to_string()));
                     // Use a single "active highlight" key so only one footnote is highlighted
                     // at a time, preventing accumulation on back/forth navigation (fix 5.7).
-                    let active_key = egui::Id::new("highlight_footnote_active");
+                    let active_key = egui::Id::unique("highlight_footnote_active");
                     ui.ctx()
                         .memory_mut(|m| m.data.insert_temp(active_key, footnote.to_string()));
                 }
@@ -2235,7 +2235,7 @@ impl<'a> CommonMarkViewerInternal<'a> {
                 self.line.should_start_newline = false;
                 self.line.should_end_newline = false;
 
-                let scroll_key = egui::Id::new("scroll_to_footnote");
+                let scroll_key = egui::Id::unique("scroll_to_footnote");
                 let should_scroll = ui.ctx().memory_mut(|m| {
                     if let Some(target) = m.data.get_temp::<String>(scroll_key) {
                         if target == note.as_ref() {
@@ -2447,12 +2447,12 @@ impl<'a> CommonMarkViewerInternal<'a> {
                         }
                         let resp = ui.link(layout_job);
                         if resp.clicked() {
-                            let back_key = egui::Id::new("scroll_to_footnote_ref");
+                            let back_key = egui::Id::unique("scroll_to_footnote_ref");
                             ui.ctx()
                                 .memory_mut(|m| m.data.insert_temp(back_key, target.to_string()));
 
                             // Clear the single active-highlight key when returning (fix 5.7)
-                            let active_key = egui::Id::new("highlight_footnote_active");
+                            let active_key = egui::Id::unique("highlight_footnote_active");
                             ui.ctx()
                                 .memory_mut(|m| m.data.remove_temp::<String>(active_key));
                         }

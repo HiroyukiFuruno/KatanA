@@ -128,10 +128,10 @@ pub fn code_block<'t>(
     if show_code_copy_button && !text.is_empty() {
         ui.ctx().data_mut(|data| {
             if data
-                .get_temp::<bool>(egui::Id::new("katana_preview_overlay_inspection_active"))
+                .get_temp::<bool>(egui::Id::unique("katana_preview_overlay_inspection_active"))
                 .unwrap_or(false)
             {
-                let count = data.get_temp_mut_or_default::<u32>(egui::Id::new(
+                let count = data.get_temp_mut_or_default::<u32>(egui::Id::unique(
                     "katana_preview_code_copy_control_renders",
                 ));
                 *count += 1;
@@ -215,10 +215,10 @@ pub fn code_block<'t>(
     }) {
         ui.ctx().data_mut(|data| {
             if data
-                .get_temp::<bool>(egui::Id::new("katana_preview_overlay_inspection_active"))
+                .get_temp::<bool>(egui::Id::unique("katana_preview_overlay_inspection_active"))
                 .unwrap_or(false)
             {
-                let count = data.get_temp_mut_or_default::<u32>(egui::Id::new(
+                let count = data.get_temp_mut_or_default::<u32>(egui::Id::unique(
                     "katana_preview_code_selection_renders",
                 ));
                 *count += 1;

@@ -16,6 +16,23 @@ impl KatanaApp {
     ) -> katana_platform::theme::ThemeColors {
         let _frame_timing =
             crate::document_ui_perf::DocumentUiPerf::begin("frame_prepare", None, false);
+        self.state.config.poll_queued_save_error();
+        self.state.global_workspace.poll_reload();
+        if self.state.config.queued_save_pending()
+            || self.state.global_workspace.persistence_pending()
+        {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some(error) = self.state.global_workspace.take_pending_save_error() {
+            tracing::error!("Queued workspace save failed: {error}");
+            self.state.config.workspace_save_error = Some(error);
+        }
+        if self.state.config.workspace_save_error.is_some()
+            && self.state.global_workspace.save_succeeded()
+            && self.state.config.settings.workspace_save_succeeded()
+        {
+            self.state.config.workspace_save_error = None;
+        }
         if self.needs_splash {
             self.splash_start = Some(std::time::Instant::now());
             self.needs_splash = false;

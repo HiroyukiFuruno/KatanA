@@ -104,7 +104,14 @@ mod tests {
                 .any(|label| label == "file file-0.pdf")
         );
 
-        let target_label = scrolled_files[0].clone();
+        let target_label = scrolled_files
+            .iter()
+            .find(|label| {
+                let rect = harness.get_by_label(label).rect();
+                rect.min.y >= 0.0 && rect.max.y <= 240.0
+            })
+            .expect("a fully visible scrolled file row")
+            .clone();
         harness.get_by_label(&target_label).click();
         harness.run();
         let expected = PathBuf::from("/workspace/docs").join(&target_label[5..]);

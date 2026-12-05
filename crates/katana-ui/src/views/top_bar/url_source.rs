@@ -11,9 +11,13 @@ impl UrlSourceBar {
         let mut action = None;
         crate::widgets::AlignCenter::new()
             .content(|ui| {
-                let response = ui.add(egui::TextEdit::singleline(&mut state.input).desired_width(
-                    (ui.available_width() - URL_ACTIONS_WIDTH).max(MIN_URL_INPUT_WIDTH),
-                ));
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut state.input)
+                        .desired_width(
+                            (ui.available_width() - URL_ACTIONS_WIDTH).max(MIN_URL_INPUT_WIDTH),
+                        )
+                        .hint_text(crate::i18n::I18nOps::get().workspace.path_label.clone()),
+                );
                 let open = ui
                     .button(crate::i18n::I18nOps::get().action.open.clone())
                     .clicked()

@@ -1,5 +1,4 @@
 use super::LocalImageLoader;
-use eframe::egui;
 use std::path::Path;
 
 impl LocalImageLoader {
@@ -36,7 +35,7 @@ impl LocalImageLoader {
 }
 
 fn result_bytes(image: &super::decode_retry::CachedResult) -> usize {
-    image.as_ref().map_or(0, |image| {
-        image.pixels.len() * std::mem::size_of::<egui::Color32>()
-    })
+    image
+        .as_ref()
+        .map_or(0, |image| std::mem::size_of_val(image.pixels()))
 }

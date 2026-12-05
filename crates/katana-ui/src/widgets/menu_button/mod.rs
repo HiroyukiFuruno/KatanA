@@ -42,6 +42,21 @@ impl MenuButtonOps {
         )
     }
 
+    pub fn show_unframed_interactive_sized<'a, R>(
+        ui: &mut egui::Ui,
+        label: impl egui::IntoAtoms<'a>,
+        size: egui::Vec2,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        let button = egui::Button::new(label).min_size(size).frame(false);
+        let config = egui::containers::menu::MenuConfig::new()
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        let (response, inner) = egui::containers::menu::MenuButton::from_button(button)
+            .config(config)
+            .ui(ui, add_contents);
+        egui::InnerResponse::new(inner.map(|r| r.inner), response)
+    }
+
     fn show_unframed_with_close_behavior<'a, R>(
         ui: &mut egui::Ui,
         label: impl egui::IntoAtoms<'a>,

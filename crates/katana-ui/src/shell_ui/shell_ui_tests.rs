@@ -4,9 +4,11 @@ mod tests {
 
     use crate::app_state::{AppState, ScrollSource};
     use crate::preview_pane::PreviewPane;
+    use crate::views::panels::preview::PreviewLogicOps;
     use katana_platform::PaneOrder;
 
     use eframe::egui::{self, pos2, Rect};
+    use egui::containers::panel::PanelState;
     use eframe::App as _;
     use egui::load::{BytesLoadResult, BytesLoader, LoadError};
     use katana_core::{document::Document, workspace::TreeEntry};
@@ -521,6 +523,7 @@ mod tests {
         let ctx = test_context();
         let path = PathBuf::from("/tmp/padding.md");
         let mut app = app_with_preview_doc(&path, "# PaddingHeading\n\nBody");
+        let mut preview_state = None;
         let output = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
@@ -531,16 +534,17 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(path.as_path()),
+                        "preview_panel_h_right",
+                    )),
+                );
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(path.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         let shapes = flatten_shapes(output.shapes.iter());
@@ -591,6 +595,7 @@ mod tests {
         state.document.active_doc_idx = Some(0);
         let mut app = KatanaApp::new(state);
         app.refresh_preview(path.as_path(), "<h1>PaddingHeading</h1>\n<p>Body</p>");
+        let mut preview_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -602,6 +607,13 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(path.as_path()),
+                        "preview_panel_h_right",
+                    )),
+                );
             });
         });
 
@@ -612,13 +624,7 @@ mod tests {
             .expect("expected active html tab preview");
         assert!(pane.pane.has_html_browser());
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(path.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         let browser_rect = app
@@ -653,22 +659,25 @@ mod tests {
         let active = PathBuf::from("/tmp/active.md");
         let stale = PathBuf::from("/tmp/stale.md");
         let mut app = app_with_preview_doc(&active, "Body");
-
-        ctx.data_mut(|data| {
-            data.insert_persisted(
-                crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                    Some(stale.as_path()),
-                    "preview_panel_h_right",
-                ),
-                egui::containers::panel::PanelState {
-                    outer_rect: Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(240.0, 800.0)),
-                },
-            );
-        });
+        let mut preview_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
+                ui.ctx().data_mut(|data| {
+                    data.insert_persisted(
+                        ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                            Some(stale.as_path()),
+                            "preview_panel_h_right",
+                        )),
+                        PanelState {
+                            outer_rect: Rect::from_min_size(
+                                pos2(0.0, 0.0),
+                                egui::vec2(240.0, 800.0),
+                            ),
+                        },
+                    );
+                });
 
                 crate::views::layout::split::HorizontalSplit::new(
 
@@ -676,16 +685,17 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(active.as_path()),
+                        "preview_panel_h_right",
+                    )),
+                );
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         assert!(
@@ -700,6 +710,7 @@ mod tests {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/active.md");
         let mut app = app_with_preview_doc(&active, "# Title\n\nBody");
+        let mut first_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -711,18 +722,20 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                first_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(active.as_path()),
+                        "preview_panel_h_right",
+                    )),
+                );
             });
         });
-        let first_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let first_rect = first_state
         .expect("preview panel rect after first frame")
         .outer_rect;
 
+        let mut second_state = None;
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
@@ -733,15 +746,16 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                second_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(active.as_path()),
+                        "preview_panel_h_right",
+                    )),
+                );
             });
         });
-        let second_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let second_rect = second_state
         .expect("preview panel rect after second frame")
         .outer_rect;
 
@@ -770,6 +784,7 @@ mod tests {
             "KatanA Desktop is under active development. See the Releases page for the latest version and changelog.\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
+        let mut first_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -781,18 +796,16 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                first_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
-        let first_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let first_rect = first_state
         .expect("preview panel rect after first frame")
         .outer_rect;
 
+        let mut second_state = None;
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
@@ -803,15 +816,12 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                second_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
-        let second_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let second_rect = second_state
         .expect("preview panel rect after second frame")
         .outer_rect;
 
@@ -842,6 +852,7 @@ mod tests {
             "- Extracted `CHANNEL_MAX`, `LUMA_R/G/B`, and `RENDER_POLL_INTERVAL_MS`\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
+        let mut first_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -853,18 +864,16 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                first_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
-        let first_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let first_rect = first_state
         .expect("preview panel rect after first frame")
         .outer_rect;
 
+        let mut second_state = None;
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
@@ -875,15 +884,12 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                second_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
-        let second_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let second_rect = second_state
         .expect("preview panel rect after second frame")
         .outer_rect;
 
@@ -916,6 +922,7 @@ mod tests {
             "Some text after the table.\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
+        let mut initial_state = None;
         /* WHY: Run first frame to establish initial state */
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -927,21 +934,19 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                initial_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
-        let initial_width = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let initial_width = initial_state
             .expect("preview panel rect after first frame")
             .outer_rect
             .width();
         println!("frame 0: width={initial_width}");
         /* WHY: Run 9 more frames - width must remain stable (no ratchet). */
         for frame_idx in 1..=9 {
+            let mut current_state = None;
             let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let egui_ctx = ui.ctx().clone();
@@ -952,15 +957,12 @@ mod tests {
                         &mut app,
                         PaneOrder::EditorFirst,
                     ).show(ui);
+                    current_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                        PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                    ));
                 });
             });
-            let current_width = egui::containers::panel::PanelState::load(
-                &ctx,
-                crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                    Some(active.as_path()),
-                    "preview_panel_h_right",
-                ),
-            )
+            let current_width = current_state
             .expect("preview panel rect")
             .outer_rect
             .width();
@@ -990,6 +992,7 @@ mod tests {
             "Body text that should never force the preview panel wider than the split container.\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
+        let mut wide_state = None;
 
         for _ in 0..3 {
             let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
@@ -1003,36 +1006,37 @@ mod tests {
                         PaneOrder::EditorFirst,
                     )
                     .show(ui);
+                    wide_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                        PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                    ));
                 });
             });
         }
 
-        let wide_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let wide_rect = wide_state
         .expect("preview panel rect after wide frame")
         .outer_rect;
 
-        ctx.data_mut(|data| {
-            data.insert_persisted(
-                crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                    Some(active.as_path()),
-                    "preview_panel_h_right",
-                ),
-                egui::containers::panel::PanelState {
-                    outer_rect: Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(300.0, 800.0)),
-                },
-            );
-        });
-
+        let mut narrow_state = None;
         for _ in 0..3 {
             let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let egui_ctx = ui.ctx().clone();
+                    let panel_id = PreviewLogicOps::preview_panel_id(
+                        Some(active.as_path()),
+                        "preview_panel_h_right",
+                    );
+                    ui.ctx().data_mut(|data| {
+                        data.insert_persisted(
+                            ui.scope_id().with(panel_id),
+                            egui::containers::panel::PanelState {
+                                outer_rect: Rect::from_min_size(
+                                    pos2(0.0, 0.0),
+                                    egui::vec2(300.0, 800.0),
+                                ),
+                            },
+                        );
+                    });
 
                     crate::views::layout::split::HorizontalSplit::new(
 
@@ -1041,17 +1045,14 @@ mod tests {
                         PaneOrder::EditorFirst,
                     )
                     .show(ui);
+                    narrow_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                        PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
+                    ));
                 });
             });
         }
 
-        let narrow_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let narrow_rect = narrow_state
         .expect("preview panel rect after forced narrow frame")
         .outer_rect;
 
@@ -1074,22 +1075,25 @@ mod tests {
         let active = PathBuf::from("/tmp/active.md");
         let stale = PathBuf::from("/tmp/stale.md");
         let mut app = app_with_preview_doc(&active, "Body");
-
-        ctx.data_mut(|data| {
-            data.insert_persisted(
-                crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                    Some(stale.as_path()),
-                    "preview_panel_v_bottom",
-                ),
-                egui::containers::panel::PanelState {
-                    outer_rect: Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(1200.0, 180.0)),
-                },
-            );
-        });
+        let mut preview_state = None;
 
         let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
+                ui.ctx().data_mut(|data| {
+                    data.insert_persisted(
+                        ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                            Some(stale.as_path()),
+                            "preview_panel_v_bottom",
+                        )),
+                        PanelState {
+                            outer_rect: Rect::from_min_size(
+                                pos2(0.0, 0.0),
+                                egui::vec2(1200.0, 180.0),
+                            ),
+                        },
+                    );
+                });
 
                 crate::views::layout::split::VerticalSplit::new(
 
@@ -1097,16 +1101,13 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_v_bottom"),
+                ));
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_v_bottom",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         assert!(
@@ -1122,6 +1123,7 @@ mod tests {
         let path = PathBuf::from("/tmp/long-line.md");
         let long_line = "\u{3042}".repeat(240);
         let mut app = app_with_preview_doc(&path, &long_line);
+        let mut preview_state = None;
 
         let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1133,16 +1135,13 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(path.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(path.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         let shapes = flatten_shapes(output.shapes.iter());
@@ -1170,11 +1169,46 @@ mod tests {
     }
 
     #[test]
+    fn inline_code_uses_configured_background_in_preview() {
+        let ctx = test_context();
+        let code_background = crate::theme_bridge::WHITE;
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            ctx.style_mut_of(theme, |style| {
+                style.visuals.code.bg_color = code_background;
+                style.visuals.faint_bg_color = crate::theme_bridge::BLACK;
+            });
+        }
+        let path = PathBuf::from("/tmp/inline-code-background.md");
+        let mut app = app_with_preview_doc(&path, "normal `code-background-marker` text");
+        let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let egui_ctx = ui.ctx().clone();
+                crate::views::layout::split::HorizontalSplit::new(
+                    &egui_ctx,
+                    &mut app,
+                    PaneOrder::EditorFirst,
+                )
+                .show(ui);
+            });
+        });
+        let shapes = flatten_shapes(output.shapes.iter());
+        let code = shapes.iter().find_map(|shape| match shape {
+            egui::epaint::Shape::Text(text) => text.galley.job.sections.iter().find(|section| {
+                text.galley.job.text[section.byte_range.start.0..section.byte_range.end.0]
+                    .contains("code-background-marker")
+            }),
+            _ => None,
+        });
+        assert_eq!(code.expect("inline code text").format.background, code_background);
+    }
+
+    #[test]
     fn split_preview_wraps_long_inline_code_without_horizontal_overflow() {
         let ctx = test_context();
         let path = PathBuf::from("/tmp/long-inline-code.md");
         let inline_code = format!("`{}`", "\u{3042}".repeat(240));
         let mut app = app_with_preview_doc(&path, &inline_code);
+        let mut preview_state = None;
 
         let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1186,16 +1220,13 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(path.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(path.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         let shapes = flatten_shapes(output.shapes.iter());
@@ -1231,6 +1262,7 @@ mod tests {
             "Alternatively, go to System Settings -> Privacy & Security -> \"Open Anyway\" after the first launch attempt.\n"
         );
         let mut app = app_with_preview_doc(&path, markdown);
+        let mut preview_state = None;
 
         let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1242,16 +1274,13 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(path.as_path()), "preview_panel_h_right"),
+                ));
             });
         });
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(path.as_path()),
-                "preview_panel_h_right",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
         let shapes = flatten_shapes(output.shapes.iter());
@@ -1301,6 +1330,7 @@ mod tests {
         let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
         let mut app = app_with_preview_doc(&active, &long_content);
         let total_height = 800.0_f32;
+        let mut preview_state = None;
 
         for _ in 0..3 {
             let _ = ctx.run_ui(test_input(egui::vec2(1200.0, total_height)), |ctx| {
@@ -1313,17 +1343,14 @@ mod tests {
                     &mut app,
                     PaneOrder::EditorFirst,
                 ).show(ui);
+                preview_state = PanelState::load(ui.ctx(), ui.scope_id().with(
+                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_v_bottom"),
+                ));
             });
             });
         }
 
-        let preview_rect = egui::containers::panel::PanelState::load(
-            &ctx,
-            crate::views::panels::preview::PreviewLogicOps::preview_panel_id(
-                Some(active.as_path()),
-                "preview_panel_v_bottom",
-            ),
-        )
+        let preview_rect = preview_state
         .expect("preview panel rect")
         .outer_rect;
 

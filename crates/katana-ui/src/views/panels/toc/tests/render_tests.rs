@@ -28,7 +28,7 @@ fn active_leaf_item_requests_scroll_into_view() {
                         TocPanel::scroll_active_item_into_view(&response, index == 15, true);
                     }
                 });
-            scroll_offset = output.state.offset.y;
+            scroll_offset = output.state.offset().y;
         });
     });
 
@@ -69,7 +69,7 @@ fn active_parent_item_requests_scroll_into_view() {
                         );
                     }
                 });
-            scroll_offset = output.state.offset.y;
+            scroll_offset = output.state.offset().y;
         });
     });
 
@@ -103,7 +103,7 @@ fn active_item_keeps_toc_scroll_when_auto_scroll_is_disabled() {
                         TocPanel::scroll_active_item_into_view(&response, index == 15, false);
                     }
                 });
-            scroll_offset = output.state.offset.y;
+            scroll_offset = output.state.offset().y;
         });
     });
 

@@ -16,6 +16,7 @@ fn send_result(
             key,
             generation,
             revision,
+            source_bytes: 0,
             image,
         })
         .expect("test result receiver must remain connected");

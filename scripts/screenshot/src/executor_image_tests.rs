@@ -28,9 +28,11 @@ fn local_image_requires_a_mesh_in_the_current_frame() {
         egui::TextureOptions::LINEAR,
     );
     let draw = |texture| {
-        ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.image((texture, egui::vec2(30.0, 30.0)));
-        })
+        });
+        output.textures_delta.clear();
+        output
     };
     let first = draw(local.id());
     assert_eq!(
@@ -39,7 +41,8 @@ fn local_image_requires_a_mesh_in_the_current_frame() {
     );
     let next = draw(other.id());
     assert_eq!(local_image_frame_size(&ctx, &next.shapes).unwrap(), None);
-    let blank = ctx.run_ui(egui::RawInput::default(), |_| {});
+    let mut blank = ctx.run_ui(egui::RawInput::default(), |_| {});
+    blank.textures_delta.clear();
     assert_eq!(local_image_frame_size(&ctx, &blank.shapes).unwrap(), None);
 }
 
@@ -58,10 +61,7 @@ fn local_image_mesh_is_recognized_only_when_visible() {
         egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
-    let shape = egui::epaint::ClippedShape {
-        clip_rect: bounds,
-        shape: egui::Shape::mesh(mesh),
-    };
+    let shape = egui::epaint::ClippedShape::new(bounds, egui::Shape::mesh(mesh));
     assert_eq!(
         local_image_frame_size(&ctx, &[shape.clone()]).unwrap(),
         Some([5, 6])

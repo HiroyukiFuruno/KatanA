@@ -12,11 +12,37 @@ impl LocalImageTexture {
         name: String,
         image: Arc<egui::ColorImage>,
     ) -> Self {
-        let source_size = image.source_size;
+        let source_size = image.source_size();
         let limit = context.input(|input| input.max_texture_side);
         let fitted = fit_image(image, limit);
+        let perf_enabled = crate::preview_pane::image_perf::ImagePerf::enabled();
+        let upload_started = perf_enabled.then(std::time::Instant::now);
+        if perf_enabled {
+            crate::debug_log::DebugLog::write(
+                "image_perf",
+                format_args!(
+                    "stage=texture_upload_cpu_begin monotonic_us={} texture_name={name:?} width={} height={} bytes={} gpu_complete=false",
+                    crate::debug_log::DebugLog::monotonic_us(),
+                    fitted.width(),
+                    fitted.height(),
+                    fitted.width() * fitted.height() * std::mem::size_of::<egui::Color32>(),
+                ),
+            );
+        }
+        let handle = context.load_texture(name.clone(), fitted, egui::TextureOptions::LINEAR);
+        if let Some(started) = upload_started {
+            crate::debug_log::DebugLog::write(
+                "image_perf",
+                format_args!(
+                    "stage=texture_upload_cpu_end monotonic_us={} texture_name={name:?} elapsed_us={} texture={:?} gpu_complete=false",
+                    crate::debug_log::DebugLog::monotonic_us(),
+                    started.elapsed().as_micros(),
+                    handle.id(),
+                ),
+            );
+        }
         Self {
-            handle: context.load_texture(name, fitted, egui::TextureOptions::LINEAR),
+            handle,
             source_size,
         }
     }
@@ -30,8 +56,8 @@ impl std::ops::Deref for LocalImageTexture {
     }
 }
 
-fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage> {
-    let [width, height] = image.size;
+pub(super) fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage> {
+    let [width, height] = image.resolution();
     let longest = width.max(height);
     if longest <= limit {
         return image;
@@ -40,7 +66,7 @@ fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage
     let target_width = (width as u64 * limit as u64 / longest as u64).max(1) as u32;
     let target_height = (height as u64 * limit as u64 / longest as u64).max(1) as u32;
     let source = image::RgbaImage::from_fn(width as u32, height as u32, |x, y| {
-        image::Rgba(image.pixels[y as usize * width + x as usize].to_array())
+        image::Rgba(image.pixels()[y as usize * width + x as usize].to_array())
     });
     let resized = image::imageops::resize(
         &source,
@@ -53,6 +79,6 @@ fn fit_image(image: Arc<egui::ColorImage>, limit: usize) -> Arc<egui::ColorImage
             [target_width as usize, target_height as usize],
             resized.as_raw(),
         )
-        .with_source_size(image.source_size),
+        .with_source_size(image.source_size()),
     )
 }

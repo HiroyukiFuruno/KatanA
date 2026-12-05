@@ -204,7 +204,7 @@ impl Style {
             // Use monospace font + explicit background_color instead of `code()`.
             // Both paths share the same TextFormat.background rendering, giving
             // consistent vertical centering with `<mark>` highlight backgrounds.
-            let code_bg = ui.visuals().code_bg_color;
+            let code_bg = ui.visuals().code.bg_color;
             text = text.monospace().background_color(code_bg);
         }
 
@@ -666,7 +666,7 @@ impl CommonMarkCache {
         &mut self,
         source_id: impl std::hash::Hash + std::fmt::Debug,
     ) -> bool {
-        self.scroll.remove(&egui::Id::new(source_id)).is_some()
+        self.scroll.remove(&egui::Id::unique(source_id)).is_some()
     }
 
     /// If the user clicks on a link in the markdown render that has `name` as a link. The hook

@@ -30,12 +30,16 @@ impl ImageLogicOps {
         );
         loader.set_repaint_context(ui.ctx());
         let texture_handle = if let Some(state) = viewer_state.as_mut() {
-            state.prepare_texture(
-                ViewerTextureIdentity::local_file_revision(path, loader.path_revision(path)),
-                preview_background,
-            );
-            if state.texture.is_none() || state.texture_background != Some(preview_background) {
-                match loader.request(path, preview_background) {
+            let identity =
+                ViewerTextureIdentity::local_file_revision(path, loader.path_revision(path));
+            let identity_changed = state.texture_identity != Some(identity);
+            state.prepare_texture(identity, preview_background);
+            if identity_changed
+                || state.texture.is_none()
+                || state.texture_background != Some(preview_background)
+            {
+                let max_texture_side = ui.ctx().input(|input| input.max_texture_side);
+                match loader.request_with_limit(path, preview_background, max_texture_side) {
                     super::local_image_loader::LocalImageStatus::Ready(image) => {
                         let texture = super::local_image_loader::LocalImageTexture::load(
                             ui.ctx(),
@@ -46,6 +50,7 @@ impl ImageLogicOps {
                         state.texture_source_size = Some(texture.source_size);
                         state.texture = Some(texture.handle);
                         state.texture_background = Some(preview_background);
+                        state.texture_identity = Some(identity);
                         loader.release_active_image(path, preview_background);
                     }
                     super::local_image_loader::LocalImageStatus::Pending => {
@@ -60,6 +65,9 @@ impl ImageLogicOps {
                         loading_context.show_indicator(ui, &loading);
                     }
                     super::local_image_loader::LocalImageStatus::Failed(error) => {
+                        state.texture = None;
+                        state.texture_source_size = None;
+                        state.texture_background = None;
                         return Some(
                             ui.label(&crate::i18n::I18nOps::get().preview.missing_image)
                                 .on_hover_text(error)

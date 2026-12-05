@@ -5,6 +5,7 @@ use super::fixture::ExplorerImageOps;
 use super::input::LoadingFixtureInputs;
 use super::on_demand;
 use crate::app::DocumentOps;
+use crate::app::action::ActionOps;
 use egui_kittest::Harness;
 use katana_core::workspace::TreeEntry;
 use std::path::{Path, PathBuf};
@@ -55,6 +56,7 @@ fn run_profile(profile: ImageHarnessProfile) {
         );
     }
     revisit_with_all_tabs(&mut harness, &documents, &images);
+    measure_reset_revisits(&mut harness, &images);
     eprintln!(
         "png_explorer_mixed_stage stage=all_png_meshes_complete count={}",
         images.len()
@@ -65,6 +67,40 @@ fn run_profile(profile: ImageHarnessProfile) {
     );
     ExplorerImageOps::close_all(&mut harness, 0, "mixed original workspace");
     eprintln!("png_explorer_mixed_stage stage=close_complete");
+}
+
+const RESET_REVISIT_ROUNDS: usize = 3;
+
+fn measure_reset_revisits(harness: &mut Harness<'_, crate::shell::KatanaApp>, images: &[PathBuf]) {
+    for round in 0..RESET_REVISIT_ROUNDS {
+        for image in images {
+            harness
+                .state_mut()
+                .handle_select_document(image.clone(), true);
+            ExplorerImageOps::step(harness);
+            let ctx = harness.ctx.clone();
+            harness.state_mut().process_action(
+                &ctx,
+                crate::app_state::AppAction::RefreshDocument { is_manual: true },
+            );
+            harness
+                .state()
+                .tab_previews
+                .iter()
+                .find(|preview| preview.path == *image)
+                .expect("image preview")
+                .pane
+                .local_image_loader
+                .reset();
+            let elapsed = on_demand::click_and_await_mesh(harness, image);
+            eprintln!(
+                "png_explorer_mixed_png phase=reset_revisit round={} path={} first_mesh_ms={}",
+                round + 1,
+                image.display(),
+                elapsed.as_secs_f64() * 1000.0
+            );
+        }
+    }
 }
 
 fn revisit_with_all_tabs(

@@ -1,3 +1,25 @@
+fn run_language_change_test_in_child(test_name: &str, marker: &str) -> bool {
+    if std::env::var_os(marker).is_some() {
+        return false;
+    }
+
+    let isolated = tempfile::tempdir().expect("isolated language test environment");
+    let executable = std::env::current_exe().expect("test executable");
+    let status = katana_core::system::ProcessService::create_command(
+        executable.to_str().expect("UTF-8 test executable"),
+    )
+        .args([test_name, "--exact"])
+        .env(marker, "1")
+        .env("KATANA_CONFIG_DIR", isolated.path())
+        .env("TMPDIR", isolated.path())
+        .env("TEMP", isolated.path())
+        .env("TMP", isolated.path())
+        .status()
+        .expect("run isolated language test");
+    assert!(status.success());
+    true
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -9,7 +31,7 @@ mod tests {
     use crate::state::ViewMode;
     use katana_core::{ai::AiProviderRegistry, plugin::PluginRegistry};
     use std::path::PathBuf;
-    use std::sync::Mutex;
+    use std::sync::{mpsc, Arc, Mutex};
     use std::time::{Duration, Instant};
     use tempfile::TempDir;
 
@@ -41,6 +63,37 @@ mod tests {
             katana_platform::workspace::InMemoryWorkspaceRepository::default(),
         ));
         KatanaApp::new(state)
+    }
+
+    struct BlockingSettingsRepository {
+        started: mpsc::Sender<()>,
+        release: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    impl katana_platform::SettingsRepository for BlockingSettingsRepository {
+        fn load(&self) -> katana_platform::AppSettings {
+            katana_platform::AppSettings::default()
+        }
+
+        fn save(&self, _settings: &katana_platform::AppSettings) -> anyhow::Result<()> {
+            Ok(())
+        }
+
+        fn load_workspace_state(&self, _workspace_key: &str) -> Option<String> {
+            None
+        }
+
+        fn save_workspace_state(
+            &self,
+            _workspace_key: &str,
+            _state_json: &str,
+        ) -> anyhow::Result<()> {
+            self.started.send(()).unwrap();
+            if let Some(release) = self.release.lock().unwrap().take() {
+                release.recv().unwrap();
+            }
+            Ok(())
+        }
     }
 
     fn make_temp_workspace() -> TempDir {
@@ -324,6 +377,116 @@ mod tests {
     }
 
     #[test]
+    fn registering_another_image_watcher_does_not_clear_ready_texture() {
+        let _headless_lock = HEADLESS_ENV_LOCK.lock().expect("headless env lock");
+        let _headless = HeadlessEnvGuard::new();
+        let _render_lock = crate::test_render_env::RenderEnvLock::lock();
+
+        let first_directory = tempfile::tempdir().expect("first PNG copy directory");
+        let first_path = first_directory.path().join("first.png");
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([181, 46, 93, 255]))
+            .save(&first_path)
+            .expect("write first disposable PNG fixture");
+        let second_directory = tempfile::tempdir().expect("second PNG copy directory");
+        let second_path = second_directory.path().join("second.png");
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([23, 145, 219, 255]))
+            .save(&second_path)
+            .expect("write second disposable PNG fixture");
+
+        let mut first_app = make_app();
+        let first_context = egui::Context::default();
+        let (first_repaint_tx, first_repaint_rx) = std::sync::mpsc::channel();
+        first_context.set_request_repaint_callback(move |info| {
+            let _ = first_repaint_tx.send((Instant::now(), info.delay));
+        });
+        first_app.handle_select_document(first_path.clone(), true);
+        let first_texture = wait_for_local_image_texture(
+            &mut first_app,
+            &first_context,
+            &first_path,
+            &first_repaint_rx,
+        );
+
+        let mut second_app = make_app();
+        let second_context = egui::Context::default();
+        let (second_repaint_tx, second_repaint_rx) = std::sync::mpsc::channel();
+        second_context.set_request_repaint_callback(move |info| {
+            let _ = second_repaint_tx.send((Instant::now(), info.delay));
+        });
+        second_app.handle_select_document(second_path.clone(), true);
+        let _ = wait_for_local_image_texture(
+            &mut second_app,
+            &second_context,
+            &second_path,
+            &second_repaint_rx,
+        );
+
+        first_app.process_action(
+            &first_context,
+            crate::app_state::AppAction::RefreshDocument { is_manual: false },
+        );
+        assert_eq!(
+            paint_loaded_local_image(&mut first_app, &first_context, &first_path),
+            Some(first_texture),
+            "a different watch registration must not invalidate this ready image"
+        );
+    }
+
+    #[test]
+    fn clear_all_caches_resets_active_and_inactive_png_loaders() {
+        const ISOLATED: &str = "KATANA_CLEAR_CACHE_TEST_ISOLATED";
+        if std::env::var_os(ISOLATED).is_none() {
+            let isolated = tempfile::tempdir().expect("isolated cache environment");
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "shell::tests::clear_all_caches_resets_active_and_inactive_png_loaders",
+                    "--exact",
+                ])
+                .env(ISOLATED, "1")
+                .env("KATANA_CONFIG_DIR", isolated.path())
+                .env("TMPDIR", isolated.path())
+                .env("TEMP", isolated.path())
+                .env("TMP", isolated.path())
+                .status()
+                .expect("run isolated cache test");
+            assert!(status.success());
+            return;
+        }
+        let _headless_lock = HEADLESS_ENV_LOCK.lock().expect("headless env lock");
+        let _headless = HeadlessEnvGuard::new();
+        let _render_lock = crate::test_render_env::RenderEnvLock::lock();
+        let directory = tempfile::tempdir().expect("PNG cache directory");
+        let first = directory.path().join("active.png");
+        let second = directory.path().join("inactive.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([181, 46, 93, 255]))
+            .save(&first)
+            .expect("write active PNG");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([23, 145, 219, 255]))
+            .save(&second)
+            .expect("write inactive PNG");
+
+        let mut app = make_app();
+        let context = egui::Context::default();
+        let (repaint_tx, repaint_rx) = std::sync::mpsc::channel();
+        context.set_request_repaint_callback(move |info| {
+            let _ = repaint_tx.send((Instant::now(), info.delay));
+        });
+        app.handle_select_document(first.clone(), true);
+        app.handle_select_document(second.clone(), true);
+        let _ = wait_for_local_image_texture(&mut app, &context, &first, &repaint_rx);
+        let _ = wait_for_local_image_texture(&mut app, &context, &second, &repaint_rx);
+        app.tab_previews[0].pane.fullscreen_image = Some(0);
+
+        app.process_action(&context, crate::app_state::AppAction::ClearAllCaches);
+
+        assert_eq!(app.tab_previews[0].pane.fullscreen_image, Some(0));
+        assert_eq!(paint_loaded_local_image(&mut app, &context, &first), None);
+        assert_eq!(paint_loaded_local_image(&mut app, &context, &second), None);
+        let _ = wait_for_local_image_texture(&mut app, &context, &first, &repaint_rx);
+        let _ = wait_for_local_image_texture(&mut app, &context, &second, &repaint_rx);
+    }
+
+    #[test]
     fn handle_select_document_image_opens_image_only_reference_tab() {
         let mut app = make_app();
         let dir = make_temp_workspace();
@@ -337,6 +500,70 @@ mod tests {
         assert!(doc.is_reference);
         assert!(doc.buffer.starts_with("![](file://"));
         assert_eq!(app.state.active_view_mode(), ViewMode::PreviewOnly);
+    }
+
+    #[test]
+    fn image_selection_does_not_wait_for_a_blocked_settings_save() {
+        let _env_lock = HEADLESS_ENV_LOCK.lock().unwrap();
+        let _headless = HeadlessEnvGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        let image_path = dir.path().join("blocked-save.png");
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([40, 80, 120, 255]))
+            .save(&image_path)
+            .unwrap();
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let (select_tx, select_rx) = mpsc::channel();
+        let (selected_tx, selected_rx) = mpsc::channel();
+        let worker_path = image_path.clone();
+        let app_thread = std::thread::spawn(move || {
+            let worker = Arc::new(katana_platform::SaveWorker::new(
+                "test-ui-blocked-settings-save",
+            ));
+            let settings = katana_platform::SettingsService::with_save_worker(
+                Box::new(BlockingSettingsRepository {
+                    started: started_tx,
+                    release: Mutex::new(Some(release_rx)),
+                }),
+                Arc::clone(&worker),
+            );
+            let global_workspace =
+                katana_platform::workspace::GlobalWorkspaceService::with_save_worker(
+                    Box::new(katana_platform::workspace::InMemoryWorkspaceRepository::default()),
+                    Arc::clone(&worker),
+                );
+            let state = AppState::new_with_workspace(
+                AiProviderRegistry::new(),
+                PluginRegistry::new(),
+                settings,
+                Arc::new(katana_platform::InMemoryCacheService::default()),
+                global_workspace,
+            );
+            let mut app = KatanaApp::new(state);
+            let _ = app
+                .state
+                .config
+                .settings
+                .save_workspace_state("blocked", "{}");
+            select_rx.recv().unwrap();
+            app.handle_select_document(worker_path, true);
+            selected_tx
+                .send(app.state.active_document().map(|document| document.path.clone()))
+                .unwrap();
+        });
+        if started_rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            let _ = release_tx.send(());
+            drop(select_tx);
+            let _ = app_thread.join();
+            panic!("blocked settings save did not start");
+        }
+        let select_sent = select_tx.send(());
+        let selected = selected_rx.recv_timeout(Duration::from_secs(5));
+        let _ = release_tx.send(());
+        app_thread.join().unwrap();
+        select_sent.unwrap();
+        assert_eq!(selected.unwrap(), Some(image_path));
     }
 
     #[test]
@@ -572,11 +799,18 @@ mod tests {
 
     #[test]
     fn process_action_change_language_sets_language() {
+        if run_language_change_test_in_child(
+            "shell::tests::process_action_change_language_sets_language",
+            "KATANA_LANGUAGE_CHANGE_TEST_ISOLATED",
+        ) {
+            return;
+        }
         let mut app = make_app();
         app.process_action(
             &egui::Context::default(),
             AppAction::ChangeLanguage("ja".to_string()),
         );
+        assert_eq!(crate::i18n::I18nOps::get_language(), "ja");
     }
 
     #[test]
@@ -1024,6 +1258,12 @@ mod tests_extra {
 
     #[test]
     fn change_language_save_error_does_not_panic() {
+        if run_language_change_test_in_child(
+            "shell::tests_extra::change_language_save_error_does_not_panic",
+            "KATANA_LANGUAGE_SAVE_ERROR_TEST_ISOLATED",
+        ) {
+            return;
+        }
         let mut app = make_app_with_failing_repo();
         app.process_action(
             &egui::Context::default(),

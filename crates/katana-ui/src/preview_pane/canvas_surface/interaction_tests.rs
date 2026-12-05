@@ -52,9 +52,19 @@ fn scene_drag_pans_and_reset_fits_the_original_graph() {
 fn actual_fit_button_restores_graph_center_after_pan() {
     let surface = Rc::new(RefCell::new(CanvasTest::surface()));
     let shared = Rc::clone(&surface);
+    let mut fonts_initialized = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(800.0, 600.0))
         .build_ui(move |ui| {
+            if !fonts_initialized {
+                crate::font_loader::SystemFontLoader::setup_fonts(
+                    ui.ctx(),
+                    katana_core::markdown::color_preset::DiagramColorPreset::current(),
+                    None,
+                    None,
+                );
+                fonts_initialized = true;
+            }
             shared.borrow_mut().show(ui, &CanvasTest::labels());
         });
     let expected_center = surface.borrow().view_rect().center();

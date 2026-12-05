@@ -1,5 +1,4 @@
 use super::types::*;
-use std::mem::size_of;
 use std::sync::{Arc, atomic::AtomicU64, atomic::Ordering::Relaxed};
 
 use egui::{
@@ -102,7 +101,7 @@ impl ImageLoader for KatanaSvgLoader {
             .iter()
             .flat_map(|bucket| bucket.entries.iter())
             .map(|entry| match &entry.data.result {
-                Ok(image) => image.pixels.len() * size_of::<egui::Color32>(),
+                Ok(image) => std::mem::size_of_val(image.pixels()),
                 Err(err) => err.len(),
             })
             .sum()

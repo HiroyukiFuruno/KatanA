@@ -624,7 +624,7 @@ impl<'f> CommonMarkViewer<'f> {
         );
         internal.search_scroll_pending = self.search_scroll_pending;
         internal.search_active_match_index = self.search_active_match_index;
-        internal.show_scrollable(Id::new(source_id), ui, cache, &self.options, text);
+        internal.show_scrollable(Id::unique(source_id), ui, cache, &self.options, text);
     }
 
 }
