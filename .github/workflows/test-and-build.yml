@@ -27,6 +27,10 @@ on:
       - '!scripts/**/*.rs'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - 'deny.toml'
+      - '.github/scripts/check-docs-change-scope.sh'
+      - 'scripts/ci/check-supply-chain.sh'
+      - 'scripts/ci/test_change_scope.py'
       - 'crates/katana-ui/Info.plist'
       - '.github/workflows/**'
   pull_request:
@@ -92,10 +96,13 @@ jobs:
 
   docs-scope:
     name: Change scope
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     outputs:
-      skip_product_checks: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.docs_only == 'true' || steps.docs_scope.outputs.scratch_only == 'true') }}
+      skip_product_checks: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.docs_only == 'true' || steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.audit_reason_only == 'true') }}
+      audit_reason_only: ${{ steps.docs_scope.outcome == 'success' && steps.docs_scope.outputs.audit_reason_only == 'true' }}
+      audit_reason_scan_success: ${{ steps.audit_reason_scan.outcome == 'success' }}
+      scope_contract_success: ${{ steps.scope_contract.outcome == 'success' }}
       verify_scratch: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.non_release_hotfix == 'true') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,12 +110,31 @@ jobs:
           fetch-depth: 0
       - name: Check change scope
         id: docs_scope
+        continue-on-error: true
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
         run: bash .github/scripts/check-docs-change-scope.sh
+      - name: Install audit tool for advisory reason-only scope
+        id: audit_reason_tool
+        if: steps.docs_scope.outputs.audit_reason_only == 'true'
+        continue-on-error: true
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.20.2
+          fallback: none
+      - name: Run advisory reason-only supply-chain audit
+        id: audit_reason_scan
+        if: steps.docs_scope.outputs.audit_reason_only == 'true' && steps.audit_reason_tool.outcome == 'success'
+        continue-on-error: true
+        run: bash scripts/ci/check-supply-chain.sh
+      - name: Verify change-scope classification contract
+        id: scope_contract
+        continue-on-error: true
+        shell: bash
+        run: python3 -B -m unittest scripts/ci/test_change_scope.py -v
 
   test:
     name: Test and Build (${{ matrix.os }})
@@ -132,6 +158,17 @@ jobs:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ needs.docs-scope.outputs.skip_product_checks == 'true' && 'ubuntu-latest' || matrix.os }}
     steps:
+      - name: Verify audit gate
+        if: (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.docs-scope.outputs.audit_reason_only == 'true' || needs.docs-scope.outputs.scope_contract_success != 'true')
+        env:
+          AUDIT_REASON_ONLY: ${{ needs.docs-scope.outputs.audit_reason_only }}
+          AUDIT_REASON_SCAN_SUCCESS: ${{ needs.docs-scope.outputs.audit_reason_scan_success }}
+          SCOPE_CONTRACT_SUCCESS: ${{ needs.docs-scope.outputs.scope_contract_success }}
+        run: |
+          [[ "$SCOPE_CONTRACT_SUCCESS" == 'true' ]]
+          if [[ "$AUDIT_REASON_ONLY" == 'true' ]]; then
+            [[ "$AUDIT_REASON_SCAN_SUCCESS" == 'true' ]]
+          fi
       - name: Confirm change scope
         if: needs.docs-scope.outputs.skip_product_checks == 'true'
         run: echo 'Product checks are outside the verified change scope.'
@@ -247,6 +284,7 @@ jobs:
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
         shell: bash
         run: |
+          python3 -B scripts/release/test-draft-ci-contract.py -v
           python3 -B -m unittest discover -s scripts/ci -p test_ci_resource_contract.py -v
           python3 -B -m unittest discover -s scripts/ci -p test_native_profiler_job_contract.py -v
           python3 -B -m unittest discover -s scripts/ci -p test_observe_ci_command.py -v
@@ -354,7 +392,7 @@ jobs:
 
       - name: Test screenshot harness contracts
         if: github.event_name == 'pull_request' && needs.docs-scope.outputs.skip_product_checks != 'true' ||
-            github.event_name == 'push' ||
+            github.event_name == 'push' && needs.docs-scope.outputs.skip_product_checks != 'true' ||
             (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
         shell: bash
         env:
@@ -363,7 +401,7 @@ jobs:
 
       - name: Run multi-format headless acceptance
         if: github.event_name == 'pull_request' && needs.docs-scope.outputs.skip_product_checks != 'true' ||
-            github.event_name == 'push' ||
+            github.event_name == 'push' && needs.docs-scope.outputs.skip_product_checks != 'true' ||
             (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
         shell: bash
         run: |
@@ -500,19 +538,28 @@ jobs:
     if: >-
       !cancelled() &&
       ((github.event_name == 'pull_request' && !github.event.pull_request.draft) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
-      && needs.docs-scope.outputs.skip_product_checks != 'true'
+      && (needs.docs-scope.outputs.audit_reason_only == 'true' || needs.docs-scope.outputs.skip_product_checks != 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install cargo-deny
+        if: needs.docs-scope.outputs.audit_reason_only != 'true'
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-deny@0.20.2
           fallback: none
 
       - name: Check advisories, licenses, and sources
-        run: bash scripts/ci/check-supply-chain.sh
+        env:
+          AUDIT_REASON_ONLY: ${{ needs.docs-scope.outputs.audit_reason_only }}
+          AUDIT_REASON_SCAN_SUCCESS: ${{ needs.docs-scope.outputs.audit_reason_scan_success }}
+        run: |
+          if [[ "$AUDIT_REASON_ONLY" == 'true' ]]; then
+            [[ "$AUDIT_REASON_SCAN_SUCCESS" == 'true' ]]
+          else
+            bash scripts/ci/check-supply-chain.sh
+          fi
 
   # CodeQL security scanning (Task 7.2 / 7.3).
   codeql:
