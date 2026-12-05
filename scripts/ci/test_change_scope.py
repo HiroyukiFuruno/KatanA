@@ -143,11 +143,11 @@ class ChangeScopeContractTests(unittest.TestCase):
         for step in ("Test screenshot harness contracts", "Run multi-format headless acceptance"):
             with self.subTest(step=step):
                 section = workflow.split(f"      - name: {step}\n", 1)[1].split("\n      - ", 1)[0]
-                condition = " ".join(line.strip() for line in section.splitlines()[:2])
+                condition = " ".join(line.strip() for line in section.splitlines()[:3])
                 self.assertEqual(
                     condition,
-                    "if: (github.event_name == 'pull_request' || github.event_name == 'push') && "
-                    "needs.docs-scope.outputs.skip_product_checks != 'true' || "
+                    "if: github.event_name == 'pull_request' && needs.docs-scope.outputs.skip_product_checks != 'true' || "
+                    "github.event_name == 'push' && needs.docs-scope.outputs.skip_product_checks != 'true' || "
                     "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')",
                 )
 
