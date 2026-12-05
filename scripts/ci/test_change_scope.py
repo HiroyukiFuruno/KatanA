@@ -138,6 +138,19 @@ class ChangeScopeContractTests(unittest.TestCase):
         self.assertIn("[[ \"$SCOPE_CONTRACT_SUCCESS\" == 'true' ]]", workflow)
         self.assertIn("[[ \"$AUDIT_REASON_SCAN_SUCCESS\" == 'true' ]]", workflow)
 
+    def test_product_render_steps_skip_reason_only_pushes(self):
+        workflow = (ROOT / ".github/workflows/test-and-build.yml").read_text(encoding="utf-8")
+        for step in ("Test screenshot harness contracts", "Run multi-format headless acceptance"):
+            with self.subTest(step=step):
+                section = workflow.split(f"      - name: {step}\n", 1)[1].split("\n      - ", 1)[0]
+                condition = " ".join(line.strip() for line in section.splitlines()[:2])
+                self.assertEqual(
+                    condition,
+                    "if: (github.event_name == 'pull_request' || github.event_name == 'push') && "
+                    "needs.docs-scope.outputs.skip_product_checks != 'true' || "
+                    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')",
+                )
+
     def test_audit_gate_behavior_is_fail_closed(self):
         for values in (
             {"reason_only": "true", "scan_success": "false", "contract_success": "true"},
