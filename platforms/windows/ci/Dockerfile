@@ -3,6 +3,7 @@ FROM rust:1.96.1-slim
 # Install dependencies required to download and build cross-compilation toolchains
 RUN apt-get update && apt-get install -y \
     curl \
+    ca-certificates \
     pkg-config \
     libssl-dev \
     gcc \
