@@ -317,11 +317,15 @@ if [[ "$CURRENT_BRANCH" =~ ^release/ ]]; then
          exit 1
     fi
 
-    if [[ "$BRANCH_VERSION" != "$TARGET_VERSION" ]]; then
+    if [[ "$BRANCH_VERSION" != "$TARGET_VERSION" && "$RELEASE_CONTROL_ONLY_REQUESTED" != "true" ]]; then
         error "Branch version (v${BRANCH_VERSION}) does not match target version (v${TARGET_VERSION})."
         exit 1
     fi
-    success "Branch version matches target version."
+    if [[ "$BRANCH_VERSION" == "$TARGET_VERSION" ]]; then
+        success "Branch version matches target version."
+    else
+        success "Verified release-control-only change uses the published target version."
+    fi
 fi
 
 # 7. Run preflight

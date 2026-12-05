@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 
@@ -119,6 +120,24 @@ class ReleaseControlGateTests(unittest.TestCase):
     def test_release_control_only_passes_with_matching_event_and_latest_release(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_control_only_accepts_older_release_branch_with_current_published_version(self):
+        result = self.check({"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_full_workflow_route_accepts_older_release_branch(self):
+        workflow = (ROOT.parent.parent / ".github/workflows/release-readiness.yml").read_text()
+        script = workflow.split('          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}\n        run: |\n', 1)[1].split('\n      - name:', 1)[0]
+        env = self.environment | {"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372", "RELEASE_CONTROL_ONLY": "true", "ZDOTDIR": str(self.root)}
+        result = subprocess.run(["bash", "-e", "-c", textwrap.dedent(script)], cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Verified release-control-only change uses the published target version", result.stdout)
+
+    def test_normal_release_rejects_older_branch_version(self):
+        env = self.environment | {"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372"}
+        result = subprocess.run(["zsh", "-f", str(self.root / "scripts/release/check-pr-ready.sh"), "1.2.3", "--post-release-evidence"], cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Branch version", result.stderr)
 
     def test_release_control_only_rejects_event_sha_mismatch(self):
         result = self.check({"RELEASE_HEAD_SHA": self.base})
