@@ -6,17 +6,13 @@ pub(crate) struct KdvThemeAdapter;
 
 impl KdvThemeAdapter {
     pub(crate) fn from_diagram_theme(theme: &DiagramThemeSnapshot) -> KdvThemeSnapshot {
-        let mut snapshot = if theme.is_dark {
-            KdvThemeSnapshot::katana_dark()
+        let (mut snapshot, mode) = if theme.is_dark {
+            (KdvThemeSnapshot::katana_dark(), KdvThemeMode::Dark)
         } else {
-            KdvThemeSnapshot::katana_light()
+            (KdvThemeSnapshot::katana_light(), KdvThemeMode::Light)
         };
         snapshot.name = theme.name.clone();
-        snapshot.mode = if theme.is_dark {
-            KdvThemeMode::Dark
-        } else {
-            KdvThemeMode::Light
-        };
+        snapshot.mode = mode;
         if !is_transparent_background(&theme.background) {
             snapshot.background = theme.background.clone();
         }
@@ -104,6 +100,7 @@ mod tests {
         let source = DiagramThemeSnapshot::from_preset("dark", true, preset);
         let theme = KdvThemeAdapter::from_diagram_theme(&source);
 
+        assert_eq!(theme.mode, KdvThemeMode::Dark);
         assert_eq!(theme.background, KdvThemeSnapshot::katana_dark().background);
         assert_eq!(theme.diagram_background, "transparent");
     }
