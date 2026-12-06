@@ -30,6 +30,17 @@ impl MigrationRunner {
         self.strategies.push(strategy);
     }
 
+    pub(super) fn with_settings_strategies() -> Self {
+        let mut runner = Self::new();
+        runner.add_strategy(Box::new(v0_1_2::Migration0_1_2));
+        runner.add_strategy(Box::new(v0_1_3_to_0_1_4::Migration013To014));
+        runner.add_strategy(Box::new(v0_1_4_to_0_2_0::Migration014To020));
+        runner.add_strategy(Box::new(v0_2_0_to_0_2_1::Migration020To021));
+        runner.add_strategy(Box::new(v0_2_1_to_0_2_2::Migration021To022));
+        runner.add_strategy(Box::new(v0_2_2_to_0_2_3::Migration022To023));
+        runner
+    }
+
     pub fn migrate(&self, mut json: Value) -> Value {
         loop {
             let current_version = json
