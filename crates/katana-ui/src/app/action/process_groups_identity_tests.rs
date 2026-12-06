@@ -141,6 +141,24 @@ fn demo_group_reuses_open_asset_and_activates_first_document() {
 }
 
 #[test]
+fn demo_group_sets_lint_fix_to_code_only_view_mode() {
+    let mut app = app();
+    app.open_demo_group(vec![super::super::demo_bundle::DemoAsset {
+        virtual_path: "Katana://Demo/lint-fix.md",
+        content: "# Lint fix".to_owned(),
+        is_reference: false,
+    }]);
+
+    assert_eq!(
+        app.state.document.tab_view_modes,
+        vec![crate::state::document::TabViewMode {
+            path: "Katana://Demo/lint-fix.md".into(),
+            mode: crate::state::document::ViewMode::CodeOnly,
+        }]
+    );
+}
+
+#[test]
 fn finish_action_keeps_editor_and_draft_on_conflict() {
     let mut app = app();
     app.state.document.tab_groups = vec![group("a", "A", "#4A90D9"), group("b", "B", "#4A90D9")];

@@ -58,68 +58,64 @@ impl KatanaApp {
     }
 
     pub(super) fn open_demo_group(&mut self, demo_assets: Vec<super::demo_bundle::DemoAsset>) {
-        let demo_group_name = "Demo";
-        let demo_group_id = "demo".to_string();
-
-        /* WHY: Ensure the DEMO group exists */
-        if !self
-            .state
-            .document
-            .tab_groups
-            .iter()
-            .any(|g| g.id == demo_group_id)
-        {
-            self.state
-                .document
-                .tab_groups
-                .push(crate::state::document::TabGroup {
-                    id: demo_group_id.clone(),
-                    name: demo_group_name.to_string(),
-                    color_hex: "#808080".to_string(), // System/Demo Grey
-                    collapsed: false,
-                    members: Vec::new(),
-                });
-        }
-
-        /* WHY: Open the embedded assets and add to the group */
+        let demo_group_id = self.ensure_demo_group();
         let mut first_opened_idx = None;
         for asset in demo_assets {
             let path = PathBuf::from(asset.virtual_path);
             let virtual_path = asset.virtual_path;
             let idx = self.open_embedded_demo_asset(asset, &path);
-
-            /* WHY: Force specific view modes for certain demos */
-            if virtual_path.ends_with("lint-fix.md") {
-                self.state
-                    .document
-                    .tab_view_modes
-                    .push(crate::state::document::TabViewMode {
-                        path: path.clone(),
-                        mode: crate::state::document::ViewMode::CodeOnly,
-                    });
-            }
-
-            if first_opened_idx.is_none() {
-                first_opened_idx = Some(idx);
-            }
-
-            /* WHY: Assign to group */
-            let path_str = path.to_string_lossy().to_string();
-            if let Some(group) = self
-                .state
-                .document
-                .tab_groups
-                .iter_mut()
-                .find(|g| g.id == demo_group_id)
-                && !group.members.contains(&path_str)
-            {
-                group.members.push(path_str);
-            }
+            self.register_demo_asset(&path, virtual_path, &demo_group_id);
+            first_opened_idx.get_or_insert(idx);
         }
-
-        /* WHY: Focus the first file (welcome.md) and trigger preview rendering */
         if let Some(idx) = first_opened_idx {
             self.activate_demo_preview(idx);
+        }
+    }
+
+    fn ensure_demo_group(&mut self) -> String {
+        const DEMO_GROUP_ID: &str = "demo";
+        if !self
+            .state
+            .document
+            .tab_groups
+            .iter()
+            .any(|group| group.id == DEMO_GROUP_ID)
+        {
+            self.state
+                .document
+                .tab_groups
+                .push(crate::state::document::TabGroup {
+                    id: DEMO_GROUP_ID.to_owned(),
+                    name: "Demo".to_owned(),
+                    color_hex: "#808080".to_owned(),
+                    collapsed: false,
+                    members: Vec::new(),
+                });
+        }
+        DEMO_GROUP_ID.to_owned()
+    }
+
+    fn register_demo_asset(&mut self, path: &Path, virtual_path: &str, group_id: &str) {
+        if virtual_path.ends_with("lint-fix.md") {
+            self.state
+                .document
+                .tab_view_modes
+                .push(crate::state::document::TabViewMode {
+                    path: path.to_path_buf(),
+                    mode: crate::state::document::ViewMode::CodeOnly,
+                });
+        }
+
+        let path_str = path.to_string_lossy().to_string();
+        if let Some(group) = self
+            .state
+            .document
+            .tab_groups
+            .iter_mut()
+            .find(|group| group.id == group_id)
+            && !group.members.contains(&path_str)
+        {
+            group.members.push(path_str);
         }
     }
 }
