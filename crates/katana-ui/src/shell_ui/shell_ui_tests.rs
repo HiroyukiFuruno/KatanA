@@ -228,9 +228,10 @@ mod tests {
         ctx: &crate::test_ui::Context,
         app: &mut KatanaApp,
         path: &Path,
+        size: egui::Vec2,
     ) -> (crate::test_ui::Output, Rect) {
         let mut preview_state = None;
-        let output = ctx.run_ui(test_input(egui::vec2(900.0, 700.0)), |ctx| {
+        let output = ctx.run_ui(test_input(size), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let egui_ctx = ui.ctx().clone();
                 crate::views::layout::split::HorizontalSplit::new(
@@ -619,30 +620,8 @@ mod tests {
         let ctx = test_context();
         let path = PathBuf::from("/tmp/padding.md");
         let mut app = app_with_preview_doc(&path, "# PaddingHeading\n\nBody");
-        let mut preview_state = None;
-        let output = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                preview_state = PanelState::load(
-                    ui.ctx(),
-                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
-                        Some(path.as_path()),
-                        "preview_panel_h_right",
-                    )),
-                );
-            });
-        });
-
-        let preview_rect = preview_state
-        .expect("preview panel rect")
-        .outer_rect;
+        let (output, preview_rect) =
+            render_horizontal_preview(&ctx, &mut app, &path, egui::vec2(1200.0, 800.0));
         let shapes = flatten_shapes(output.shapes.iter());
         let heading_rect = shapes
             .iter()
@@ -691,27 +670,8 @@ mod tests {
         state.document.active_doc_idx = Some(0);
         let mut app = KatanaApp::new(state);
         app.refresh_preview(path.as_path(), "<h1>PaddingHeading</h1>\n<p>Body</p>");
-        let mut preview_state = None;
-
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                preview_state = PanelState::load(
-                    ui.ctx(),
-                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
-                        Some(path.as_path()),
-                        "preview_panel_h_right",
-                    )),
-                );
-            });
-        });
+        let (_, preview_rect) =
+            render_horizontal_preview(&ctx, &mut app, &path, egui::vec2(1200.0, 800.0));
 
         let pane = app
             .tab_previews
@@ -720,9 +680,6 @@ mod tests {
             .expect("expected active html tab preview");
         assert!(pane.pane.has_html_browser());
 
-        let preview_rect = preview_state
-        .expect("preview panel rect")
-        .outer_rect;
         let browser_rect = app
             .html_browser_display_rect_for_test()
             .expect("html browser display rect");
@@ -1063,7 +1020,8 @@ mod tests {
         let path = PathBuf::from("/tmp/long-line.md");
         let long_line = "\u{3042}".repeat(240);
         let mut app = app_with_preview_doc(&path, &long_line);
-        let (output, preview_rect) = render_horizontal_preview(&ctx, &mut app, &path);
+        let (output, preview_rect) =
+            render_horizontal_preview(&ctx, &mut app, &path, egui::vec2(900.0, 700.0));
         let shapes = flatten_shapes(output.shapes.iter());
         let text_shape = shapes
             .iter()
@@ -1128,7 +1086,8 @@ mod tests {
         let path = PathBuf::from("/tmp/long-inline-code.md");
         let inline_code = format!("`{}`", "\u{3042}".repeat(240));
         let mut app = app_with_preview_doc(&path, &inline_code);
-        let (output, preview_rect) = render_horizontal_preview(&ctx, &mut app, &path);
+        let (output, preview_rect) =
+            render_horizontal_preview(&ctx, &mut app, &path, egui::vec2(900.0, 700.0));
         let shapes = flatten_shapes(output.shapes.iter());
         let text_shape = shapes
             .iter()
@@ -1162,7 +1121,8 @@ mod tests {
             "Alternatively, go to System Settings -> Privacy & Security -> \"Open Anyway\" after the first launch attempt.\n"
         );
         let mut app = app_with_preview_doc(&path, markdown);
-        let (output, preview_rect) = render_horizontal_preview(&ctx, &mut app, &path);
+        let (output, preview_rect) =
+            render_horizontal_preview(&ctx, &mut app, &path, egui::vec2(900.0, 700.0));
         let shapes = flatten_shapes(output.shapes.iter());
         let text_shapes: Vec<&egui::epaint::TextShape> = shapes
             .iter()
