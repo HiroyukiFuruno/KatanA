@@ -149,32 +149,9 @@ impl ActionOps for KatanaApp {
         self.changelog_rx = None;
         match event {
             crate::changelog::ChangelogEvent::Success(sections) => {
-                self.changelog_sections = sections;
-                let virtual_path = std::path::PathBuf::from(CHANGELOG_PATH);
-                if let Some(pos) = self
-                    .state
-                    .document
-                    .open_documents
-                    .iter()
-                    .position(|d| d.path == virtual_path)
-                {
-                    self.state.document.active_doc_idx = Some(pos);
-                } else {
-                    self.state
-                        .document
-                        .open_documents
-                        .push(katana_core::document::Document::new_empty(virtual_path));
-                    self.state.document.active_doc_idx =
-                        Some(self.state.document.open_documents.len() - 1);
-                }
+                self.apply_changelog_success(sections)
             }
-            crate::changelog::ChangelogEvent::Error(err) => {
-                tracing::error!("Failed to fetch changelog: {}", err);
-                self.state.layout.status_message = Some((
-                    format!("Failed to fetch release notes: {err}"),
-                    StatusType::Error,
-                ));
-            }
+            crate::changelog::ChangelogEvent::Error(err) => self.apply_changelog_error(err),
         }
     }
 
@@ -184,5 +161,34 @@ impl ActionOps for KatanaApp {
 
     fn app_state_mut(&mut self) -> &mut AppState {
         &mut self.state
+    }
+}
+
+impl KatanaApp {
+    fn apply_changelog_success(&mut self, sections: Vec<crate::changelog::ChangelogSection>) {
+        self.changelog_sections = sections;
+        let path = std::path::PathBuf::from(CHANGELOG_PATH);
+        let index = self
+            .state
+            .document
+            .open_documents
+            .iter()
+            .position(|d| d.path == path)
+            .unwrap_or_else(|| {
+                self.state
+                    .document
+                    .open_documents
+                    .push(katana_core::document::Document::new_empty(path));
+                self.state.document.open_documents.len() - 1
+            });
+        self.state.document.active_doc_idx = Some(index);
+    }
+
+    fn apply_changelog_error(&mut self, error: String) {
+        tracing::error!("Failed to fetch changelog: {}", error);
+        self.state.layout.status_message = Some((
+            format!("Failed to fetch release notes: {error}"),
+            StatusType::Error,
+        ));
     }
 }

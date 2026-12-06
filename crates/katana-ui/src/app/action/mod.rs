@@ -16,6 +16,9 @@ mod html_navigation;
 mod image_ingest;
 mod language;
 mod lifecycle;
+#[cfg(test)]
+#[path = "lifecycle_tests.rs"]
+mod lifecycle_tests;
 mod process_authoring;
 mod process_demo;
 mod process_demo_group;
