@@ -1,8 +1,10 @@
 use super::{app, source, source_at};
-use crate::state::FetchedUrlSource;
+use crate::state::{FetchedUrlSource, HtmlSourceError, PendingUrlRequest};
 use katana_core::document::Document;
 use katana_core::document_source::BinaryDocumentFormat;
 use std::path::PathBuf;
+
+const REQUEST_TIMEOUT_SECONDS: u64 = 30;
 
 fn html_source(source_url: &str) -> FetchedUrlSource {
     FetchedUrlSource::Html(crate::state::HtmlSource {
@@ -10,6 +12,21 @@ fn html_source(source_url: &str) -> FetchedUrlSource {
         source_url: source_url.to_owned(),
         origin: source_url.to_owned(),
     })
+}
+
+fn pending_request(
+    response_rx: std::sync::mpsc::Receiver<Result<FetchedUrlSource, HtmlSourceError>>,
+    target: PathBuf,
+    source_url: &str,
+) -> PendingUrlRequest {
+    PendingUrlRequest {
+        response_rx,
+        target_document: Some(target),
+        source_url: source_url.to_owned(),
+        order: None,
+        selection_owner: None,
+        deadline: std::time::Instant::now() + std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS),
+    }
 }
 
 #[test]
@@ -34,25 +51,19 @@ fn queued_binary_responses_follow_clean_target_migration() {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: first_receiver,
-                target_document: Some(html_path.clone()),
-                source_url: first_url.to_owned(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-            });
+            .push_back(pending_request(
+                first_receiver,
+                html_path.clone(),
+                &first_url,
+            ));
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: second_receiver,
-                target_document: Some(html_path.clone()),
-                source_url: second_url.to_owned(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-            });
+            .push_back(pending_request(
+                second_receiver,
+                html_path.clone(),
+                &second_url,
+            ));
         first_sender
             .send(Ok(source_at(first_format, &first_url)))
             .expect("first response");
@@ -98,25 +109,15 @@ fn queued_html_response_migrates_binary_target_back_to_html_identity() {
     app.state
         .url_tab
         .pending_url_requests
-        .push_back(crate::state::PendingUrlRequest {
-            response_rx: first_receiver,
-            target_document: Some(html_path.clone()),
-            source_url: first_url.to_owned(),
-            order: None,
-            selection_owner: None,
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-        });
+        .push_back(pending_request(
+            first_receiver,
+            html_path.clone(),
+            first_url,
+        ));
     app.state
         .url_tab
         .pending_url_requests
-        .push_back(crate::state::PendingUrlRequest {
-            response_rx: second_receiver,
-            target_document: Some(html_path),
-            source_url: second_url.to_owned(),
-            order: None,
-            selection_owner: None,
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-        });
+        .push_back(pending_request(second_receiver, html_path, second_url));
     first_sender
         .send(Ok(source_at(BinaryDocumentFormat::Pdf, first_url)))
         .expect("first response");
@@ -166,25 +167,19 @@ fn closing_migrated_target_cancels_retargeted_pending_request() {
     app.state
         .url_tab
         .pending_url_requests
-        .push_back(crate::state::PendingUrlRequest {
-            response_rx: first_receiver,
-            target_document: Some(html_path.clone()),
-            source_url: "https://example.test/first.pdf".to_owned(),
-            order: None,
-            selection_owner: None,
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-        });
+        .push_back(pending_request(
+            first_receiver,
+            html_path.clone(),
+            "https://example.test/first.pdf",
+        ));
     app.state
         .url_tab
         .pending_url_requests
-        .push_back(crate::state::PendingUrlRequest {
-            response_rx: second_receiver,
-            target_document: Some(html_path),
-            source_url: "https://example.test/second.pdf".to_owned(),
-            order: None,
-            selection_owner: None,
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-        });
+        .push_back(pending_request(
+            second_receiver,
+            html_path,
+            "https://example.test/second.pdf",
+        ));
     first_sender
         .send(Ok(source_at(
             BinaryDocumentFormat::Pdf,
@@ -224,14 +219,11 @@ fn preserved_dirty_or_collision_target_does_not_retarget_pending_request() {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(html_path.clone()),
-                source_url: "https://example.test/pending.pdf".to_owned(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
-            });
+            .push_back(pending_request(
+                receiver,
+                html_path.clone(),
+                "https://example.test/pending.pdf",
+            ));
 
         app.apply_fetched_url_source(source(BinaryDocumentFormat::Pdf), Some(html_path.clone()));
 
