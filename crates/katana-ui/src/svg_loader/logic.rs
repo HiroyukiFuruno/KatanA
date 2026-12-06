@@ -111,7 +111,7 @@ impl KatanaSvgLoader {
         );
 
         Ok(ColorImage::from_rgba_premultiplied(
-            vec![width as usize, height as usize].try_into().unwrap(),
+            [width as usize, height as usize],
             pixmap.data(),
         )
         .with_source_size(source_size))
