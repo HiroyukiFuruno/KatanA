@@ -1,13 +1,46 @@
+use egui::Ui;
 use egui_commonmark::Table;
 
 const MIN_FRACTION: usize = 1;
 /* WHY: Every column must get at least this many pixels regardless of available space,
  * to prevent short/narrow columns from collapsing to zero when a wide column dominates. */
 const GUARANTEED_MIN_WIDTH: f32 = 40.0;
+/* WHY: 列の水平間隔を upstream と一致させる。 */
+pub(crate) const ITEM_SPACING: f32 = 14.0;
+const CHAR_WIDTH_MUL: f32 = 6.0;
+const BASE_WIDTH_OFFSET: f32 = 16.0;
+const TABLE_WIDTH_PADDING: f32 = 22.0;
+
+pub(crate) struct TableLayout {
+    pub(crate) columns: usize,
+    pub(crate) available_width: f32,
+    pub(crate) table_width: f32,
+    pub(crate) column_widths: Vec<f32>,
+}
 
 pub(crate) struct TableLayoutCalculator;
 
 impl TableLayoutCalculator {
+    pub(crate) fn calculate(ui: &Ui, table: &Table<'_>, max_width: f32) -> TableLayout {
+        let columns = table.header.len().max(1);
+        /* WHY: 分割表示の幅は親の max_rect に制限される場合がある。 */
+        let available_width = ui.available_width().min(max_width);
+        let chars = Self::calculate_col_max_chars(table, columns);
+        let ideal = Self::compute_ideal_widths(&chars, CHAR_WIDTH_MUL, BASE_WIDTH_OFFSET);
+        /* WHY: 枠と内容がはみ出さないよう upstream の幅計算に合わせる。 */
+        let table_width = (available_width - TABLE_WIDTH_PADDING).max(0.0);
+        /* WHY: Grid は間隔を一つ余分に使うため、列数分を差し引く。 */
+        let budget =
+            (available_width - TABLE_WIDTH_PADDING - columns as f32 * ITEM_SPACING).max(0.0);
+        let column_widths = Self::compute_alloc_widths(columns, budget, &ideal);
+        TableLayout {
+            columns,
+            available_width,
+            table_width,
+            column_widths,
+        }
+    }
+
     pub(crate) fn has_uniform_widths(widths: &[f32]) -> bool {
         widths
             .windows(2)
