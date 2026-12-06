@@ -176,6 +176,8 @@ impl LocalImageLoader {
 }
 
 #[cfg(test)]
+mod active_display_tests;
+#[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
 mod cancellation_tests;
