@@ -17,7 +17,12 @@ pub mod document_edit;
 mod document_edit_regression_tests;
 #[cfg(test)]
 mod document_edit_tests;
+#[path = "document_preview_policy.rs"]
+pub(super) mod document_preview_policy;
 pub(crate) mod document_scroll;
+mod document_selection;
+#[cfg(test)]
+mod document_selection_tests;
 pub mod export;
 pub mod export_poll;
 #[cfg(test)]

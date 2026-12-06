@@ -1,4 +1,5 @@
 use crate::app::doc_search::DocSearchRefresh;
+use crate::app::document_preview_policy::DocumentPreviewPolicy;
 use crate::app::*;
 use crate::shell::KatanaApp;
 
@@ -93,9 +94,7 @@ impl DocumentEditOps for KatanaApp {
 
 impl KatanaApp {
     pub(super) fn refresh_after_edit(&mut self, path: &std::path::Path, content: &str) {
-        if !katana_core::workspace::TreeEntry::path_is_html(path) {
-            self.force_refresh_preview(path, content);
-        }
+        DocumentPreviewPolicy::refresh_edited_markdown(self, path, content);
         if self.state.search.doc_search_open {
             self.refresh_doc_search_matches(content);
         }
