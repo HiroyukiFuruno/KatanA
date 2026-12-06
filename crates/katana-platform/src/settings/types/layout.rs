@@ -58,26 +58,10 @@ pub struct LayoutSettings {
 
 impl LayoutSettings {
     pub(crate) fn normalize(&mut self) {
-        let mut new_order = Vec::new();
-
-        /* WHY: Ensure required new workspace items are always at the top if they were previously missing */
-        for item in [
+        let required = [
             ActivityRailItem::AddWorkspace,
             ActivityRailItem::WorkspaceToggle,
-        ] {
-            if !self.activity_rail_order.contains(&item) {
-                new_order.push(item);
-            }
-        }
-
-        /* WHY: Keep the user's existing order for the rest */
-        for item in &self.activity_rail_order {
-            if !new_order.contains(item) {
-                new_order.push(*item);
-            }
-        }
-
-        /* WHY: Append any other missing defaults at the bottom */
+        ];
         let defaults = [
             ActivityRailItem::AddWorkspace,
             ActivityRailItem::WorkspaceToggle,
@@ -86,7 +70,14 @@ impl LayoutSettings {
             ActivityRailItem::History,
         ];
 
-        for item in defaults {
+        /* WHY: Ensure required new workspace items are always at the top if they were previously missing */
+        let mut new_order = required
+            .into_iter()
+            .filter(|item| !self.activity_rail_order.contains(item))
+            .collect::<Vec<_>>();
+
+        /* WHY: Keep the user's existing order, then append any missing defaults. */
+        for item in self.activity_rail_order.iter().copied().chain(defaults) {
             if !new_order.contains(&item) {
                 new_order.push(item);
             }
@@ -113,6 +104,68 @@ mod tests {
                 Item::AddWorkspace,
                 Item::Search,
                 Item::WorkspaceToggle,
+                Item::ExplorerToggle,
+                Item::History
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_keeps_existing_required_items_in_place() {
+        let mut settings = LayoutSettings {
+            activity_rail_order: vec![
+                Item::History,
+                Item::WorkspaceToggle,
+                Item::AddWorkspace,
+                Item::History,
+            ],
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(
+            settings.activity_rail_order,
+            [
+                Item::History,
+                Item::WorkspaceToggle,
+                Item::AddWorkspace,
+                Item::ExplorerToggle,
+                Item::Search
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_empty_order_restores_defaults() {
+        let mut settings = LayoutSettings {
+            activity_rail_order: Vec::new(),
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(
+            settings.activity_rail_order,
+            [
+                Item::AddWorkspace,
+                Item::WorkspaceToggle,
+                Item::ExplorerToggle,
+                Item::Search,
+                Item::History
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_adds_missing_toggle_and_deduplicates_required_item() {
+        let mut settings = LayoutSettings {
+            activity_rail_order: vec![Item::AddWorkspace, Item::Search, Item::AddWorkspace],
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(
+            settings.activity_rail_order,
+            [
+                Item::WorkspaceToggle,
+                Item::AddWorkspace,
+                Item::Search,
                 Item::ExplorerToggle,
                 Item::History
             ]
