@@ -110,11 +110,10 @@ impl KatanaSvgLoader {
             &mut pixmap.as_mut(),
         );
 
-        Ok(ColorImage::from_rgba_premultiplied(
-            [width as usize, height as usize],
-            pixmap.data(),
+        Ok(
+            ColorImage::from_rgba_premultiplied([width as usize, height as usize], pixmap.data())
+                .with_source_size(source_size),
         )
-        .with_source_size(source_size))
     }
 }
 

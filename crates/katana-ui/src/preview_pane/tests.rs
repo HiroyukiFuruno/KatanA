@@ -157,10 +157,9 @@ mod tests {
         with_missing_renderer_assets(|| {
             let tmp = tempfile::TempDir::new().unwrap();
             let mut pane = PreviewPane::default();
-            let cache: std::sync::Arc<dyn katana_platform::CacheFacade> =
-                std::sync::Arc::new(katana_platform::DefaultCacheService::new(
-                    tmp.path().join("cache.json"),
-                ));
+            let cache: std::sync::Arc<dyn katana_platform::CacheFacade> = std::sync::Arc::new(
+                katana_platform::DefaultCacheService::new(tmp.path().join("cache.json")),
+            );
             let document_path = std::path::Path::new("/tmp/test.md");
             let diagram_source = "graph TD; A-->B";
             crate::preview_pane::diagram_cache::DiagramRenderCacheCoordinator::store_svg(
