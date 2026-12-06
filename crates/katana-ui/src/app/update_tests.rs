@@ -4,6 +4,8 @@ use crate::shell::{KatanaApp, UpdateInstallEvent};
 use katana_core::{ai::AiProviderRegistry, plugin::PluginRegistry};
 use std::sync::Arc;
 
+const SECONDS_PAST_DAILY_INTERVAL: u64 = 86_401;
+
 fn test_app() -> KatanaApp {
     let state = AppState::new(
         AiProviderRegistry::new(),
@@ -12,6 +14,32 @@ fn test_app() -> KatanaApp {
         Arc::new(katana_platform::InMemoryCacheService::default()),
     );
     KatanaApp::new(state)
+}
+
+#[test]
+fn update_check_tick_respects_interval_and_last_checked() {
+    let mut app = test_app();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    {
+        let updates = &mut app.state.config.settings.settings_mut().updates;
+        updates.interval = katana_platform::settings::UpdateInterval::Daily;
+        updates.last_checked_timestamp_sec = Some(now);
+    }
+
+    app.tick_update_check(&eframe::egui::Context::default());
+    assert!(!app.state.update.checking);
+
+    app.state
+        .config
+        .settings
+        .settings_mut()
+        .updates
+        .last_checked_timestamp_sec = Some(now.saturating_sub(SECONDS_PAST_DAILY_INTERVAL));
+    app.tick_update_check(&eframe::egui::Context::default());
+    assert!(app.state.update.checking);
 }
 
 #[test]

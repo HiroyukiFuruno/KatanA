@@ -53,26 +53,12 @@ impl UpdateOps for KatanaApp {
             return;
         }
 
-        let interval = self
-            .state
-            .config
-            .settings
-            .settings()
-            .updates
-            .interval
-            .as_duration();
-
-        let Some(interval) = interval else {
+        let updates = &self.state.config.settings.settings().updates;
+        let Some(interval) = updates.interval.as_duration() else {
             return;
         };
 
-        let last_checked = self
-            .state
-            .config
-            .settings
-            .settings()
-            .updates
-            .last_checked_timestamp_sec;
+        let last_checked = updates.last_checked_timestamp_sec;
         let Some(last_checked_at) = last_checked.and_then(|value| {
             std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(value))
         }) else {
