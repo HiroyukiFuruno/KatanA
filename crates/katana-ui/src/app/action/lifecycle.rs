@@ -59,8 +59,6 @@ impl ActionOps for KatanaApp {
                 && (katana_core::workspace::TreeEntry::path_is_document(&preview.path)
                     || katana_core::workspace::TreeEntry::path_is_html(&preview.path))
         });
-        /* WHY: HTMLも描画メモリを確保するため、最後のプレビュー終了後に返却する。 */
-        self.closed_document_preview_memory_pending |= removed_document_preview;
         self.tab_previews.retain(|t| open_paths.contains(&t.path));
         self.state
             .url_tab
@@ -73,17 +71,12 @@ impl ActionOps for KatanaApp {
                 .is_none_or(|path| open_paths.contains(path))
         });
         self.state.url_tab.is_loading = !self.state.url_tab.pending_url_requests.is_empty();
-        let transition = closed_preview_memory::ClosedPreviewTransition {
-            removed_document_preview: self.closed_document_preview_memory_pending,
-            open_documents_empty: open_paths.is_empty(),
-            previews_empty: self.tab_previews.is_empty(),
-        };
-        if closed_preview_memory::should_relieve_memory(transition) {
-            crate::preview_pane::DocumentWorkerLifecycle::request_closed_preview_memory_relief();
-            self.closed_document_preview_memory_pending = false;
-        } else if !transition.open_documents_empty || !transition.previews_empty {
-            crate::preview_pane::DocumentWorkerLifecycle::cancel_closed_preview_memory_relief();
-        }
+        closed_preview_memory::settle_after_cleanup(
+            &mut self.closed_document_preview_memory_pending,
+            removed_document_preview,
+            open_paths.is_empty(),
+            self.tab_previews.is_empty(),
+        );
     }
 
     fn process_action(&mut self, ctx: &egui::Context, action: AppAction) {
