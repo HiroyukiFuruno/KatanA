@@ -32,6 +32,15 @@ pub struct ShortcutFacade;
 
 pub type OsCommandOps = ShortcutFacade;
 
+fn render_shortcut_value(ui: &mut egui::Ui, raw_shortcut: &str) {
+    if raw_shortcut.is_empty() {
+        let i18n = crate::i18n::I18nOps::get();
+        ui.label(egui::RichText::new(&i18n.settings.shortcuts.none).weak());
+    } else {
+        crate::widgets::ShortcutWidget::new(raw_shortcut).ui(ui);
+    }
+}
+
 impl ShortcutFacade {
     fn get_dictionary() -> std::collections::HashMap<String, OsCommand> {
         let json = include_str!("../resources/os_commands.json");
@@ -99,14 +108,9 @@ impl ShortcutFacade {
                         key.to_string()
                     };
 
-                    if raw_shortcut.is_empty() {
-                        let i18n = crate::i18n::I18nOps::get();
-                        ui.label(egui::RichText::new(&i18n.settings.shortcuts.none).weak());
-                    } else {
-                        /* WHY: ShortcutWidget handles its own internal item_spacing.
-                        We use a nested scope/ui so it doesn't permanently change our 0.0 spacing. */
-                        crate::widgets::ShortcutWidget::new(&raw_shortcut).ui(ui);
-                    }
+                    /* WHY: ShortcutWidget handles its own internal item_spacing.
+                    We use a nested scope/ui so it doesn't permanently change our 0.0 spacing. */
+                    render_shortcut_value(ui, &raw_shortcut);
 
                     remaining = &after_prefix[end_idx + 2..];
                     handled = true;
@@ -165,12 +169,7 @@ impl ShortcutFacade {
             |ui| {
                 ui.label(label_text);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !raw_shortcut.is_empty() {
-                        crate::widgets::ShortcutWidget::new(&raw_shortcut).ui(ui);
-                    } else {
-                        let i18n = crate::i18n::I18nOps::get();
-                        ui.label(egui::RichText::new(&i18n.settings.shortcuts.none).weak());
-                    }
+                    render_shortcut_value(ui, &raw_shortcut);
                 });
             },
         );
@@ -180,6 +179,7 @@ impl ShortcutFacade {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::Queryable;
 
     #[test]
     fn test_os_command_ops_get() {
@@ -211,6 +211,17 @@ mod tests {
                 OsCommandOps::render_shortcut_row(ui, "Empty shortcut: {{os_cmd:}}");
             });
         harness.run();
+    }
+
+    #[test]
+    fn shortcut_row_places_key_after_label() {
+        let mut harness = egui_kittest::Harness::builder().build_ui(|ui| {
+            OsCommandOps::render_shortcut_row(ui, "Label {{os_cmd:unknown_123}}");
+        });
+        harness.run();
+        let label = harness.get_by_label("Label").rect();
+        let key = harness.get_by_label("UNKNOWN_123").rect();
+        assert!(key.left() > label.right());
     }
 
     #[test]
