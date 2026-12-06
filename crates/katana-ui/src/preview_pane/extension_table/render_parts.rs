@@ -8,6 +8,15 @@ use pulldown_cmark::Alignment;
  * around each separator line (8px total). */
 const CELL_PAD_Y: f32 = 4.0;
 
+pub(crate) struct RowRenderContext<'a, 'e> {
+    pub(crate) cache: &'a mut CommonMarkCache,
+    pub(crate) alignments: &'a [Alignment],
+    pub(crate) col_alloc_width: &'a [f32],
+    pub(crate) num_cols: usize,
+    pub(crate) render_cell:
+        &'a mut dyn FnMut(&mut Ui, &mut CommonMarkCache, &[EventIteratorItem<'e>]),
+}
+
 pub(crate) struct KatanaTableRendererParts;
 
 impl KatanaTableRendererParts {
@@ -44,69 +53,32 @@ impl KatanaTableRendererParts {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_header<'e>(
         ui: &mut Ui,
-        cache: &mut CommonMarkCache,
         table_data: &Table<'e>,
-        alignments: &[Alignment],
+        context: &mut RowRenderContext<'_, 'e>,
         col_boundaries: &mut Vec<f32>,
-        col_alloc_width: &[f32],
-        render_cell: &mut dyn FnMut(&mut Ui, &mut CommonMarkCache, &[EventIteratorItem<'e>]),
-        num_cols: usize,
         header_bounds: &mut Option<(f32, f32)>,
-        header_bottom_y: &mut Option<f32>,
     ) {
         let header_row_top = ui.cursor().min.y;
-        for (i, col_w) in col_alloc_width.iter().copied().enumerate().take(num_cols) {
-            /* WHY: Capture the boundary between columns (internal separators only). */
-            let cell_left_x = ui.cursor().min.x;
-            if i > 0 && col_boundaries.len() < num_cols - 1 {
-                col_boundaries.push(cell_left_x - ui.spacing().item_spacing.x / 2.0);
-            }
-
-            let alignment = alignments.get(i).copied().unwrap_or(Alignment::None);
-            Self::apply_alignment(ui, alignment, col_w, |ui| {
-                if let Some(hcol) = table_data.header.get(i) {
-                    Self::render_mixed_cell(ui, cache, hcol, render_cell);
-                }
-            });
-        }
-
+        Self::render_row_cells(ui, &table_data.header, context, false, Some(col_boundaries));
         let bottom = Self::header_row_bottom(ui);
         *header_bounds = Some((header_row_top, bottom));
-        *header_bottom_y = Some(bottom);
         ui.end_row();
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_body<'e>(
         ui: &mut Ui,
-        cache: &mut CommonMarkCache,
         table_data: &Table<'e>,
-        alignments: &[Alignment],
-        col_alloc_width: &[f32],
-        render_cell: &mut dyn FnMut(&mut Ui, &mut CommonMarkCache, &[EventIteratorItem<'e>]),
-        num_cols: usize,
+        context: &mut RowRenderContext<'_, 'e>,
         row_bounds: &mut Vec<(f32, f32)>,
-        _header_bottom_y: Option<f32>,
     ) {
         /* WHY: grid item_spacing.y is 0, so cursor().min.y after end_row() is exactly
          * the bottom of the previous row — no half-spacing gap to account for. */
         let mut current_top_y = ui.cursor().min.y;
 
         for row in &table_data.rows {
-            for (i, row_col) in row.iter().enumerate().take(num_cols) {
-                if let Some(&col_w) = col_alloc_width.get(i) {
-                    let alignment = alignments.get(i).copied().unwrap_or(Alignment::None);
-                    Self::apply_alignment(ui, alignment, col_w, |ui| {
-                        Self::render_mixed_cell(ui, cache, row_col, render_cell);
-                    });
-                } else {
-                    /* WHY: Fallback empty label for missing columns, same as pulldown.rs line 1837. */
-                    ui.label("");
-                }
-            }
+            Self::render_row_cells(ui, row, context, true, None);
 
             /* WHY: grid item_spacing.y is 0 — row bottom is exactly min_rect().bottom(). */
             let current_bottom_y = ui.min_rect().bottom();
@@ -114,6 +86,43 @@ impl KatanaTableRendererParts {
             current_top_y = current_bottom_y;
 
             ui.end_row();
+        }
+    }
+
+    fn render_row_cells<'e>(
+        ui: &mut Ui,
+        cells: &[Vec<EventIteratorItem<'e>>],
+        context: &mut RowRenderContext<'_, 'e>,
+        fill_missing: bool,
+        mut col_boundaries: Option<&mut Vec<f32>>,
+    ) {
+        let cell_count = if fill_missing {
+            cells.len().min(context.num_cols)
+        } else {
+            context.num_cols.min(context.col_alloc_width.len())
+        };
+        for i in 0..cell_count {
+            let Some(&col_w) = context.col_alloc_width.get(i) else {
+                ui.label("");
+                continue;
+            };
+            if let Some(boundaries) = col_boundaries.as_deref_mut()
+                && i > 0
+                && boundaries.len() < context.num_cols.saturating_sub(1)
+            {
+                let cell_left_x = ui.cursor().min.x;
+                boundaries.push(cell_left_x - ui.spacing().item_spacing.x / 2.0);
+            }
+            let alignment = context
+                .alignments
+                .get(i)
+                .copied()
+                .unwrap_or(Alignment::None);
+            Self::apply_alignment(ui, alignment, col_w, |ui| {
+                if let Some(cell) = cells.get(i) {
+                    Self::render_mixed_cell(ui, context.cache, cell, context.render_cell);
+                }
+            });
         }
     }
 
@@ -161,46 +170,5 @@ impl KatanaTableRendererParts {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::{Context, RawInput, pos2, vec2};
-
-    #[test]
-    fn test_header_bottom_y_capture() {
-        let ctx = Context::default();
-        crate::test_ui::TestUiOps::run(&ctx, RawInput::default(), |ctx| {
-            let rect = egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 200.0));
-            let builder = egui::UiBuilder::new().max_rect(rect);
-            let mut ui = egui::Ui::new(ctx.clone(), egui::Id::new("test"), builder);
-
-            let mut boundaries = vec![];
-            let mut h_bounds = None;
-            let mut h_bottom_y = None;
-            let mut render_cell =
-                |_ui: &mut egui::Ui, _cache: &mut CommonMarkCache, _items: &[_]| {};
-
-            let table_data = Table {
-                header: vec![vec![]],
-                rows: vec![],
-            };
-
-            egui::Grid::new("test_grid").show(&mut ui, |ui| {
-                KatanaTableRendererParts::render_header(
-                    ui,
-                    &mut CommonMarkCache::default(),
-                    &table_data,
-                    &[Alignment::None],
-                    &mut boundaries,
-                    &[100.0],
-                    &mut render_cell,
-                    1,
-                    &mut h_bounds,
-                    &mut h_bottom_y,
-                );
-            });
-
-            assert!(h_bounds.is_some());
-            assert!(h_bottom_y.is_some());
-        });
-    }
-}
+#[path = "render_parts_tests.rs"]
+mod tests;

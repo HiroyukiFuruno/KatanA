@@ -161,29 +161,25 @@ impl<'a, 'e> TableRenderSession<'a, 'e> {
     }
 
     fn render_cells(&mut self, ui: &mut Ui, result: &mut GridResult) {
-        let mut header_bottom = None;
+        let mut context = super::render_parts::RowRenderContext {
+            cache: self.cache,
+            alignments: self.alignments,
+            col_alloc_width: &self.layout.column_widths,
+            num_cols: self.layout.columns,
+            render_cell: self.render_cell,
+        };
         KatanaTableRendererParts::render_header(
             ui,
-            self.cache,
             &self.table,
-            self.alignments,
+            &mut context,
             &mut result.boundaries,
-            &self.layout.column_widths,
-            self.render_cell,
-            self.layout.columns,
             &mut result.header_bounds,
-            &mut header_bottom,
         );
         KatanaTableRendererParts::render_body(
             ui,
-            self.cache,
             &self.table,
-            self.alignments,
-            &self.layout.column_widths,
-            self.render_cell,
-            self.layout.columns,
+            &mut context,
             &mut result.row_bounds,
-            header_bottom,
         );
     }
 }
