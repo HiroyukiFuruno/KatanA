@@ -22,7 +22,7 @@ fn representative_pdf_source() -> DocumentSurfaceSource {
     .expect("representative PDF source")
 }
 
-fn test_frame() -> DocumentFrame {
+pub(super) fn test_frame() -> DocumentFrame {
     let surface = DocumentSurfaceFrame::from_rendered_page(
         "test page",
         PdfRenderedPage {
