@@ -1,6 +1,9 @@
 use super::manage::compute_workspace_hash;
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn save_workspace_state(app: &mut KatanaApp) {
     let idx = app.state.document.active_doc_idx;
     let open_tabs: Vec<String> = app
@@ -14,30 +17,26 @@ pub(super) fn save_workspace_state(app: &mut KatanaApp) {
     let settings = app.state.config.settings.settings_mut();
     settings.workspace.open_tabs = open_tabs.clone();
     settings.workspace.active_tab_idx = idx;
-    let Some(ws) = &app.state.workspace.data else {
-        if let Err(e) = app
-            .state
-            .config
-            .settings
-            .enqueue_save_workspace_state(None, None)
-        {
-            tracing::warn!("Failed to queue workspace tab state: {e}");
-            app.state.config.workspace_save_error = Some(e.to_string());
+    let ws = match app.state.workspace.data.as_ref() {
+        Some(ws) if !app.state.workspace.is_temporary_root(&ws.root) => ws,
+        other => {
+            let reason = if other.is_some() {
+                "Failed to queue temporary workspace settings"
+            } else {
+                "Failed to queue workspace tab state"
+            };
+            if let Err(e) = app
+                .state
+                .config
+                .settings
+                .enqueue_save_workspace_state(None, None)
+            {
+                tracing::warn!("{reason}: {e}");
+                app.state.config.workspace_save_error = Some(e.to_string());
+            }
+            return;
         }
-        return;
     };
-    if app.state.workspace.is_temporary_root(&ws.root) {
-        if let Err(e) = app
-            .state
-            .config
-            .settings
-            .enqueue_save_workspace_state(None, None)
-        {
-            tracing::warn!("Failed to queue temporary workspace settings: {e}");
-            app.state.config.workspace_save_error = Some(e.to_string());
-        }
-        return;
-    }
     {
         let root = ws.root.display().to_string();
         let global_state = app.state.global_workspace.state_mut();
