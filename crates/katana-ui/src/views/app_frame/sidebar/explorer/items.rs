@@ -8,7 +8,7 @@ mod tests;
 
 /* WHY: Collection of static sidebar item rendering functions. */
 impl ExplorerSidebarItems {
-    fn render_selected_toggle(
+    pub(super) fn render_selected_toggle(
         ui: &mut egui::Ui,
         icon: crate::Icon,
         selected: bool,

@@ -135,3 +135,56 @@ fn search_click_records_action_and_closes_rail_popup() {
     assert_eq!(app.pending_action, AppAction::ToggleSearchModal);
     assert_eq!(app.state.layout.active_rail_popup, None);
 }
+
+#[test]
+fn settings_click_records_action() {
+    let ctx = egui::Context::default();
+    let mut app = make_app();
+    let rect = render(
+        &ctx,
+        &mut app,
+        vec![],
+        ExplorerSidebarItems::render_settings_toggle,
+    );
+    let _ = render(
+        &ctx,
+        &mut app,
+        click_events(rect.center(), true),
+        ExplorerSidebarItems::render_settings_toggle,
+    );
+    let _ = render(
+        &ctx,
+        &mut app,
+        click_events(rect.center(), false),
+        ExplorerSidebarItems::render_settings_toggle,
+    );
+    assert_eq!(app.pending_action, AppAction::ToggleSettings);
+}
+
+#[test]
+fn help_click_records_popup_action() {
+    let ctx = egui::Context::default();
+    let mut app = make_app();
+    let rect = render(
+        &ctx,
+        &mut app,
+        vec![],
+        ExplorerSidebarItems::render_help_toggle,
+    );
+    let _ = render(
+        &ctx,
+        &mut app,
+        click_events(rect.center(), true),
+        ExplorerSidebarItems::render_help_toggle,
+    );
+    let _ = render(
+        &ctx,
+        &mut app,
+        click_events(rect.center(), false),
+        ExplorerSidebarItems::render_help_toggle,
+    );
+    assert_eq!(
+        app.pending_action,
+        AppAction::ToggleRailPopup(crate::state::layout::RailPopup::Help)
+    );
+}
