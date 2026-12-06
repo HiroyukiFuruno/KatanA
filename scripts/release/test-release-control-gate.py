@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 
@@ -29,6 +30,27 @@ on:
 
 
 class ReleaseControlGateTests(unittest.TestCase):
+    def test_audit_ignore_addition_is_control_only_but_other_workflow_edits_are_not(self):
+        path = ".github/workflows/build-and-release.yml"
+        self.write(path, WORKFLOW.replace("    paths-ignore:\n", "    paths-ignore:\n      - 'deny.toml'\n"))
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qam", "exclude audit configuration from publication")
+        result = subprocess.run(["python3", str(self.root / "scripts/release/classify-release-change.py"), "--base", self.base, "--head", self.rev(), "--root", str(self.root)], capture_output=True, text=True, check=True)
+        self.assertIn("release_control_only=true", result.stdout)
+        self.write(path, WORKFLOW.replace("    paths-ignore:\n", "    paths-ignore:\n      - 'deny.toml'\n").replace("tags: ['v*']", "tags: ['*']"))
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qam", "modify release trigger")
+        result = subprocess.run(["python3", str(self.root / "scripts/release/classify-release-change.py"), "--base", self.base, "--head", self.rev(), "--root", str(self.root)], capture_output=True, text=True, check=True)
+        self.assertIn("release_control_only=false", result.stdout)
+
+    def test_control_only_workflow_uses_current_version_for_old_branch(self):
+        workflow = (ROOT.parent.parent / ".github/workflows/release-readiness.yml").read_text()
+        selection = workflow.split('          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}\n        run: |\n', 1)[1].split('\n          if [[ "${GITHUB_HEAD_REF}" == release/v0.22.42', 1)[0]
+        for control_only, expected in (("true", "1.2.3"), ("false", "1.2.2")):
+            with self.subTest(control_only=control_only):
+                result = subprocess.run(["bash", "-c", selection + '\nprintf "%s" "$version"'], cwd=self.root,
+                                        env=os.environ | {"GITHUB_HEAD_REF": "release/v1.2.2-ca", "RELEASE_CONTROL_ONLY": control_only},
+                                        capture_output=True, text=True, check=True)
+                self.assertEqual(result.stdout, expected)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -98,6 +120,24 @@ class ReleaseControlGateTests(unittest.TestCase):
     def test_release_control_only_passes_with_matching_event_and_latest_release(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_control_only_accepts_older_release_branch_with_current_published_version(self):
+        result = self.check({"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_full_workflow_route_accepts_older_release_branch(self):
+        workflow = (ROOT.parent.parent / ".github/workflows/release-readiness.yml").read_text()
+        script = workflow.split('          RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}\n        run: |\n', 1)[1].split('\n      - name:', 1)[0]
+        env = self.environment | {"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372", "RELEASE_CONTROL_ONLY": "true", "ZDOTDIR": str(self.root)}
+        result = subprocess.run(["bash", "-e", "-c", textwrap.dedent(script)], cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Verified release-control-only change uses the published target version", result.stdout)
+
+    def test_normal_release_rejects_older_branch_version(self):
+        env = self.environment | {"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372"}
+        result = subprocess.run(["zsh", "-f", str(self.root / "scripts/release/check-pr-ready.sh"), "1.2.3", "--post-release-evidence"], cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Branch version", result.stderr)
 
     def test_release_control_only_rejects_event_sha_mismatch(self):
         result = self.check({"RELEASE_HEAD_SHA": self.base})

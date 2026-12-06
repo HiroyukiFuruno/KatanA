@@ -67,6 +67,13 @@ def action_pin_only(root: Path, base: str, head: str) -> bool:
     return bool(changed) and all(re.match(r"\s*(?:-\s*)?uses:\s*\S+", line) for line in changed)
 
 
+def audit_ignore_only(root: Path, base: str, head: str) -> bool:
+    old = git(root, "show", f"{base}:{WORKFLOW}")
+    new = git(root, "show", f"{head}:{WORKFLOW}")
+    marker = "    paths-ignore:\n"
+    return old.count(marker) == 1 and new == old.replace(marker, marker + "      - 'deny.toml'\n", 1)
+
+
 def classify(root: Path, base: str, head: str) -> bool:
     if subprocess.run(["git", "merge-base", "--is-ancestor", base, head], cwd=root).returncode != 0:
         raise ValueError("base is not an ancestor of head")
@@ -82,7 +89,7 @@ def classify(root: Path, base: str, head: str) -> bool:
             return False
         if not ignored(path, patterns):
             return False
-        if path == WORKFLOW and not action_pin_only(root, base, head):
+        if path == WORKFLOW and not (action_pin_only(root, base, head) or audit_ignore_only(root, base, head)):
             return False
     return True
 
