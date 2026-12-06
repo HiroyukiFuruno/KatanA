@@ -1,5 +1,19 @@
+use super::PreviewOps;
 use crate::preview_pane::PreviewPane;
-use crate::shell::TabPreviewCache;
+use crate::shell::{KatanaApp, TabPreviewCache};
+
+impl KatanaApp {
+    pub(crate) fn force_refresh_preview(&mut self, path: &std::path::Path, source: &str) {
+        let concurrency = self
+            .state
+            .config
+            .settings
+            .settings()
+            .performance
+            .resolved_diagram_concurrency();
+        self.full_refresh_preview(path, source, true, concurrency);
+    }
+}
 
 pub(super) fn preview_hash_for_path(
     previews: &[TabPreviewCache],

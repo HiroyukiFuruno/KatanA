@@ -62,14 +62,7 @@ impl DocumentEditOps for KatanaApp {
             &content,
         );
         if !katana_core::workspace::TreeEntry::path_is_html(&path) {
-            let concurrency = self
-                .state
-                .config
-                .settings
-                .settings()
-                .performance
-                .resolved_diagram_concurrency();
-            self.full_refresh_preview(&path, &content, true, concurrency);
+            self.force_refresh_preview(&path, &content);
         }
 
         if self.state.search.doc_search_open {

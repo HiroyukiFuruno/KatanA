@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::doc_search::DocSearchRefresh;
-use crate::app::*;
 use crate::markdown_formatting_bridge::{
     MarkdownFormatFailure, MarkdownFormattingBridgeOps, MarkdownFormattingSummary,
 };
@@ -157,14 +156,7 @@ impl KatanaApp {
         if !is_active {
             return;
         }
-        let concurrency = self
-            .state
-            .config
-            .settings
-            .settings()
-            .performance
-            .resolved_diagram_concurrency();
-        self.full_refresh_preview(&path, content, true, concurrency);
+        self.force_refresh_preview(&path, content);
         if self.state.search.doc_search_open {
             self.refresh_doc_search_matches(content);
         }
