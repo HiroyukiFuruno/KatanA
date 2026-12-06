@@ -185,6 +185,45 @@ mod tests {
         preview_state.expect("preview panel rect")
     }
 
+    fn app_with_long_preview_doc(path: &Path) -> KatanaApp {
+        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
+        app_with_preview_doc(path, &long_content)
+    }
+
+    fn render_vertical_split_frames(
+        ctx: &crate::test_ui::Context,
+        app: &mut KatanaApp,
+        order: PaneOrder,
+        frames: usize,
+    ) {
+        for _ in 0..frames {
+            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let egui_ctx = ui.ctx().clone();
+                    crate::views::layout::split::VerticalSplit::new(&egui_ctx, app, order)
+                        .show(ui);
+                });
+            });
+        }
+    }
+
+    fn render_horizontal_split_frames(
+        ctx: &crate::test_ui::Context,
+        app: &mut KatanaApp,
+        order: PaneOrder,
+        frames: usize,
+    ) {
+        for _ in 0..frames {
+            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let egui_ctx = ui.ctx().clone();
+                    crate::views::layout::split::HorizontalSplit::new(&egui_ctx, app, order)
+                        .show(ui);
+                });
+            });
+        }
+    }
+
     fn app_for_drop_tests() -> KatanaApp {
         let mut state = AppState::new(
             Default::default(),
@@ -1198,8 +1237,7 @@ mod tests {
     fn vertical_split_editor_has_sufficient_height_for_scrolling() {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/vsplit_scroll.md");
-        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
-        let mut app = app_with_preview_doc(&active, &long_content);
+        let mut app = app_with_long_preview_doc(&active);
         let total_height = 800.0_f32;
         let mut preview_state = None;
 
@@ -1242,41 +1280,14 @@ mod tests {
     fn vertical_split_editor_to_preview_scroll_sync() {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/vsplit_sync_e2p.md");
-        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
-        let mut app = app_with_preview_doc(&active, &long_content);
+        let mut app = app_with_long_preview_doc(&active);
 
-        for _ in 0..5 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 5);
 
         app.state.scroll.logical_position.progress = 0.5;
         app.state.scroll.source = ScrollSource::Editor;
 
-        for _ in 0..3 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 3);
 
         assert_eq!(
             app.state.scroll.source,
@@ -1292,41 +1303,14 @@ mod tests {
     fn horizontal_split_editor_to_preview_scroll_sync() {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/hsplit_sync_e2p.md");
-        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
-        let mut app = app_with_preview_doc(&active, &long_content);
+        let mut app = app_with_long_preview_doc(&active);
 
-        for _ in 0..5 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_horizontal_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 5);
 
         app.state.scroll.logical_position.progress = 0.5;
         app.state.scroll.source = ScrollSource::Editor;
 
-        for _ in 0..3 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_horizontal_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 3);
 
         assert_eq!(
             app.state.scroll.source,
@@ -1342,41 +1326,14 @@ mod tests {
     fn vertical_split_editor_to_preview_scroll_sync_after_swap() {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/vsplit_sync_swap.md");
-        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
-        let mut app = app_with_preview_doc(&active, &long_content);
+        let mut app = app_with_long_preview_doc(&active);
 
-        for _ in 0..5 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::PreviewFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::PreviewFirst, 5);
 
         app.state.scroll.logical_position.progress = 0.5;
         app.state.scroll.source = ScrollSource::Editor;
 
-        for _ in 0..3 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::PreviewFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::PreviewFirst, 3);
 
         assert_eq!(
             app.state.scroll.source,
@@ -1392,41 +1349,14 @@ mod tests {
     fn vertical_split_preview_to_editor_scroll_sync() {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/vsplit_sync_p2e.md");
-        let long_content = (0..100).map(|i| format!("Line {i}\n")).collect::<String>();
-        let mut app = app_with_preview_doc(&active, &long_content);
+        let mut app = app_with_long_preview_doc(&active);
 
-        for _ in 0..5 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 5);
 
         app.state.scroll.logical_position.progress = 0.5;
         app.state.scroll.source = ScrollSource::Preview;
 
-        for _ in 0..3 {
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::VerticalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-            });
-            });
-        }
+        render_vertical_split_frames(&ctx, &mut app, PaneOrder::EditorFirst, 3);
 
         assert_eq!(
             app.state.scroll.source,
