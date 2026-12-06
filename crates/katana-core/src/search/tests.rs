@@ -110,6 +110,9 @@ fn test_search_noise_reduction() {
     let results = WorkspaceSearchOps::search_workspace(&ws, "dead", false, false, false, 10);
     assert_eq!(results.len(), 0);
 
+    let allow_results = WorkspaceSearchOps::search_workspace(&ws, "ALLOW", false, false, false, 10);
+    assert_eq!(allow_results.len(), 1);
+
     let results_content =
         WorkspaceSearchOps::search_workspace(&ws, "content", false, false, false, 10);
     assert_eq!(results_content.len(), 1);

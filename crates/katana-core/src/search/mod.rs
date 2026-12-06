@@ -24,38 +24,46 @@ impl WorkspaceSearchOps {
 
         let mut sorted_files = markdown_files;
         sorted_files.sort();
+        let suppress_allow_lines = !query.to_lowercase().contains("allow");
 
         for file_path in sorted_files {
             if results.len() >= limit {
                 break;
             }
-
-            let Ok(content) = std::fs::read_to_string(&file_path) else {
-                continue;
-            };
-
-            for (line_idx, line) in content.lines().enumerate() {
-                if results.len() >= limit {
-                    break;
-                }
-
-                /* WHY: Skip noise lines like #[allow(...)] unless the query itself contains 'allow'. */
-                if line.contains("#[allow(") && !query.to_lowercase().contains("allow") {
-                    continue;
-                }
-
-                let remaining = limit.saturating_sub(results.len());
-                results.extend(re.find_iter(line).take(remaining).map(|m| SearchResult {
-                    file_path: file_path.clone(),
-                    line_number: line_idx,
-                    start_col: m.start(),
-                    end_col: m.end(),
-                    snippet: line.to_string(),
-                }));
-            }
+            Self::append_file_matches(&file_path, &re, suppress_allow_lines, limit, &mut results);
         }
 
         results
+    }
+
+    fn append_file_matches(
+        file_path: &std::path::Path,
+        re: &regex::Regex,
+        suppress_allow_lines: bool,
+        limit: usize,
+        results: &mut Vec<SearchResult>,
+    ) {
+        let Ok(content) = std::fs::read_to_string(file_path) else {
+            return;
+        };
+        for (line_idx, line) in content.lines().enumerate() {
+            if results.len() >= limit {
+                break;
+            }
+            /* WHY: Keep allow annotations searchable when the query asks for them. */
+            if suppress_allow_lines && line.contains("#[allow(") {
+                continue;
+            }
+
+            let remaining = limit.saturating_sub(results.len());
+            results.extend(re.find_iter(line).take(remaining).map(|m| SearchResult {
+                file_path: file_path.to_path_buf(),
+                line_number: line_idx,
+                start_col: m.start(),
+                end_col: m.end(),
+                snippet: line.to_string(),
+            }));
+        }
     }
 
     fn build_regex(
