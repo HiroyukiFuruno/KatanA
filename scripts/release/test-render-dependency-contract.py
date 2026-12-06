@@ -71,7 +71,7 @@ class RenderDependencyContractTests(unittest.TestCase):
     def test_private_v8_requires_bundled_sources_and_no_external_v8(self) -> None:
         metadata = valid_metadata()
         renderer = metadata["packages"][3]
-        renderer["version"] = "0.4.24"
+        renderer["version"] = "0.4.25"
         metadata["packages"].pop()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

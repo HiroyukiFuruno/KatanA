@@ -47,6 +47,20 @@ fn mermaid_backend_version_is_non_empty() {
 }
 
 #[test]
+fn mermaid_backend_renders_svg_with_krr_runtime() {
+    let output = KatanaMermaidBackend
+        .render(&render_input(
+            DiagramBackendLanguage::Mermaid,
+            "graph TD; A[Start] --> B[End]",
+        ))
+        .expect("Mermaid should render through KDV/KRR");
+    match output {
+        DiagramBackendOutput::HtmlFragment(svg) => assert!(svg.contains("<svg")),
+        other => panic!("expected SVG fragment, got {other:?}"),
+    }
+}
+
+#[test]
 fn plantuml_backend_id_has_correct_language_and_implementation() {
     let backend = KatanaPlantUmlBackend;
     let id = backend.id();
