@@ -31,10 +31,35 @@ impl KatanaApp {
     }
 
     fn open_local_html_url(&mut self, input: &str) {
-        let (path, canonical_url) = match self.resolve_local_html_url(input) {
-            Ok(resolved) => resolved,
+        let source = match ValidatedLocalHtmlUrl::parse(input) {
+            Ok(source) => source,
             Err(error) => {
-                self.fail_html_source(error);
+                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
+                return;
+            }
+        };
+        let path = match source.path().canonicalize() {
+            Ok(path) => path,
+            Err(error) => {
+                self.fail_html_source(HtmlSourceError::LocalFile {
+                    url: source.as_str().to_string(),
+                    reason: error.to_string(),
+                });
+                return;
+            }
+        };
+        if !FileOpenOps::is_openable_file(self, &path) {
+            self.fail_html_source(HtmlSourceError::LocalFile {
+                url: source.as_str().to_string(),
+                reason: "path is not an openable file".to_string(),
+            });
+            return;
+        }
+
+        let canonical_url = match source.canonical_url_for(&path) {
+            Ok(url) => url,
+            Err(error) => {
+                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
                 return;
             }
         };
@@ -66,31 +91,6 @@ impl KatanaApp {
         );
         FileOpenOps::open_in_current_workspace(self, path);
         self.state.layout.status_message = None;
-    }
-
-    fn resolve_local_html_url(
-        &self,
-        input: &str,
-    ) -> Result<(std::path::PathBuf, String), HtmlSourceError> {
-        let source = ValidatedLocalHtmlUrl::parse(input).map_err(HtmlSourceError::InvalidUrl)?;
-        let path = source
-            .path()
-            .canonicalize()
-            .map_err(|error| HtmlSourceError::LocalFile {
-                url: source.as_str().to_string(),
-                reason: error.to_string(),
-            })?;
-        if !FileOpenOps::is_openable_file(self, &path) {
-            return Err(HtmlSourceError::LocalFile {
-                url: source.as_str().to_string(),
-                reason: "path is not an openable file".to_string(),
-            });
-        }
-
-        source
-            .canonical_url_for(&path)
-            .map(|canonical_url| (path, canonical_url))
-            .map_err(HtmlSourceError::InvalidUrl)
     }
 }
 
