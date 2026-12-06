@@ -10,6 +10,26 @@ fn plain_markdown_becomes_one_section() {
 }
 
 #[test]
+fn standalone_image_becomes_image_section() {
+    let sections = PreviewSectionOps::split_into_sections("![caption](a.png)");
+    assert_eq!(sections.len(), 1);
+    assert!(matches!(
+        &sections[0],
+        PreviewSection::LocalImage { path, alt, lines }
+            if path == "a.png" && alt == "caption" && *lines == 1
+    ));
+}
+
+#[test]
+fn standalone_image_preserves_surrounding_markdown() {
+    let sections = PreviewSectionOps::split_into_sections("before\n\n![caption](a.png)\n\nafter");
+    assert_eq!(sections.len(), 3);
+    assert!(matches!(&sections[0], PreviewSection::Markdown(text, _) if text.contains("before")));
+    assert!(matches!(&sections[1], PreviewSection::LocalImage { path, .. } if path == "a.png"));
+    assert!(matches!(&sections[2], PreviewSection::Markdown(text, _) if text.contains("after")));
+}
+
+#[test]
 fn preview_section_is_cloned() {
     let src = "text";
     let sections = PreviewSectionOps::split_into_sections(src);

@@ -42,21 +42,8 @@ impl ImageSectionOps {
 
     fn split_paragraphs_extracting_images(md: &str, out: &mut Vec<PreviewSection>) {
         /* WHY: Split on double-newlines (paragraph boundary) to find standalone image paragraphs. */
-        let paragraphs: Vec<&str> = md.split("\n\n").collect();
-
-        if paragraphs.len() <= 1 {
-            if let Some((path, alt)) = Self::try_parse_standalone_image(md) {
-                let lines = Self::count_lines(md);
-                out.push(PreviewSection::LocalImage { path, alt, lines });
-            } else if !md.is_empty() {
-                let lines = Self::count_lines(md);
-                out.push(PreviewSection::Markdown(md.to_string(), lines));
-            }
-            return;
-        }
-
         let mut md_buf = String::new();
-        for (i, para) in paragraphs.iter().enumerate() {
+        for (i, para) in md.split("\n\n").enumerate() {
             if i > 0 {
                 md_buf.push_str("\n\n");
             }
