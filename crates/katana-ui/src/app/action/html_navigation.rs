@@ -129,8 +129,7 @@ impl KatanaApp {
             }
         };
         if let Some(index) = target_collision {
-            self.state.document.active_doc_idx = Some(index);
-            self.state.document.scroll_to_active_tab = true;
+            self.state.document.activate_and_reveal(index);
             self.full_refresh_html_source(&document_path, browser_source);
             return;
         }
@@ -153,8 +152,7 @@ impl KatanaApp {
             katana_core::document::Document::new(document_path.clone(), source.raw_html);
         self.state.document.open_documents[index].is_pinned = pinned;
         self.state.document.open_documents[index].is_reference = is_remote;
-        self.state.document.active_doc_idx = Some(index);
-        self.state.document.scroll_to_active_tab = true;
+        self.state.document.activate_and_reveal(index);
         if previous_path != document_path {
             self.state
                 .document
@@ -276,6 +274,7 @@ mod tests {
         app.state
             .url_tab
             .open_source(navigated_target.clone(), target_path.clone());
+        app.state.document.scroll_to_active_tab = false;
         app.replace_html_document(
             navigated_target,
             target_path.clone(),
@@ -293,6 +292,7 @@ mod tests {
             vec![source_path.clone(), target_path.clone()]
         );
         assert_eq!(app.state.active_path(), Some(target_path.clone()));
+        assert!(app.state.document.scroll_to_active_tab);
         assert_eq!(
             app.state.document.open_documents[0].buffer,
             "<html><body>source</body></html>"

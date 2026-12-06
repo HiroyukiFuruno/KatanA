@@ -120,6 +120,11 @@ impl DocumentState {
             .and_then(|idx| self.open_documents.get(idx))
     }
 
+    pub(crate) fn activate_and_reveal(&mut self, index: usize) {
+        self.active_doc_idx = Some(index);
+        self.scroll_to_active_tab = true;
+    }
+
     pub fn cleanup_empty_groups(&mut self) {
         let open_paths: std::collections::HashSet<String> = self
             .open_documents

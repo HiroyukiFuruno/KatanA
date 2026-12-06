@@ -73,8 +73,7 @@ impl KatanaApp {
                 self.state.document.open_documents.push(document);
                 self.state.document.open_documents.len() - 1
             });
-        self.state.document.active_doc_idx = Some(index);
-        self.state.document.scroll_to_active_tab = true;
+        self.state.document.activate_and_reveal(index);
         self.state.initialize_tab_split_state(document_path.clone());
         self.state
             .set_active_view_mode(crate::state::document::ViewMode::PreviewOnly);

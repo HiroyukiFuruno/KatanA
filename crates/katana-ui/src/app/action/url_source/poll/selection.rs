@@ -76,8 +76,7 @@ impl KatanaApp {
         let Some(source_url) = source_url.map(str::to_owned) else {
             return false;
         };
-        self.state.document.active_doc_idx = Some(index);
-        self.state.document.scroll_to_active_tab = true;
+        self.state.document.activate_and_reveal(index);
         self.state.url_tab.input = source_url;
         self.state.url_tab.last_error = None;
         self.state.layout.status_message = None;

@@ -93,8 +93,7 @@ impl KatanaApp {
             return;
         };
         let index = self.url_failure_document_index(&document_path);
-        self.state.document.active_doc_idx = Some(index);
-        self.state.document.scroll_to_active_tab = true;
+        self.state.document.activate_and_reveal(index);
         self.state.initialize_tab_split_state(document_path.clone());
         self.state
             .set_active_view_mode(crate::state::document::ViewMode::PreviewOnly);

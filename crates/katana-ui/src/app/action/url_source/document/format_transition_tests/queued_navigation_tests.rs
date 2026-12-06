@@ -72,6 +72,7 @@ fn queued_binary_responses_follow_clean_target_migration() {
             .send(Ok(source_at(format, &second_url)))
             .expect("second response");
         app.state.url_tab.is_loading = true;
+        app.state.document.scroll_to_active_tab = false;
 
         app.poll_url_source(&ctx);
 
@@ -85,6 +86,7 @@ fn queued_binary_responses_follow_clean_target_migration() {
         );
         assert_eq!(app.state.document.open_documents.len(), 1);
         assert_eq!(app.state.document.open_documents[0].path, migrated);
+        assert!(app.state.document.scroll_to_active_tab);
         assert_eq!(
             app.state
                 .url_tab

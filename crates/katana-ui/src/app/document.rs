@@ -49,8 +49,7 @@ impl DocumentOps for KatanaApp {
             .position(|d| d.path == path)
         {
             if activate {
-                self.state.document.active_doc_idx = Some(idx);
-                self.state.document.scroll_to_active_tab = true;
+                self.state.document.activate_and_reveal(idx);
                 self.reset_scroll_for_new_active_path(&previous_active_path, &path);
 
                 if let Some(loaded_doc) =
@@ -106,8 +105,8 @@ impl DocumentOps for KatanaApp {
         self.full_refresh_preview(&path, &src, false, concurrency);
         self.state.document.open_documents.push(doc);
         if activate {
-            self.state.document.active_doc_idx = Some(self.state.document.open_documents.len() - 1);
-            self.state.document.scroll_to_active_tab = true;
+            let index = self.state.document.open_documents.len() - 1;
+            self.state.document.activate_and_reveal(index);
             self.reset_scroll_for_new_active_path(&previous_active_path, &path);
             if search_open {
                 /* WHY: Refresh search matches only when activating a document.
