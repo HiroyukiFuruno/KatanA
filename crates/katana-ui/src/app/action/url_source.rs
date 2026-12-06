@@ -739,15 +739,7 @@ mod tests {
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false)?;
                     request_count += 1;
-                    let mut raw_request = vec![0; 2048];
-                    let read = stream.read(&mut raw_request)?;
-                    let path = parse_request_path(&String::from_utf8_lossy(&raw_request[..read]));
-                    if let Some(path) = &path {
-                        request_log
-                            .lock()
-                            .expect("request log mutex poisoned")
-                            .push(path.clone());
-                    }
+                    let path = read_logged_request(&mut stream, &request_log)?;
 
                     let path = path.unwrap_or_else(|| "/".to_string());
                     match path.as_str() {
@@ -820,15 +812,7 @@ mod tests {
     ) -> std::io::Result<()> {
         for _ in 0..2 {
             let (mut stream, _) = listener.accept()?;
-            let mut request = [0; 2048];
-            let read = stream.read(&mut request)?;
-            let path = parse_request_path(&String::from_utf8_lossy(&request[..read]));
-            if let Some(path) = &path {
-                request_log
-                    .lock()
-                    .expect("request log mutex poisoned")
-                    .push(path.clone());
-            }
+            let path = read_logged_request(&mut stream, &request_log)?;
             match path.as_deref() {
                 Some("/start") => {
                     write!(
@@ -863,6 +847,22 @@ mod tests {
             .next()
             .and_then(|request_line| request_line.split_whitespace().nth(1).map(str::to_string))
             .map(|path| path.split('?').next().unwrap_or_default().to_string())
+    }
+
+    fn read_logged_request(
+        stream: &mut TcpStream,
+        request_log: &RequestLog,
+    ) -> std::io::Result<Option<String>> {
+        let mut request = [0; 2048];
+        let read = stream.read(&mut request)?;
+        let path = parse_request_path(&String::from_utf8_lossy(&request[..read]));
+        if let Some(path) = &path {
+            request_log
+                .lock()
+                .expect("request log mutex poisoned")
+                .push(path.clone());
+        }
+        Ok(path)
     }
 
     fn serve_html(listener: TcpListener) -> std::io::Result<()> {
