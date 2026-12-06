@@ -2,7 +2,6 @@
 #![allow(dead_code)]
 use crate::app::*;
 use crate::shell::*;
-use katana_core::markdown::ExporterTrait;
 
 use crate::app::export_poll::ExportPoll;
 use crate::preview_pane::PreviewPane;
@@ -120,42 +119,23 @@ impl ExportOps for KatanaApp {
         doc_path: &std::path::Path,
     ) {
         let (is_available, tool_name) = {
-            let exporter: Box<dyn ExporterTrait> = match ext {
-                "pdf" => Box::new(katana_core::markdown::PdfExporter),
-                _ => Box::new(katana_core::markdown::ImageExporter),
-            };
+            let (exporter, _) = KatanaApp::tool_export_spec(ext);
             (exporter.is_available(), "native export runtime")
         };
 
         if !is_available {
-            let msg = crate::i18n::I18nOps::tf(
-                &crate::i18n::I18nOps::get().export.tool_missing,
-                &[("tool", tool_name), ("format", &ext.to_uppercase())],
-            );
-            self.state.layout.status_message = Some((msg, crate::app_state::StatusType::Error));
+            set_export_tool_missing(self, tool_name, ext);
             return;
         }
 
         let default_name = self.export_filename(doc_path, ext);
 
         if crate::shell_ui::ShellUiOps::is_headless() {
-            self.pending_dialog_action = Some(crate::app_state::AppAction::PickExportDocument {
-                doc_path: doc_path.to_path_buf(),
-                ext: ext.to_string(),
-                source: source.to_string(),
-            });
-            self.file_dialog.save_file();
+            defer_tool_export(self, source, ext, doc_path);
             return;
         }
 
-        let path_result = std::panic::catch_unwind(|| {
-            rfd::FileDialog::new()
-                .set_file_name(&default_name)
-                .add_filter(ext, &[ext])
-                .save_file()
-        });
-
-        match path_result {
+        match pick_export_path(&default_name, ext) {
             Ok(Some(output_path)) => {
                 crate::app::export_poll::ExportPoll::perform_tool_export(
                     self,
@@ -167,19 +147,40 @@ impl ExportOps for KatanaApp {
             }
             Ok(None) => {}
             Err(_) => {
-                self.pending_dialog_action =
-                    Some(crate::app_state::AppAction::PickExportDocument {
-                        doc_path: doc_path.to_path_buf(),
-                        ext: ext.to_string(),
-                        source: source.to_string(),
-                    });
-                self.file_dialog.save_file();
+                defer_tool_export(self, source, ext, doc_path);
             }
         }
     }
     fn poll_export(&mut self, ctx: &egui::Context) {
         ExportPoll::poll_export(self, ctx);
     }
+}
+
+fn set_export_tool_missing(app: &mut KatanaApp, tool: &str, ext: &str) {
+    let msg = crate::i18n::I18nOps::tf(
+        &crate::i18n::I18nOps::get().export.tool_missing,
+        &[("tool", tool), ("format", &ext.to_uppercase())],
+    );
+    app.state.layout.status_message = Some((msg, crate::app_state::StatusType::Error));
+}
+
+fn defer_tool_export(app: &mut KatanaApp, source: &str, ext: &str, doc_path: &std::path::Path) {
+    app.pending_dialog_action = Some(crate::app_state::AppAction::PickExportDocument {
+        doc_path: doc_path.to_path_buf(),
+        ext: ext.to_string(),
+        source: source.to_string(),
+    });
+    app.file_dialog.save_file();
+}
+
+fn pick_export_path(default_name: &str, ext: &str) -> Result<Option<std::path::PathBuf>, ()> {
+    std::panic::catch_unwind(|| {
+        rfd::FileDialog::new()
+            .set_file_name(default_name)
+            .add_filter(ext, &[ext])
+            .save_file()
+    })
+    .map_err(|_| ())
 }
 
 fn reject_html_export_if_needed(app: &mut KatanaApp, doc_path: &std::path::Path) -> bool {

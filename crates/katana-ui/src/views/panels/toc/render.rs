@@ -5,7 +5,23 @@ use eframe::egui;
 const TOC_ROW_HEIGHT: f32 = 24.0;
 const TOC_FONT_SIZE: f32 = 13.0;
 
+struct TocItemRenderResult {
+    response: egui::Response,
+    nested_scroll: Option<usize>,
+}
+
 impl<'a> TocPanel<'a> {
+    fn item_text(
+        item: &katana_core::markdown::outline::OutlineItem,
+        is_active: bool,
+    ) -> egui::RichText {
+        let mut text = egui::RichText::new(&item.text).size(TOC_FONT_SIZE);
+        if is_active || item.level == 1 {
+            text = text.strong();
+        }
+        text
+    }
+
     pub(crate) fn render_toc_item(
         &self,
         ui: &mut egui::Ui,
@@ -14,8 +30,6 @@ impl<'a> TocPanel<'a> {
     ) -> Option<usize> {
         let item = &ctx.items[*idx];
         let is_active = item.index == ctx.active_index;
-        let mut next_scroll = None;
-
         let start_idx = *idx;
         let mut end_idx = start_idx + 1;
         while end_idx < ctx.items.len() && ctx.items[end_idx].level > item.level {
@@ -23,25 +37,29 @@ impl<'a> TocPanel<'a> {
         }
         let has_children = end_idx > start_idx + 1;
 
-        if !has_children {
-            next_scroll = self.render_leaf_item(ui, ctx, item, is_active, idx, next_scroll);
+        let rendered = if !has_children {
+            self.render_leaf_item(ui, item, is_active, idx)
         } else {
-            next_scroll =
-                self.render_parent_item(ui, ctx, item, is_active, end_idx, idx, next_scroll);
-        }
+            self.render_parent_item(ui, ctx, item, is_active, end_idx, idx)
+        };
 
-        next_scroll
+        Self::scroll_active_item_into_view(
+            &rendered.response,
+            is_active,
+            ctx.auto_scroll_active_item,
+        );
+        rendered
+            .nested_scroll
+            .or_else(|| rendered.response.clicked().then_some(item.index))
     }
 
     fn render_leaf_item(
         &self,
         ui: &mut egui::Ui,
-        ctx: &TocRenderContext<'_>,
         item: &katana_core::markdown::outline::OutlineItem,
         is_active: bool,
         idx: &mut usize,
-        mut next_scroll: Option<usize>,
-    ) -> Option<usize> {
+    ) -> TocItemRenderResult {
         let id = ui.make_persistent_id(("toc_item", item.index));
         let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), TOC_ROW_HEIGHT));
         let response = ui
@@ -50,56 +68,18 @@ impl<'a> TocPanel<'a> {
 
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &item.text));
-
-        if response.clicked() {
-            next_scroll = Some(item.index);
+        if ui.is_rect_visible(rect) {
+            self.render_row_background(ui, rect, is_active, &response);
+            Self::render_leaf_label(ui, rect, item, is_active, response.hovered());
         }
-
-        Self::scroll_active_item_into_view(&response, is_active, ctx.auto_scroll_active_item);
-
-        if !ui.is_rect_visible(rect) {
-            *idx += 1;
-            return next_scroll;
-        }
-
-        self.render_row_background(ui, rect, is_active, &response);
-
-        let mut text = egui::RichText::new(&item.text).size(TOC_FONT_SIZE);
-        if is_active || item.level == 1 {
-            text = text.strong();
-        }
-
-        let font_id = egui::TextStyle::Body.resolve(ui.style());
-        let text_offset = ui.spacing().icon_width + ui.spacing().item_spacing.x;
-        let galley = egui::WidgetText::from(text).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Truncate),
-            rect.width() - text_offset,
-            font_id,
-        );
-
-        let text_pos = egui::pos2(
-            rect.min.x + text_offset,
-            rect.center().y - galley.size().y / 2.0,
-        );
-
-        let text_color = if is_active {
-            ui.visuals().selection.stroke.color
-        } else if response.hovered() {
-            ui.visuals().strong_text_color()
-        } else if item.level <= 2 {
-            ui.visuals().text_color()
-        } else {
-            ui.visuals().widgets.inactive.text_color()
-        };
-
-        ui.painter().galley(text_pos, galley, text_color);
         *idx += 1;
 
-        next_scroll
+        TocItemRenderResult {
+            response,
+            nested_scroll: None,
+        }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn render_parent_item(
         &self,
         ui: &mut egui::Ui,
@@ -108,23 +88,12 @@ impl<'a> TocPanel<'a> {
         is_active: bool,
         end_idx: usize,
         idx: &mut usize,
-        mut next_scroll: Option<usize>,
-    ) -> Option<usize> {
+    ) -> TocItemRenderResult {
         let id = ui.make_persistent_id(("toc", item.index));
-
-        let mut text = egui::RichText::new(&item.text).size(TOC_FONT_SIZE);
-        if is_active || item.level == 1 {
-            text = text.strong();
-        }
-
+        let text = Self::item_text(item, is_active);
         let mut inner_scroll = None;
         let accordion_response = crate::widgets::Accordion::new(id, text, |ui| {
-            *idx += 1;
-            while *idx < end_idx {
-                if let Some(scroll) = self.render_toc_item(ui, ctx, idx) {
-                    inner_scroll = Some(scroll);
-                }
-            }
+            self.render_parent_children(ui, ctx, end_idx, idx, &mut inner_scroll);
         })
         .primary(item.level <= 2)
         .icon_only_toggle(true)
@@ -135,26 +104,58 @@ impl<'a> TocPanel<'a> {
         .indent(TOC_INDENT_PER_LEVEL)
         .show(ui);
 
-        Self::scroll_active_item_into_view(
-            &accordion_response.response,
-            is_active,
-            ctx.auto_scroll_active_item,
-        );
-
-        /* WHY: Accordion header click handling. Extract click from header to enable jumping. */
-        if accordion_response.response.clicked() {
-            next_scroll = Some(item.index);
-        }
-
-        /* WHY: Assigning *idx = end_idx unconditionally prevents infinite loops when
-        animation out evaluates is_open() to false but still executes body up to end_idx. */
         *idx = end_idx;
-
-        if let Some(scroll) = inner_scroll {
-            next_scroll = Some(scroll);
+        TocItemRenderResult {
+            response: accordion_response.response,
+            nested_scroll: inner_scroll,
         }
+    }
 
-        next_scroll
+    fn render_parent_children(
+        &self,
+        ui: &mut egui::Ui,
+        ctx: &TocRenderContext<'_>,
+        end_idx: usize,
+        idx: &mut usize,
+        inner_scroll: &mut Option<usize>,
+    ) {
+        *idx += 1;
+        while *idx < end_idx {
+            if let Some(scroll) = self.render_toc_item(ui, ctx, idx) {
+                *inner_scroll = Some(scroll);
+            }
+        }
+    }
+
+    fn render_leaf_label(
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        item: &katana_core::markdown::outline::OutlineItem,
+        is_active: bool,
+        hovered: bool,
+    ) {
+        let font_id = egui::TextStyle::Body.resolve(ui.style());
+        let text_offset = ui.spacing().icon_width + ui.spacing().item_spacing.x;
+        let galley = egui::WidgetText::from(Self::item_text(item, is_active)).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            rect.width() - text_offset,
+            font_id,
+        );
+        let text_pos = egui::pos2(
+            rect.min.x + text_offset,
+            rect.center().y - galley.size().y / 2.0,
+        );
+        let text_color = if is_active {
+            ui.visuals().selection.stroke.color
+        } else if hovered {
+            ui.visuals().strong_text_color()
+        } else if item.level <= 2 {
+            ui.visuals().text_color()
+        } else {
+            ui.visuals().widgets.inactive.text_color()
+        };
+        ui.painter().galley(text_pos, galley, text_color);
     }
 
     fn render_row_background(
