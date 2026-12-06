@@ -21,15 +21,20 @@ fn test_is_newer_version() {
 }
 
 #[test]
-fn test_update_manager_and_state() {
+fn test_update_manager_initial_state() {
     let target = std::path::PathBuf::from("/Applications/KatanA.app");
-    let mut manager = UpdateManager::new("0.6.4".to_string(), target.clone());
+    let manager = UpdateManager::new("0.6.4".to_string(), target.clone());
 
     assert_eq!(manager.current_version, "0.6.4");
     assert_eq!(manager.target_app_path, target);
     assert!(matches!(manager.state, UpdateState::Idle));
-
     assert!(manager.should_check_for_updates());
+}
+
+#[test]
+fn test_update_manager_configuration() {
+    let target = std::path::PathBuf::from("/Applications/KatanA.app");
+    let mut manager = UpdateManager::new("0.6.4".to_string(), target);
 
     manager.set_api_url_override("http://localhost".to_string());
     assert_eq!(
@@ -39,6 +44,13 @@ fn test_update_manager_and_state() {
 
     manager.set_check_interval(std::time::Duration::from_secs(3600));
     assert_eq!(manager.check_interval, std::time::Duration::from_secs(3600));
+}
+
+#[test]
+fn test_update_manager_state_transitions() {
+    let target = std::path::PathBuf::from("/Applications/KatanA.app");
+    let mut manager = UpdateManager::new("0.6.4".to_string(), target);
+    manager.set_check_interval(std::time::Duration::from_secs(3600));
 
     manager.transition_to(UpdateState::Checking);
     assert!(matches!(manager.state, UpdateState::Checking));
