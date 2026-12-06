@@ -145,6 +145,7 @@ info "14/14 Validating OpenSpec task completion..."
 # WHY（日本語）: v0.22.42のdocument-fidelityはpost-変更名のため、版番号globだけでは公開前必須受入を見落とす。
 EVIDENCE_PYTHON_ENV="tmp/release-evidence-python"
 bash scripts/release/prepare-evidence-python.sh
+"$EVIDENCE_PYTHON_ENV/bin/python" -B scripts/release/test_prepare_evidence_python.py
 "$EVIDENCE_PYTHON_ENV/bin/python" scripts/release/test-document-fidelity-release-gate.py
 "$EVIDENCE_PYTHON_ENV/bin/python" scripts/release/test-document-fidelity-divergence.py
 "$EVIDENCE_PYTHON_ENV/bin/python" scripts/release/test-document-fidelity-acceptance-evidence.py

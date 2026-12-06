@@ -133,6 +133,30 @@ def verify_post_publication_artifact_route(workflow: str) -> None:
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_audit_configuration_alone_does_not_trigger_publication(self):
+        workflow = (ROOT / ".github/workflows/build-and-release.yml").read_text()
+        ignored = workflow.split("    paths-ignore:\n", 1)[1].split("  push:\n", 1)[0]
+        self.assertIn("      - 'deny.toml'\n", ignored)
+        self.assertNotIn("      - 'Cargo.lock'\n", ignored)
+
+    def test_publication_identity_runs_for_attempted_publication_only(self):
+        workflow = (ROOT / ".github/workflows/release-readiness.yml").read_text()
+        admission = workflow.split("      - name: Check whether publication was attempted\n", 1)[1].split("      - name: Install publication identity tools\n", 1)[0]
+        expression = re.search(r"--jq '([^']+)'", admission).group(1)
+        self.assertIn("/attempts/$BUILD_ATTEMPT/jobs", admission)
+        for conclusion, expected in (("success", 1), ("failure", 1), ("skipped", 0)):
+            payload = {"jobs": [{"name": "Publish Release", "steps": [{"name": "Create or Update GitHub Release", "status": "completed", "conclusion": conclusion}]}]}
+            result = subprocess.run(["jq", expression], input=json.dumps(payload), capture_output=True, text=True, check=True)
+            self.assertEqual(int(result.stdout), expected)
+        skipped_job = {"jobs": [{"name": "Publish Release", "conclusion": "skipped", "steps": []}]}
+        result = subprocess.run(["jq", expression], input=json.dumps(skipped_job), capture_output=True, text=True, check=True)
+        self.assertEqual(int(result.stdout), 0)
+        for payload in ({"jobs": []}, {"jobs": [{"name": "Publish Release", "conclusion": "failure", "steps": []}]}):
+            result = subprocess.run(["jq", expression], input=json.dumps(payload), capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertIn("if: steps.publication.outputs.attempted == 'true'", workflow)
+        self.assertIn("if: always() && steps.publication.outputs.attempted == 'true'", workflow)
+
     def test_homebrew_cask_generator_emits_current_declarative_dsl(self) -> None:
         updater_source = ROOT / "scripts/release/update-homebrew.sh"
         with tempfile.TemporaryDirectory(prefix="katana-homebrew-generator-") as temporary:
