@@ -14,20 +14,25 @@ fn html_source(source_url: &str) -> FetchedUrlSource {
     })
 }
 
-fn pending_request(
-    response_rx: std::sync::mpsc::Receiver<Result<FetchedUrlSource, HtmlSourceError>>,
+fn enqueue_pending_request(
+    app: &mut crate::shell::KatanaApp,
     target: PathBuf,
     source_url: &str,
-) -> PendingUrlRequest {
-    PendingUrlRequest {
-        response_rx,
-        target_document: Some(target),
-        source_url: source_url.to_owned(),
-        order: None,
-        selection_owner: None,
-        deadline: std::time::Instant::now()
-            + std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS),
-    }
+) -> std::sync::mpsc::Sender<Result<FetchedUrlSource, HtmlSourceError>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.state
+        .url_tab
+        .pending_url_requests
+        .push_back(PendingUrlRequest {
+            response_rx: receiver,
+            target_document: Some(target),
+            source_url: source_url.to_owned(),
+            order: None,
+            selection_owner: None,
+            deadline: std::time::Instant::now()
+                + std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS),
+        });
+    sender
 }
 
 #[test]
@@ -47,24 +52,8 @@ fn queued_binary_responses_follow_clean_target_migration() {
             .push(Document::new(html_path.clone(), "html"));
         let first_url = format!("https://example.test/first.{}", first_format.extension());
         let second_url = format!("https://example.test/second.{}", format.extension());
-        let (first_sender, first_receiver) = std::sync::mpsc::channel();
-        let (second_sender, second_receiver) = std::sync::mpsc::channel();
-        app.state
-            .url_tab
-            .pending_url_requests
-            .push_back(pending_request(
-                first_receiver,
-                html_path.clone(),
-                &first_url,
-            ));
-        app.state
-            .url_tab
-            .pending_url_requests
-            .push_back(pending_request(
-                second_receiver,
-                html_path.clone(),
-                &second_url,
-            ));
+        let first_sender = enqueue_pending_request(&mut app, html_path.clone(), &first_url);
+        let second_sender = enqueue_pending_request(&mut app, html_path.clone(), &second_url);
         first_sender
             .send(Ok(source_at(first_format, &first_url)))
             .expect("first response");
@@ -107,20 +96,8 @@ fn queued_html_response_migrates_binary_target_back_to_html_identity() {
     app.state.document.open_documents.push(original);
     let first_url = "https://example.test/first.pdf";
     let second_url = "https://example.test/second.html";
-    let (first_sender, first_receiver) = std::sync::mpsc::channel();
-    let (second_sender, second_receiver) = std::sync::mpsc::channel();
-    app.state
-        .url_tab
-        .pending_url_requests
-        .push_back(pending_request(
-            first_receiver,
-            html_path.clone(),
-            first_url,
-        ));
-    app.state
-        .url_tab
-        .pending_url_requests
-        .push_back(pending_request(second_receiver, html_path, second_url));
+    let first_sender = enqueue_pending_request(&mut app, html_path.clone(), first_url);
+    let second_sender = enqueue_pending_request(&mut app, html_path, second_url);
     first_sender
         .send(Ok(source_at(BinaryDocumentFormat::Pdf, first_url)))
         .expect("first response");
@@ -165,24 +142,13 @@ fn closing_migrated_target_cancels_retargeted_pending_request() {
         .document
         .open_documents
         .push(Document::new(html_path.clone(), "html"));
-    let (first_sender, first_receiver) = std::sync::mpsc::channel();
-    let (_second_sender, second_receiver) = std::sync::mpsc::channel();
-    app.state
-        .url_tab
-        .pending_url_requests
-        .push_back(pending_request(
-            first_receiver,
-            html_path.clone(),
-            "https://example.test/first.pdf",
-        ));
-    app.state
-        .url_tab
-        .pending_url_requests
-        .push_back(pending_request(
-            second_receiver,
-            html_path,
-            "https://example.test/second.pdf",
-        ));
+    let first_sender = enqueue_pending_request(
+        &mut app,
+        html_path.clone(),
+        "https://example.test/first.pdf",
+    );
+    let _second_sender =
+        enqueue_pending_request(&mut app, html_path, "https://example.test/second.pdf");
     first_sender
         .send(Ok(source_at(
             BinaryDocumentFormat::Pdf,
@@ -218,15 +184,11 @@ fn preserved_dirty_or_collision_target_does_not_retarget_pending_request() {
                 .open_documents
                 .push(Document::new(target, "preserved collision"));
         }
-        let (_sender, receiver) = std::sync::mpsc::channel();
-        app.state
-            .url_tab
-            .pending_url_requests
-            .push_back(pending_request(
-                receiver,
-                html_path.clone(),
-                "https://example.test/pending.pdf",
-            ));
+        let _sender = enqueue_pending_request(
+            &mut app,
+            html_path.clone(),
+            "https://example.test/pending.pdf",
+        );
 
         app.apply_fetched_url_source(source(BinaryDocumentFormat::Pdf), Some(html_path.clone()));
 
