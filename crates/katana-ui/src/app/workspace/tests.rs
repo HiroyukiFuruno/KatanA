@@ -3,6 +3,19 @@ use crate::state::document::TabGroup;
 
 mod url_request_generation_tests;
 
+fn workspace_tab_app() -> crate::shell::KatanaApp {
+    let mut state = crate::app_state::AppState::new(
+        Default::default(),
+        Default::default(),
+        katana_platform::SettingsService::default(),
+        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+    );
+    state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
+        katana_platform::workspace::InMemoryWorkspaceRepository::default(),
+    ));
+    crate::shell::KatanaApp::new(state)
+}
+
 #[test]
 fn test_v2() {
     let state = WorkspaceTabSessionV2 {
@@ -104,6 +117,42 @@ fn workspace_tab_policy_closes_last_active_workspace() {
 
     assert!(result.open_tabs.is_empty());
     assert!(result.active_workspace.is_none());
+}
+
+#[test]
+fn closing_non_active_workspace_persists_tabs_without_transition() {
+    let mut app = workspace_tab_app();
+    app.state.global_workspace.state_mut().open_workspace_tabs =
+        vec!["/work/a".into(), "/work/b".into()];
+    app.state.global_workspace.state_mut().active_workspace = Some("/work/a".into());
+
+    tabs::handle_close_workspace_tab(&mut app, "/work/b".into());
+
+    let state = app.state.global_workspace.state();
+    assert_eq!(state.open_workspace_tabs, vec!["/work/a"]);
+    assert_eq!(state.active_workspace.as_deref(), Some("/work/a"));
+    assert_eq!(app.pending_action, crate::app_state::AppAction::None);
+}
+
+#[test]
+fn closing_last_active_workspace_persists_empty_state_and_closes() {
+    let mut app = workspace_tab_app();
+    let settings = app.state.config.settings.settings_mut();
+    settings.workspace.last_workspace = Some("/work/a".into());
+    app.state.global_workspace.state_mut().open_workspace_tabs = vec!["/work/a".into()];
+    app.state.global_workspace.state_mut().active_workspace = Some("/work/a".into());
+
+    tabs::handle_close_workspace_tab(&mut app, "/work/a".into());
+
+    let state = app.state.global_workspace.state();
+    assert!(state.open_workspace_tabs.is_empty());
+    assert!(state.active_workspace.is_none());
+    let settings = app.state.config.settings.settings();
+    assert!(settings.workspace.last_workspace.is_none());
+    assert_eq!(
+        app.pending_action,
+        crate::app_state::AppAction::CloseWorkspace
+    );
 }
 
 #[test]
