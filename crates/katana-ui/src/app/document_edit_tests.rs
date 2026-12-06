@@ -1,40 +1,19 @@
-use std::sync::Arc;
-
+use super::diff_review_test_support::{
+    apply_batch_fixes, apply_single_fix, batch_fix, document_fixture, document_pair_fixture,
+    line_fix, make_app,
+};
 use crate::app::{ActionOps, DocumentOps};
 use crate::app_action::AppAction;
-use crate::shell::KatanaApp;
-use katana_markdown_linter::rules::markdown::DiagnosticFix;
 use katana_platform::DiffViewMode;
-
-fn make_app() -> KatanaApp {
-    let state = crate::app_state::AppState::new(
-        katana_core::ai::AiProviderRegistry::new(),
-        katana_core::plugin::PluginRegistry::new(),
-        katana_platform::SettingsService::default(),
-        Arc::new(katana_platform::InMemoryCacheService::default()),
-    );
-    KatanaApp::new(state)
-}
 
 #[test]
 fn lint_fix_opens_review_before_changing_active_file() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
 
     app.handle_select_document(path.clone(), true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "beta".to_string(),
-        }]),
-    );
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "beta"));
 
     let doc = app
         .state
@@ -59,21 +38,10 @@ fn lint_fix_opens_review_before_changing_active_file() {
 fn lint_fix_reject_keeps_active_file_unchanged() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
 
     app.handle_select_document(path, true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "beta".to_string(),
-        }]),
-    );
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "beta"));
     app.process_action(&ctx, AppAction::RejectCurrentDiffReviewFile);
 
     let doc = app
@@ -88,39 +56,16 @@ fn lint_fix_reject_keeps_active_file_unchanged() {
 fn lint_fix_for_files_applies_only_accepted_files() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let first_path = dir.path().join("first.md");
-    let second_path = dir.path().join("second.md");
-    std::fs::write(&first_path, "alpha\n").expect("first fixture must be written");
-    std::fs::write(&second_path, "gamma\n").expect("second fixture must be written");
+    let (_dir, first_path, second_path) = document_pair_fixture("alpha\n", "gamma\n");
 
     app.handle_select_document(first_path.clone(), true);
-    app.process_action(
+    apply_batch_fixes(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![
-            crate::app_action::LintFixBatch {
-                path: first_path.clone(),
-                fixes: vec![DiagnosticFix {
-                    start_line: 1,
-                    start_column: 1,
-                    end_line: 1,
-                    end_column: 6,
-                    replacement: "beta".to_string(),
-                }],
-                source: None,
-            },
-            crate::app_action::LintFixBatch {
-                path: second_path.clone(),
-                fixes: vec![DiagnosticFix {
-                    start_line: 1,
-                    start_column: 1,
-                    end_line: 1,
-                    end_column: 6,
-                    replacement: "delta".to_string(),
-                }],
-                source: None,
-            },
-        ]),
+        vec![
+            batch_fix(first_path.clone(), line_fix(1, 6, "beta"), None),
+            batch_fix(second_path.clone(), line_fix(1, 6, "delta"), None),
+        ],
     );
 
     app.process_action(&ctx, AppAction::ConfirmCurrentDiffReviewFile);
@@ -142,9 +87,7 @@ fn lint_fix_for_files_applies_only_accepted_files() {
 fn lint_fix_review_uses_setting_without_persisting_temporary_mode() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
     app.state
         .config
         .settings
@@ -153,16 +96,7 @@ fn lint_fix_review_uses_setting_without_persisting_temporary_mode() {
         .diff_view_mode = DiffViewMode::Inline;
 
     app.handle_select_document(path, true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "beta".to_string(),
-        }]),
-    );
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "beta"));
 
     let review = app
         .state
@@ -183,10 +117,8 @@ fn lint_fix_review_uses_setting_without_persisting_temporary_mode() {
 fn lint_fix_review_uses_convergent_linter_fix_for_md022_batch() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
+    let (_dir, path) = document_fixture("Text\n# A\n# B\nText\n");
     let source = "Text\n# A\n# B\nText\n";
-    std::fs::write(&path, source).expect("fixture must be written");
     app.handle_select_document(path.clone(), true);
 
     let fixes =
@@ -213,39 +145,16 @@ fn lint_fix_review_uses_convergent_linter_fix_for_md022_batch() {
 fn lint_fix_reject_all_keeps_all_files_unchanged() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let first_path = dir.path().join("first.md");
-    let second_path = dir.path().join("second.md");
-    std::fs::write(&first_path, "alpha\n").expect("first fixture must be written");
-    std::fs::write(&second_path, "gamma\n").expect("second fixture must be written");
+    let (_dir, first_path, second_path) = document_pair_fixture("alpha\n", "gamma\n");
 
     app.handle_select_document(first_path.clone(), true);
-    app.process_action(
+    apply_batch_fixes(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![
-            crate::app_action::LintFixBatch {
-                path: first_path.clone(),
-                fixes: vec![katana_markdown_linter::rules::markdown::DiagnosticFix {
-                    start_line: 1,
-                    start_column: 1,
-                    end_line: 1,
-                    end_column: 6,
-                    replacement: "beta".to_string(),
-                }],
-                source: None,
-            },
-            crate::app_action::LintFixBatch {
-                path: second_path.clone(),
-                fixes: vec![katana_markdown_linter::rules::markdown::DiagnosticFix {
-                    start_line: 1,
-                    start_column: 1,
-                    end_line: 1,
-                    end_column: 6,
-                    replacement: "delta".to_string(),
-                }],
-                source: None,
-            },
-        ]),
+        vec![
+            batch_fix(first_path.clone(), line_fix(1, 6, "beta"), None),
+            batch_fix(second_path.clone(), line_fix(1, 6, "delta"), None),
+        ],
     );
 
     app.process_action(&ctx, AppAction::RejectAllDiffReviewFiles);

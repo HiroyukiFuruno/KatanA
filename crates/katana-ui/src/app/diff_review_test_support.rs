@@ -18,9 +18,24 @@ pub(super) fn make_app() -> KatanaApp {
 
 pub(super) fn document_fixture(source: &str) -> (TempDir, PathBuf) {
     let directory = tempfile::tempdir().expect("tempdir must be created");
-    let path = directory.path().join("doc.md");
-    std::fs::write(&path, source).expect("fixture must be written");
+    let path = write_document(&directory, "doc.md", source);
     (directory, path)
+}
+
+pub(super) fn document_pair_fixture(
+    first_source: &str,
+    second_source: &str,
+) -> (TempDir, PathBuf, PathBuf) {
+    let directory = tempfile::tempdir().expect("tempdir must be created");
+    let first = write_document(&directory, "first.md", first_source);
+    let second = write_document(&directory, "second.md", second_source);
+    (directory, first, second)
+}
+
+fn write_document(directory: &TempDir, name: &str, source: &str) -> PathBuf {
+    let path = directory.path().join(name);
+    std::fs::write(&path, source).expect("fixture must be written");
+    path
 }
 
 pub(super) fn line_fix(line: usize, end_column: usize, replacement: &str) -> DiagnosticFix {
@@ -56,4 +71,20 @@ pub(super) fn apply_batch_fix(
             source: source.map(str::to_owned),
         }]),
     );
+}
+
+pub(super) fn batch_fix(path: PathBuf, fix: DiagnosticFix, source: Option<&str>) -> LintFixBatch {
+    LintFixBatch {
+        path,
+        fixes: vec![fix],
+        source: source.map(str::to_owned),
+    }
+}
+
+pub(super) fn apply_batch_fixes(
+    app: &mut KatanaApp,
+    ctx: &eframe::egui::Context,
+    batches: Vec<LintFixBatch>,
+) {
+    app.process_action(ctx, AppAction::ApplyLintFixesForFiles(batches));
 }
