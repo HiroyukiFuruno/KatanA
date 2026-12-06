@@ -83,22 +83,11 @@ fn compact_metadata_preserves_localized_aliases_attributes_and_classification() 
     }
     let left = face_metadata(&original_face).unwrap();
     let right = face_metadata(&compact_face).unwrap();
-    assert_eq!(
-        (
-            left.family,
-            left.weight,
-            left.bold,
-            left.italic,
-            left.monospaced
-        ),
-        (
-            right.family,
-            right.weight,
-            right.bold,
-            right.italic,
-            right.monospaced
-        )
-    );
+    assert_eq!(left.family, right.family);
+    assert_eq!(left.weight, right.weight);
+    assert_eq!(left.bold, right.bold);
+    assert_eq!(left.italic, right.italic);
+    assert_eq!(left.monospaced, right.monospaced);
 }
 
 #[test]
