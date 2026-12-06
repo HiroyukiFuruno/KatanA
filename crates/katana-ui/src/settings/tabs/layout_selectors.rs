@@ -2,117 +2,75 @@ use super::types::LayoutTabOps;
 use eframe::egui;
 use katana_platform::{PaneOrder, SplitDirection};
 
+pub(super) fn render_binary_selector<T, F>(
+    ui: &mut egui::Ui,
+    state: &mut crate::app_state::AppState,
+    title: String,
+    current: T,
+    options: [(T, String); 2],
+    set_value: F,
+) where
+    T: Copy + PartialEq,
+    F: Fn(&mut crate::app_state::AppState, T),
+{
+    ui.label(title);
+    crate::widgets::AlignCenter::new()
+        .shrink_to_fit(true)
+        .content(|ui| {
+            for (value, label) in options {
+                if ui
+                    .add(
+                        egui::Button::selectable(current == value, label).frame_when_inactive(true),
+                    )
+                    .clicked()
+                    && current != value
+                {
+                    set_value(state, value);
+                    let _ = state.config.try_save_settings();
+                }
+            }
+        })
+        .show(ui);
+}
+
 impl LayoutTabOps {
     pub(crate) fn render_split_direction_selector(
         ui: &mut egui::Ui,
         state: &mut crate::app_state::AppState,
     ) {
-        ui.label(
-            crate::i18n::I18nOps::get()
-                .settings
-                .layout
-                .split_direction
-                .clone(),
+        let layout = &crate::i18n::I18nOps::get().settings.layout;
+        render_binary_selector(
+            ui,
+            state,
+            layout.split_direction.clone(),
+            state.config.settings.settings().layout.split_direction,
+            [
+                (SplitDirection::Horizontal, layout.horizontal.clone()),
+                (SplitDirection::Vertical, layout.vertical.clone()),
+            ],
+            |state, value| state.config.settings.settings_mut().layout.split_direction = value,
         );
-        crate::widgets::AlignCenter::new()
-            .shrink_to_fit(true)
-            .content(|ui| {
-                let current = state.config.settings.settings().layout.split_direction;
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == SplitDirection::Horizontal,
-                            crate::i18n::I18nOps::get()
-                                .settings
-                                .layout
-                                .horizontal
-                                .clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != SplitDirection::Horizontal
-                {
-                    state.config.settings.settings_mut().layout.split_direction =
-                        SplitDirection::Horizontal;
-                    let _ = state.config.try_save_settings();
-                }
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == SplitDirection::Vertical,
-                            crate::i18n::I18nOps::get().settings.layout.vertical.clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != SplitDirection::Vertical
-                {
-                    state.config.settings.settings_mut().layout.split_direction =
-                        SplitDirection::Vertical;
-                    let _ = state.config.try_save_settings();
-                }
-            })
-            .show(ui);
     }
 
     pub(crate) fn render_pane_order_selector(
         ui: &mut egui::Ui,
         state: &mut crate::app_state::AppState,
     ) {
-        ui.label(
-            crate::i18n::I18nOps::get()
-                .settings
-                .layout
-                .pane_order
-                .clone(),
+        let layout = &crate::i18n::I18nOps::get().settings.layout;
+        render_binary_selector(
+            ui,
+            state,
+            layout.pane_order.clone(),
+            state.config.settings.settings().layout.pane_order,
+            [
+                (PaneOrder::EditorFirst, layout.editor_first.clone()),
+                (PaneOrder::PreviewFirst, layout.preview_first.clone()),
+            ],
+            |state, value| state.config.settings.settings_mut().layout.pane_order = value,
         );
-        crate::widgets::AlignCenter::new()
-            .shrink_to_fit(true)
-            .content(|ui| {
-                let current = state.config.settings.settings().layout.pane_order;
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == PaneOrder::EditorFirst,
-                            crate::i18n::I18nOps::get()
-                                .settings
-                                .layout
-                                .editor_first
-                                .clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != PaneOrder::EditorFirst
-                {
-                    state.config.settings.settings_mut().layout.pane_order = PaneOrder::EditorFirst;
-                    let _ = state.config.try_save_settings();
-                }
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == PaneOrder::PreviewFirst,
-                            crate::i18n::I18nOps::get()
-                                .settings
-                                .layout
-                                .preview_first
-                                .clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != PaneOrder::PreviewFirst
-                {
-                    state.config.settings.settings_mut().layout.pane_order =
-                        PaneOrder::PreviewFirst;
-                    let _ = state.config.try_save_settings();
-                }
-            })
-            .show(ui);
     }
 }
+
+#[cfg(test)]
+#[path = "layout_selectors_tests.rs"]
+mod tests;
