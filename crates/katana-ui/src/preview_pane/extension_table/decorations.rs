@@ -5,19 +5,6 @@ const TABLE_HEADER_ALPHA: f32 = 0.3;
 pub(crate) struct KatanaTableDecorations;
 
 impl KatanaTableDecorations {
-    /* WHY: 文字より先に予約すると背景が同じ座標系の背面に描画される。 */
-    pub(crate) fn reserve_backgrounds(
-        ui: &Ui,
-        row_count: usize,
-    ) -> (Option<ShapeIdx>, Vec<(usize, ShapeIdx)>) {
-        let header = Some(ui.painter().add(Shape::Noop));
-        let rows = (0..row_count)
-            .filter(|row| row % 2 == 1)
-            .map(|row| (row, ui.painter().add(Shape::Noop)))
-            .collect();
-        (header, rows)
-    }
-
     fn header_fill_rect(frame_rect: Rect, header_bounds: (f32, f32), num_rows: usize) -> Rect {
         let (_, header_bottom) = header_bounds;
         let bottom = if num_rows == 0 {
@@ -109,18 +96,6 @@ impl KatanaTableDecorations {
 mod tests {
     use super::*;
     use egui::{Context, pos2, vec2};
-
-    #[test]
-    fn background_slots_cover_header_and_alternating_rows() {
-        let ctx = Context::default();
-        let ui = Ui::new(ctx, egui::Id::new("backgrounds"), egui::UiBuilder::new());
-        let (header, rows) = KatanaTableDecorations::reserve_backgrounds(&ui, 5);
-        assert!(header.is_some());
-        assert_eq!(
-            rows.iter().map(|(row, _)| *row).collect::<Vec<_>>(),
-            vec![1, 3]
-        );
-    }
 
     #[test]
     fn test_draw_decorations_basic() {

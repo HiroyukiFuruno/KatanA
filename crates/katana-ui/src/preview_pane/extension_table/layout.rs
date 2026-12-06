@@ -38,13 +38,6 @@ impl TableLayoutCalculator {
         }
     }
 
-    /* WHY: 横スクロール時だけ表示範囲に収め、通常時は枠の実座標を保つ。 */
-    pub(crate) fn clip_overflow(rect: &mut egui::Rect, visible: egui::Rect) {
-        if rect.width() > visible.width() {
-            *rect = egui::Rect::from_min_size(rect.min, egui::vec2(visible.width(), rect.height()));
-        }
-    }
-
     /* WHY: Counts the maximum character width needed for each column by scanning
      * header + body spans. Matches pulldown.rs reference (line 1690-1704). */
     pub(crate) fn calculate_col_max_chars(table_data: &Table<'_>, num_cols: usize) -> Vec<usize> {
@@ -142,19 +135,6 @@ impl TableLayoutCalculator {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wide_frame_is_clipped_but_narrow_frame_keeps_its_geometry() {
-        let visible = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 200.0));
-        let mut narrow = egui::Rect::from_min_size(egui::pos2(5.0, 10.0), egui::vec2(80.0, 30.0));
-        let original = narrow;
-        TableLayoutCalculator::clip_overflow(&mut narrow, visible);
-        assert_eq!(narrow, original);
-        let mut wide = egui::Rect::from_min_size(egui::pos2(5.0, 10.0), egui::vec2(150.0, 30.0));
-        TableLayoutCalculator::clip_overflow(&mut wide, visible);
-        assert_eq!(wide.min, egui::pos2(5.0, 10.0));
-        assert_eq!(wide.size(), egui::vec2(100.0, 30.0));
-    }
 
     #[test]
     fn frame_uses_measured_column_pitch() {

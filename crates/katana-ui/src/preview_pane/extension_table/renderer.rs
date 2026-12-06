@@ -95,8 +95,16 @@ impl KatanaTableRenderer {
                                     bottom: 0,
                                 })
                                 .show(inner_ui, |grid_ui| {
-                            let (header_bg_idx, row_bg_indices) =
-                                KatanaTableDecorations::reserve_backgrounds(grid_ui, table_data.rows.len());
+                            /* WHY: Create placeholders for backgrounds BEFORE grid rendering,
+                            so they are drawn behind the text in the same coordinate space. */
+                            let header_bg_idx = Some(grid_ui.painter().add(egui::Shape::Noop));
+                            let mut row_bg_indices = Vec::new();
+                            for row_idx in 0..table_data.rows.len() {
+                                if row_idx % 2 == 1 {
+                                    row_bg_indices
+                                        .push((row_idx, grid_ui.painter().add(egui::Shape::Noop)));
+                                }
+                            }
 
                             let mut header_bounds = None;
                             let mut header_bottom_y = None;
@@ -190,7 +198,16 @@ impl KatanaTableRenderer {
                         });
 
                 let mut out_res = scroll_output.inner;
-                TableLayoutCalculator::clip_overflow(&mut out_res.rect, constrained_ui.clip_rect());
+                /* WHY: Clamp only for wide tables (horizontal scroll). For normal tables,
+                 * preserve the actual frame rect so table_hook.rs highlight matches the
+                 * drawn border rect used by draw_decorations exactly. */
+                let visible_rect = constrained_ui.clip_rect();
+                if out_res.rect.width() > visible_rect.width() {
+                    out_res.rect = egui::Rect::from_min_size(
+                        out_res.rect.min,
+                        egui::vec2(visible_rect.width(), out_res.rect.height()),
+                    );
+                }
                 constrained_ui.add_space(TABLE_OUTER_MARGIN);
                 out_res
             },
