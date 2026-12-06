@@ -1,14 +1,14 @@
 mod document;
+mod local_file;
 mod poll;
 mod request;
 
 #[cfg(test)]
 mod request_poll_tests;
 
-use super::file_open::FileOpenOps;
-use crate::app::url_source::{ValidatedHttpUrl, ValidatedLocalHtmlUrl};
+use crate::app::url_source::ValidatedHttpUrl;
 use crate::shell::KatanaApp;
-use crate::state::{HtmlSource, HtmlSourceError};
+use crate::state::HtmlSourceError;
 
 const URL_DOCUMENT_PREFIX: &str = "Katana://URL";
 const URL_SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -28,69 +28,6 @@ impl KatanaApp {
         };
 
         self.fetch_html_url(ctx, url, None);
-    }
-
-    fn open_local_html_url(&mut self, input: &str) {
-        let source = match ValidatedLocalHtmlUrl::parse(input) {
-            Ok(source) => source,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
-                return;
-            }
-        };
-        let path = match source.path().canonicalize() {
-            Ok(path) => path,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::LocalFile {
-                    url: source.as_str().to_string(),
-                    reason: error.to_string(),
-                });
-                return;
-            }
-        };
-        if !FileOpenOps::is_openable_file(self, &path) {
-            self.fail_html_source(HtmlSourceError::LocalFile {
-                url: source.as_str().to_string(),
-                reason: "path is not an openable file".to_string(),
-            });
-            return;
-        }
-
-        let canonical_url = match source.canonical_url_for(&path) {
-            Ok(url) => url,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
-                return;
-            }
-        };
-        if katana_core::workspace::TreeEntry::path_is_document(&path) {
-            self.state.url_tab.cancel_pending_url_requests();
-            self.state.url_tab.input = canonical_url;
-            FileOpenOps::open_in_current_workspace(self, path);
-            self.state.layout.status_message = None;
-            return;
-        }
-        let raw_html = match std::fs::read_to_string(&path) {
-            Ok(raw_html) => raw_html,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::LocalFile {
-                    url: canonical_url,
-                    reason: error.to_string(),
-                });
-                return;
-            }
-        };
-        self.state.url_tab.cancel_pending_url_requests();
-        self.state.url_tab.open_source(
-            HtmlSource {
-                raw_html,
-                source_url: canonical_url.clone(),
-                origin: canonical_url,
-            },
-            path.clone(),
-        );
-        FileOpenOps::open_in_current_workspace(self, path);
-        self.state.layout.status_message = None;
     }
 }
 
