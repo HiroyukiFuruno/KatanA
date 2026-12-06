@@ -98,14 +98,7 @@ impl FrameStrokeVisitor {
                     return false;
                 }
                 syn::Expr::Path(path) => {
-                    let path_str = path
-                        .path
-                        .segments
-                        .iter()
-                        .map(|s| s.ident.to_string())
-                        .collect::<Vec<_>>()
-                        .join("::");
-                    return path_str.contains("Frame");
+                    return Self::path_contains_frame(&path.path);
                 }
                 syn::Expr::Field(field) => {
                     /* WHY: Frame::NONE and .frame are sentinel field accesses indicating a Frame builder start. */
@@ -119,19 +112,21 @@ impl FrameStrokeVisitor {
                 }
                 syn::Expr::Call(call) => {
                     if let syn::Expr::Path(path) = &*call.func {
-                        let path_str = path
-                            .path
-                            .segments
-                            .iter()
-                            .map(|s| s.ident.to_string())
-                            .collect::<Vec<_>>()
-                            .join("::");
-                        return path_str.contains("Frame");
+                        return Self::path_contains_frame(&path.path);
                     }
                     return false;
                 }
                 _ => return false,
             }
         }
+    }
+
+    fn path_contains_frame(path: &syn::Path) -> bool {
+        path.segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect::<Vec<_>>()
+            .join("::")
+            .contains("Frame")
     }
 }
