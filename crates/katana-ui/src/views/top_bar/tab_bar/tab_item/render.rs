@@ -1,6 +1,7 @@
 /* WHY: Specialized logic for tab item rendering to maintain UI modularity and architectural clarity. */
 
 use crate::views::top_bar::tab_bar::tab_item::TabItem;
+use crate::views::top_bar::tab_close_button::TabCloseButton;
 use eframe::egui;
 
 const TAB_MIN_TITLE_WIDTH: f32 = 48.0;
@@ -110,28 +111,16 @@ impl<'a> TabItem<'a> {
         } else {
             crate::Icon::Close
         };
-        let icon_rect = egui::Rect::from_center_size(
-            close_rect.center(),
-            crate::icon::IconSize::Small.to_vec2(),
-        );
-        ui.put(icon_rect, icon.ui_image(ui, crate::icon::IconSize::Small));
-        let response = ui
-            .interact(
-                close_rect,
-                egui::Id::new("document_tab_close_button")
-                    .with(self.idx)
-                    .with(self.doc.path.to_string_lossy().to_string()),
-                egui::Sense::click(),
-            )
-            .on_hover_text(self.close_button_label());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                ui.is_enabled(),
-                self.close_button_label(),
-            )
-        });
-        Some(response)
+        Some(TabCloseButton::render(
+            ui,
+            close_rect,
+            egui::Id::new("document_tab_close_button")
+                .with(self.idx)
+                .with(self.doc.path.to_string_lossy().to_string()),
+            icon,
+            self.close_button_label(),
+            true,
+        ))
     }
 
     fn close_button_label(&self) -> String {
