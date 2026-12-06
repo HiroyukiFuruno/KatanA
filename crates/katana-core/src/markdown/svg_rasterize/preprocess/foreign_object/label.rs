@@ -8,10 +8,6 @@ pub(super) fn to_svg_text(fragment: &str) -> Option<String> {
         return None;
     }
 
-    let x = parse_number_attr(&element, "x").unwrap_or(0.0);
-    let y = parse_number_attr(&element, "y").unwrap_or(0.0);
-    let width = parse_number_attr(&element, "width").unwrap_or(0.0);
-    let height = parse_number_attr(&element, "height").unwrap_or(0.0);
     let font_size = find_style_property(&element, "font-size")
         .as_deref()
         .and_then(parse_leading_number)
@@ -21,16 +17,7 @@ pub(super) fn to_svg_text(fragment: &str) -> Option<String> {
         .or_else(|| find_attr_recursive(&element, "fill").map(ToString::to_string))
         .unwrap_or_else(|| "currentColor".to_string());
     let text_anchor = resolve_text_anchor(&element);
-    let text_x = match text_anchor {
-        "middle" => x + (width / 2.0),
-        "end" => x + width,
-        _ => x,
-    };
-    let text_y = if height > 0.0 {
-        y + (height / 2.0) + (font_size * FOREIGN_OBJECT_BASELINE_OFFSET_RATIO)
-    } else {
-        y + font_size
-    };
+    let (text_x, text_y) = resolve_text_position(&element, text_anchor, font_size);
 
     Some(format!(
         r#"<text x="{x}" y="{y}" fill="{fill}" font-size="{font_size}" text-anchor="{anchor}">{label}</text>"#,
@@ -41,6 +28,28 @@ pub(super) fn to_svg_text(fragment: &str) -> Option<String> {
         anchor = text_anchor,
         label = escape_xml_text(&label),
     ))
+}
+
+fn resolve_text_position(
+    element: &xmltree::Element,
+    text_anchor: &str,
+    font_size: f32,
+) -> (f32, f32) {
+    let x = parse_number_attr(element, "x").unwrap_or(0.0);
+    let y = parse_number_attr(element, "y").unwrap_or(0.0);
+    let width = parse_number_attr(element, "width").unwrap_or(0.0);
+    let height = parse_number_attr(element, "height").unwrap_or(0.0);
+    let text_x = match text_anchor {
+        "middle" => x + (width / 2.0),
+        "end" => x + width,
+        _ => x,
+    };
+    let text_y = if height > 0.0 {
+        y + (height / 2.0) + (font_size * FOREIGN_OBJECT_BASELINE_OFFSET_RATIO)
+    } else {
+        y + font_size
+    };
+    (text_x, text_y)
 }
 
 fn normalized_text_content(element: &xmltree::Element) -> String {
