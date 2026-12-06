@@ -38,36 +38,25 @@ fn test_search_workspace_empty_query() {
 fn test_search_workspace_options() {
     let dir = tempdir().unwrap();
     let md_path = dir.path().join("options.md");
-    let mut md = File::create(&md_path).unwrap();
-    writeln!(md, "Apple banana cherry").unwrap();
-    writeln!(md, "apple Pie").unwrap();
+    std::fs::write(&md_path, "Apple banana cherry\napple Pie\n").unwrap();
 
     let ws = crate::Workspace::new(
         dir.path().to_path_buf(),
-        vec![crate::workspace::TreeEntry::File {
-            path: md_path.clone(),
-        }],
+        vec![crate::workspace::TreeEntry::File { path: md_path }],
     );
 
-    /* WHY: Default: case-insensitive */
-    let res = WorkspaceSearchOps::search_workspace(&ws, "apple", false, false, false, 10);
-    assert_eq!(res.len(), 2);
-
-    /* WHY: Match case: only lowercase */
-    let res_case = WorkspaceSearchOps::search_workspace(&ws, "apple", true, false, false, 10);
-    assert_eq!(res_case.len(), 1);
-
-    /* WHY: Match word: full word */
-    let res_word = WorkspaceSearchOps::search_workspace(&ws, "apple", false, true, false, 10);
-    assert_eq!(res_word.len(), 2);
-
-    /* WHY: Use regex: with word boundaries */
-    let res_re = WorkspaceSearchOps::search_workspace(&ws, "A.*e", false, false, true, 10);
-    assert_eq!(res_re.len(), 2);
-
-    /* WHY: Use regex + match word */
-    let res_re_word = WorkspaceSearchOps::search_workspace(&ws, "Pie", false, true, true, 10);
-    assert_eq!(res_re_word.len(), 1);
+    let cases = [
+        ("default", "apple", false, false, false, 2),
+        ("case", "apple", true, false, false, 1),
+        ("word", "apple", false, true, false, 2),
+        ("regex", "A.*e", false, false, true, 2),
+        ("regex + word", "Pie", false, true, true, 1),
+    ];
+    for (name, query, match_case, match_word, use_regex, expected) in cases {
+        let result =
+            WorkspaceSearchOps::search_workspace(&ws, query, match_case, match_word, use_regex, 10);
+        assert_eq!(result.len(), expected, "{name} search case");
+    }
 }
 
 #[test]
