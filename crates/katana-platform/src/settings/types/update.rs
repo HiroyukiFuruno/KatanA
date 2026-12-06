@@ -75,42 +75,25 @@ impl UpdateInterval {
     }
 
     pub const fn as_duration(self) -> Option<Duration> {
-        match self {
-            Self::Never => None,
-            Self::FiveMinutes => Some(Duration::from_secs(
-                UPDATE_INTERVAL_5_MIN * SECONDS_PER_MINUTE,
-            )),
-            Self::FifteenMinutes => Some(Duration::from_secs(
-                UPDATE_INTERVAL_15_MIN * SECONDS_PER_MINUTE,
-            )),
-            Self::ThirtyMinutes => Some(Duration::from_secs(
-                UPDATE_INTERVAL_30_MIN * SECONDS_PER_MINUTE,
-            )),
-            Self::OneHour => Some(Duration::from_secs(
-                UPDATE_INTERVAL_1_HOUR * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::ThreeHours => Some(Duration::from_secs(
-                UPDATE_INTERVAL_3_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::SixHours => Some(Duration::from_secs(
-                UPDATE_INTERVAL_6_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::EightHours => Some(Duration::from_secs(
-                UPDATE_INTERVAL_8_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::TwelveHours => Some(Duration::from_secs(
-                UPDATE_INTERVAL_12_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::Daily => Some(Duration::from_secs(
-                UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::Weekly => Some(Duration::from_secs(
-                UPDATE_INTERVAL_7_DAYS * UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-            Self::Monthly => Some(Duration::from_secs(
-                UPDATE_INTERVAL_30_DAYS * UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES,
-            )),
-        }
+        let minutes = match self {
+            Self::Never => return None,
+            Self::FiveMinutes => UPDATE_INTERVAL_5_MIN,
+            Self::FifteenMinutes => UPDATE_INTERVAL_15_MIN,
+            Self::ThirtyMinutes => UPDATE_INTERVAL_30_MIN,
+            Self::OneHour => UPDATE_INTERVAL_1_HOUR * UPDATE_INTERVAL_60_MINUTES,
+            Self::ThreeHours => UPDATE_INTERVAL_3_HOURS * UPDATE_INTERVAL_60_MINUTES,
+            Self::SixHours => UPDATE_INTERVAL_6_HOURS * UPDATE_INTERVAL_60_MINUTES,
+            Self::EightHours => UPDATE_INTERVAL_8_HOURS * UPDATE_INTERVAL_60_MINUTES,
+            Self::TwelveHours => UPDATE_INTERVAL_12_HOURS * UPDATE_INTERVAL_60_MINUTES,
+            Self::Daily => UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES,
+            Self::Weekly => {
+                UPDATE_INTERVAL_7_DAYS * UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES
+            }
+            Self::Monthly => {
+                UPDATE_INTERVAL_30_DAYS * UPDATE_INTERVAL_24_HOURS * UPDATE_INTERVAL_60_MINUTES
+            }
+        };
+        Some(Duration::from_secs(minutes * SECONDS_PER_MINUTE))
     }
 
     pub const fn as_pulldown_label(self) -> &'static str {
@@ -148,4 +131,35 @@ pub struct UpdateSettings {
     Used to determine whether to show the release notes after an update. */
     #[serde(default)]
     pub previous_app_version: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UpdateInterval;
+    use std::time::Duration;
+
+    #[test]
+    fn update_intervals_match_their_named_durations() {
+        let cases = [
+            (UpdateInterval::Never, None),
+            (UpdateInterval::FiveMinutes, Some(300)),
+            (UpdateInterval::FifteenMinutes, Some(900)),
+            (UpdateInterval::ThirtyMinutes, Some(1800)),
+            (UpdateInterval::OneHour, Some(3600)),
+            (UpdateInterval::ThreeHours, Some(10800)),
+            (UpdateInterval::SixHours, Some(21600)),
+            (UpdateInterval::EightHours, Some(28800)),
+            (UpdateInterval::TwelveHours, Some(43200)),
+            (UpdateInterval::Daily, Some(86400)),
+            (UpdateInterval::Weekly, Some(604800)),
+            (UpdateInterval::Monthly, Some(2592000)),
+        ];
+        for (interval, seconds) in cases {
+            assert_eq!(
+                interval.as_duration(),
+                seconds.map(Duration::from_secs),
+                "{interval:?}"
+            );
+        }
+    }
 }
