@@ -1,41 +1,19 @@
-use std::sync::Arc;
-
+use super::diff_review_test_support::{apply_batch_fix, document_fixture, line_fix, make_app};
 use crate::app::{ActionOps, DocumentOps};
 use crate::app_action::AppAction;
-use crate::shell::KatanaApp;
-use katana_markdown_linter::rules::markdown::DiagnosticFix;
-
-fn make_app() -> KatanaApp {
-    let state = crate::app_state::AppState::new(
-        katana_core::ai::AiProviderRegistry::new(),
-        katana_core::plugin::PluginRegistry::new(),
-        katana_platform::SettingsService::default(),
-        Arc::new(katana_platform::InMemoryCacheService::default()),
-    );
-    KatanaApp::new(state)
-}
 
 #[test]
 fn lint_fix_batch_source_is_used_for_review_content() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "disk\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("disk\n");
 
-    app.process_action(
+    apply_batch_fix(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 1,
-                start_column: 1,
-                end_line: 1,
-                end_column: 7,
-                replacement: "fixed".to_string(),
-            }],
-            source: Some("source\n".to_string()),
-        }]),
+        path.clone(),
+        line_fix(1, 7, "fixed"),
+        Some("source\n"),
     );
 
     let review = app
@@ -52,28 +30,19 @@ fn lint_fix_batch_source_is_used_for_review_content() {
 fn lint_fix_bulk_uses_batch_source_for_unloaded_open_document() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "disk\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("disk\n");
     app.state
         .document
         .open_documents
         .push(katana_core::document::Document::new_empty(&path));
     app.state.document.active_doc_idx = Some(0);
 
-    app.process_action(
+    apply_batch_fix(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 2,
-                start_column: 1,
-                end_line: 2,
-                end_column: 7,
-                replacement: "fixed".to_string(),
-            }],
-            source: Some("first\nsecond\n".to_string()),
-        }]),
+        path.clone(),
+        line_fix(2, 7, "fixed"),
+        Some("first\nsecond\n"),
     );
 
     let review = app
@@ -90,28 +59,19 @@ fn lint_fix_bulk_uses_batch_source_for_unloaded_open_document() {
 fn lint_fix_bulk_applies_unloaded_open_document_after_loading_content() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "first\nsecond\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("first\nsecond\n");
     app.state
         .document
         .open_documents
         .push(katana_core::document::Document::new_empty(&path));
     app.state.document.active_doc_idx = Some(0);
 
-    app.process_action(
+    apply_batch_fix(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 2,
-                start_column: 1,
-                end_line: 2,
-                end_column: 7,
-                replacement: "fixed".to_string(),
-            }],
-            source: Some("first\nsecond\n".to_string()),
-        }]),
+        path.clone(),
+        line_fix(2, 7, "fixed"),
+        Some("first\nsecond\n"),
     );
     app.process_action(&ctx, AppAction::ConfirmCurrentDiffReviewFile);
 
@@ -127,24 +87,15 @@ fn lint_fix_bulk_applies_unloaded_open_document_after_loading_content() {
 fn lint_fix_bulk_prefers_open_document_over_stale_batch_source() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "gamma\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("gamma\n");
 
     app.handle_select_document(path.clone(), true);
-    app.process_action(
+    apply_batch_fix(
+        &mut app,
         &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 1,
-                start_column: 1,
-                end_line: 1,
-                end_column: 6,
-                replacement: "delta".to_string(),
-            }],
-            source: Some("alpha\n".to_string()),
-        }]),
+        path.clone(),
+        line_fix(1, 6, "delta"),
+        Some("alpha\n"),
     );
 
     let review = app

@@ -6,6 +6,8 @@ mod diff_review_apply_helpers;
 mod diff_review_reopen_tests;
 #[cfg(test)]
 mod diff_review_source_tests;
+#[cfg(test)]
+pub(super) mod diff_review_test_support;
 pub mod doc_close;
 pub mod doc_search;
 pub mod document;
