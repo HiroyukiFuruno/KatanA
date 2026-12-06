@@ -63,6 +63,36 @@ fn direct_view_tools_dispatch_remains_available_for_markdown_documents() {
 }
 
 #[test]
+fn split_options_follow_document_availability() {
+    use katana_platform::{PaneOrder, SplitDirection};
+
+    for (path, allowed) in [("report.html", false), ("readme.md", true)] {
+        let mut app = app_with_active_path(path);
+        app.state
+            .set_active_split_direction(SplitDirection::Horizontal);
+        app.state.set_active_pane_order(PaneOrder::EditorFirst);
+        app.state.scroll.sync_override = None;
+        let ctx = egui::Context::default();
+        for action in [
+            AppAction::SetSplitDirection(SplitDirection::Vertical),
+            AppAction::SetPaneOrder(PaneOrder::PreviewFirst),
+            AppAction::ToggleScrollSync(true),
+        ] {
+            app.dispatch_secondary(&ctx, action);
+        }
+        assert_eq!(
+            app.state.active_split_direction() == SplitDirection::Vertical,
+            allowed
+        );
+        assert_eq!(
+            app.state.active_pane_order() == PaneOrder::PreviewFirst,
+            allowed
+        );
+        assert_eq!(app.state.scroll.sync_override, allowed.then_some(true));
+    }
+}
+
+#[test]
 fn direct_set_view_mode_rejects_split_and_code_only_for_html_and_office_documents() {
     for path in [
         "report.html",
