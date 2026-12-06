@@ -3,7 +3,7 @@ use super::{
 };
 
 #[test]
-fn build_detects_removed_and_added_lines() {
+fn build_detects_removed_and_added_lines_in_inline_rows() {
     let model = DiffModelOps::build("alpha\nbeta\ngamma\n", "alpha\nbravo\ngamma\n");
 
     assert_eq!(model.inline_rows.len(), 4);
@@ -27,6 +27,12 @@ fn build_detects_removed_and_added_lines() {
     assert!(
         matches!(&model.inline_rows[3], InlineDiffRow::Collapsed(block) if block.line_count == 2)
     );
+}
+
+#[test]
+fn build_detects_removed_and_added_lines_in_split_rows_and_stats() {
+    let model = DiffModelOps::build("alpha\nbeta\ngamma\n", "alpha\nbravo\ngamma\n");
+
     assert_eq!(model.stats.added_count, 1);
     assert_eq!(model.stats.removed_count, 1);
     assert_eq!(
