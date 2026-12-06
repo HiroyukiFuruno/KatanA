@@ -4,6 +4,8 @@ use crate::shell::*;
 
 use super::closed_preview_memory;
 
+const CHANGELOG_PATH: &str = concat!("Katana://ChangeLog v", env!("CARGO_PKG_VERSION"));
+
 pub(crate) trait ActionOps {
     fn take_action(&mut self) -> AppAction;
     fn handle_toggle_task_list(&mut self, global_index: usize, new_state: char);
@@ -123,8 +125,7 @@ impl ActionOps for KatanaApp {
         self.changelog_rx = Some(rx);
         crate::changelog::ChangelogOps::fetch_changelog(&lang, current_version, previous, tx);
         tracing::info!("Triggered ShowReleaseNotes background fetch.");
-        let virtual_path =
-            std::path::PathBuf::from(format!("Katana://ChangeLog v{}", env!("CARGO_PKG_VERSION")));
+        let virtual_path = std::path::PathBuf::from(CHANGELOG_PATH);
         if !self
             .state
             .document
@@ -149,10 +150,7 @@ impl ActionOps for KatanaApp {
         match event {
             crate::changelog::ChangelogEvent::Success(sections) => {
                 self.changelog_sections = sections;
-                let virtual_path = std::path::PathBuf::from(format!(
-                    "Katana://ChangeLog v{}",
-                    env!("CARGO_PKG_VERSION")
-                ));
+                let virtual_path = std::path::PathBuf::from(CHANGELOG_PATH);
                 if let Some(pos) = self
                     .state
                     .document
