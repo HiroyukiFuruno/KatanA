@@ -27,10 +27,24 @@ impl LinkTarget {
     }
 
     pub fn tooltip_text(&self) -> String {
+        self.href()
+    }
+
+    fn href(&self) -> String {
         match self {
             Self::External(url) => url.clone(),
             Self::InternalFile(path) => path.to_string_lossy().into_owned(),
             Self::Anchor(anchor) => format!("#{anchor}"),
+        }
+    }
+}
+
+impl TextAlign {
+    fn html_attribute(self) -> &'static str {
+        match self {
+            Self::Left => r#" align="left""#,
+            Self::Center => r#" align="center""#,
+            Self::Right => r#" align="right""#,
         }
     }
 }
@@ -69,11 +83,7 @@ impl HtmlNode {
                     html.push_str(&format!(r#"<img src="{src}" alt="{alt}">"#));
                 }
                 Self::Link { target, children } => {
-                    let href = match target {
-                        LinkTarget::External(url) => url.clone(),
-                        LinkTarget::InternalFile(path) => path.to_string_lossy().into_owned(),
-                        LinkTarget::Anchor(anchor) => format!("#{anchor}"),
-                    };
+                    let href = target.href();
                     html.push_str(&format!(r#"<a href="{href}">"#));
                     html.push_str(&Self::render_to_html(children));
                     html.push_str("</a>");
@@ -83,25 +93,13 @@ impl HtmlNode {
                     align,
                     children,
                 } => {
-                    let align_attr = align
-                        .map(|a| match a {
-                            TextAlign::Left => r#" align="left""#,
-                            TextAlign::Center => r#" align="center""#,
-                            TextAlign::Right => r#" align="right""#,
-                        })
-                        .unwrap_or("");
+                    let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
                     html.push_str(&format!("<h{level}{align_attr}>"));
                     html.push_str(&Self::render_to_html(children));
                     html.push_str(&format!("</h{level}>"));
                 }
                 Self::Paragraph { align, children } => {
-                    let align_attr = align
-                        .map(|a| match a {
-                            TextAlign::Left => r#" align="left""#,
-                            TextAlign::Center => r#" align="center""#,
-                            TextAlign::Right => r#" align="right""#,
-                        })
-                        .unwrap_or("");
+                    let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
                     html.push_str(&format!("<p{align_attr}>"));
                     html.push_str(&Self::render_to_html(children));
                     html.push_str("</p>");
@@ -250,6 +248,56 @@ mod tests {
             rows: vec![vec![vec![HtmlNode::Text("katana".into())]]],
         };
         assert_eq!(node.display_mode(), DisplayMode::Block);
+    }
+
+    #[test]
+    fn aligned_headings_and_paragraphs_use_the_same_attribute() {
+        for (align, attribute) in [
+            (None, ""),
+            (Some(TextAlign::Left), " align=\"left\""),
+            (Some(TextAlign::Center), " align=\"center\""),
+            (Some(TextAlign::Right), " align=\"right\""),
+        ] {
+            let nodes = vec![
+                HtmlNode::Heading {
+                    level: 2,
+                    align,
+                    children: vec![HtmlNode::Text("title".into())],
+                },
+                HtmlNode::Paragraph {
+                    align,
+                    children: vec![HtmlNode::Text("body".into())],
+                },
+            ];
+            assert_eq!(
+                HtmlNode::render_to_html(&nodes),
+                format!("<h2{attribute}>title</h2><p{attribute}>body</p>")
+            );
+        }
+    }
+
+    #[test]
+    fn links_render_external_internal_and_anchor_targets() {
+        for (target, expected) in [
+            (
+                LinkTarget::External("https://example.com".into()),
+                "https://example.com",
+            ),
+            (
+                LinkTarget::InternalFile(PathBuf::from("document.md")),
+                "document.md",
+            ),
+            (LinkTarget::Anchor("section".into()), "#section"),
+        ] {
+            let nodes = [HtmlNode::Link {
+                target,
+                children: vec![HtmlNode::Text("link".into())],
+            }];
+            assert_eq!(
+                HtmlNode::render_to_html(&nodes),
+                format!("<a href=\"{expected}\">link</a>")
+            );
+        }
     }
 
     #[test]
