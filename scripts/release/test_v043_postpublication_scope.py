@@ -12,6 +12,14 @@ def pull_request_trigger(content):
     if content.count(b"\n  pull_request:\n") != 1 or content.count(b"\n  push:\n") != 1:
         raise ValueError("release trigger is missing or duplicated")
     return content.split(b"\n  pull_request:\n", 1)[1].split(b"\n  push:\n", 1)[0]
+
+
+def allowed_release_trigger(baseline, current):
+    original = pull_request_trigger(baseline)
+    updated = original.replace(b"    paths-ignore:\n", b"    paths-ignore:\n      - 'deny.toml'\n", 1)
+    return pull_request_trigger(current) in (original, updated)
+
+
 BASE = {policy.ACTIVE + name for name in ("tasks.md", "proposal.md", "evidence/original.json")}
 TASKS = "- [x] 1.1 implemented\n- [x] 8.4 merged\n- [ ] 8.5 publication\n- [ ] 8.6 archive\n"
 
@@ -91,7 +99,7 @@ class ScopePolicyTest(unittest.TestCase):
         for content in (current, (ROOT / path).read_bytes()):
             self.assertEqual(content.count(b"\njobs:"), 1)
             self.assertEqual(baseline.count(b"\njobs:"), 1)
-            self.assertEqual(pull_request_trigger(content), pull_request_trigger(baseline))
+            self.assertTrue(allowed_release_trigger(baseline, content))
         block = baseline.decode().split("paths-ignore:", 1)[1].split("  push:", 1)[0]
         for prefix in ("openspec/**", "evidence/**", "scripts/**", ".github/**"):
             self.assertIn(f"- '{prefix}'", block)
@@ -104,9 +112,12 @@ class ScopePolicyTest(unittest.TestCase):
         baseline = b"name: release\non:\n  pull_request:\n    types: [closed]\n    paths-ignore:\n      - 'openspec/**'\n  push:\n    tags: [v*]\n  workflow_dispatch:\n    inputs:\n      version: {}\n"
         added = baseline.replace(b"      version: {}", b"      cleanup_remote: {}\n      version: {}")
         self.assertEqual(pull_request_trigger(baseline), pull_request_trigger(added))
+        ignored_audit = baseline.replace(b"    paths-ignore:\n", b"    paths-ignore:\n      - 'deny.toml'\n")
+        self.assertTrue(allowed_release_trigger(baseline, ignored_audit))
         for changed in (baseline.replace(b"'openspec/**'", b"'source/**'"),
-                        baseline.replace(b"types: [closed]", b"types: [opened]")):
-            self.assertNotEqual(pull_request_trigger(baseline), pull_request_trigger(changed))
+                        baseline.replace(b"types: [closed]", b"types: [opened]"),
+                        ignored_audit.replace(b"'openspec/**'", b"'source/**'")):
+            self.assertFalse(allowed_release_trigger(baseline, changed))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y \
     libdbus-1-dev \
     fonts-dejavu-core \
     curl \
+    ca-certificates \
     python3 \
     procps \
     && rm -rf /var/lib/apt/lists/*
