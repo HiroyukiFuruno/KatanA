@@ -3,6 +3,26 @@ use comrak::nodes::NodeValue;
 use comrak::{Arena, Options, parse_document};
 
 #[test]
+fn both_outline_parsers_assign_heading_indices_and_anchors() {
+    let source = "# First\n\n## Second\n";
+    let kmm = MarkdownOutlineOps::extract_with_kmm(source).expect("KMM parse");
+    let comrak = MarkdownOutlineOps::extract_with_comrak(source);
+    for (outline, anchors) in [kmm, comrak] {
+        assert_eq!(
+            outline.iter().map(|item| item.index).collect::<Vec<_>>(),
+            [0, 1]
+        );
+        assert_eq!(
+            anchors
+                .iter()
+                .filter(|anchor| anchor.kind == AnchorKind::Heading)
+                .count(),
+            2
+        );
+    }
+}
+
+#[test]
 fn test_extract_outline_with_line_breaks() {
     let md = "Heading\nwith softbreak\n=======\n\nHeading  \nwith linebreak\n-------";
     let outline = MarkdownOutlineOps::extract_outline(md).0;
