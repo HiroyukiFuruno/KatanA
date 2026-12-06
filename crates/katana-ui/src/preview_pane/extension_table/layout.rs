@@ -8,6 +8,36 @@ const GUARANTEED_MIN_WIDTH: f32 = 40.0;
 pub(crate) struct TableLayoutCalculator;
 
 impl TableLayoutCalculator {
+    pub(crate) fn has_uniform_widths(widths: &[f32]) -> bool {
+        widths
+            .windows(2)
+            .all(|pair| (pair[0] - pair[1]).abs() < f32::EPSILON)
+    }
+
+    /* WHY: 描画済みセルの位置に枠を合わせ、余白による境界線のずれを防ぐ。 */
+    pub(crate) fn align_frame_to_columns(
+        rect: &mut egui::Rect,
+        widths: &[f32],
+        boundaries: &[f32],
+        spacing: f32,
+    ) {
+        if widths.len() <= 1
+            || boundaries.len() != widths.len() - 1
+            || !Self::has_uniform_widths(widths)
+        {
+            return;
+        }
+        let first = boundaries[0];
+        let interval = boundaries
+            .get(1)
+            .map(|boundary| *boundary - first)
+            .unwrap_or(widths[0] + spacing);
+        if interval > 0.0 {
+            rect.min.x = first - interval;
+            rect.max.x = boundaries[boundaries.len() - 1] + interval;
+        }
+    }
+
     /* WHY: Counts the maximum character width needed for each column by scanning
      * header + body spans. Matches pulldown.rs reference (line 1690-1704). */
     pub(crate) fn calculate_col_max_chars(table_data: &Table<'_>, num_cols: usize) -> Vec<usize> {
@@ -105,6 +135,31 @@ impl TableLayoutCalculator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_uses_measured_column_pitch() {
+        let original = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(500.0, 20.0));
+        let mut rect = original;
+        TableLayoutCalculator::align_frame_to_columns(
+            &mut rect,
+            &[86.0, 86.0, 86.0],
+            &[110.0, 210.0],
+            14.0,
+        );
+        assert_eq!((rect.min.x, rect.max.x), (10.0, 310.0));
+        let mut rect = original;
+        TableLayoutCalculator::align_frame_to_columns(&mut rect, &[86.0, 86.0], &[110.0], 14.0);
+        assert_eq!((rect.min.x, rect.max.x), (10.0, 210.0));
+        for (widths, boundaries) in [
+            (&[86.0, 87.0][..], &[110.0][..]),
+            (&[86.0][..], &[][..]),
+            (&[86.0, 86.0][..], &[][..]),
+        ] {
+            let mut rect = original;
+            TableLayoutCalculator::align_frame_to_columns(&mut rect, widths, boundaries, 14.0);
+            assert_eq!(rect, original);
+        }
+    }
 
     #[test]
     fn test_compute_alloc_widths_even_split() {
