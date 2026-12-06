@@ -29,32 +29,30 @@ impl SvgRasterizeOps {
         let compatible_svg = Self::preprocess_for_rasterizer(svg_text);
         let tree = usvg::Tree::from_str(&compatible_svg, &opts)
             .map_err(|e| SvgRasterizeError::ParseFailed(e.to_string()))?;
-        let size = tree.size();
-        let display_width = size.width();
-        let display_height = size.height();
-        let effective_scale = effective_scale(display_width, display_height, scale);
-        let width = ((display_width * effective_scale).ceil() as u32).max(1);
-        let height = ((display_height * effective_scale).ceil() as u32).max(1);
-        /* WHY: `Pixmap::new` is always `Some` because `max(1)` guarantees width/height >= 1. */
-        let mut pixmap =
-            Pixmap::new(width, height).expect("BUG: width/height >= 1 guaranteed by max(1)");
-        /* WHY: Start with a transparent canvas. Each diagram renderer is responsible
-        for setting the correct background via the DiagramColorPreset:
-          - PlantUML: `skinparam backgroundColor transparent`
-          - DrawIo:   SVG has no background rect — transparent by default
-          - Mermaid:  emits SVG with theme-managed transparent background
-        The transparent base lets diagram content blend naturally with the
-        host application's dark/light theme. */
-        let transform = tiny_skia::Transform::from_scale(effective_scale, effective_scale);
-        render(&tree, transform, &mut pixmap.as_mut());
-        Ok(RasterizedSvg::new(
-            width,
-            height,
-            display_width,
-            display_height,
-            pixmap.take(),
-        ))
+        Ok(render_tree(&tree, scale))
     }
+}
+
+fn render_tree(tree: &usvg::Tree, scale: f32) -> RasterizedSvg {
+    let size = tree.size();
+    let display_width = size.width();
+    let display_height = size.height();
+    let effective_scale = effective_scale(display_width, display_height, scale);
+    let width = ((display_width * effective_scale).ceil() as u32).max(1);
+    let height = ((display_height * effective_scale).ceil() as u32).max(1);
+    /* WHY: `Pixmap::new` is always `Some` because `max(1)` guarantees width/height >= 1. */
+    let mut pixmap =
+        Pixmap::new(width, height).expect("BUG: width/height >= 1 guaranteed by max(1)");
+    /* WHY: Start with a transparent canvas. Each diagram renderer is responsible
+    for setting the correct background via the DiagramColorPreset:
+      - PlantUML: `skinparam backgroundColor transparent`
+      - DrawIo:   SVG has no background rect — transparent by default
+      - Mermaid:  emits SVG with theme-managed transparent background
+    The transparent base lets diagram content blend naturally with the
+    host application's dark/light theme. */
+    let transform = tiny_skia::Transform::from_scale(effective_scale, effective_scale);
+    render(tree, transform, &mut pixmap.as_mut());
+    RasterizedSvg::new(width, height, display_width, display_height, pixmap.take())
 }
 
 fn font_db() -> std::sync::Arc<usvg::fontdb::Database> {
