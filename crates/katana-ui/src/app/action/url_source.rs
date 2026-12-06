@@ -255,7 +255,11 @@ mod tests {
             directory.path(),
             Vec::new(),
         ));
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/stale.html",
+            None,
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         sender.send(Ok(crate::state::FetchedUrlSource::Html(
             crate::state::HtmlSource {
                 raw_html: "<p>stale remote response</p>".to_string(),
@@ -266,14 +270,7 @@ mod tests {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: "https://example.test/stale.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
 
         app.handle_open_url(&ctx, "ftp://example.test/index.html".to_string());
@@ -321,19 +318,16 @@ mod tests {
             Some((_, crate::app_state::StatusType::Error))
         ));
 
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/disconnected.pdf",
+            None,
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         drop(sender);
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: "https://example.test/disconnected.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.poll_url_source(&ctx);
         assert!(matches!(
             app.state.url_tab.last_error,
@@ -345,19 +339,12 @@ mod tests {
     fn expired_document_request_reports_source_url_and_recovers_loading_state() {
         let ctx = egui::Context::default();
         let mut app = app();
-        let (_sender, receiver) = std::sync::mpsc::channel();
         let source_url = "https://example.test/slow.pdf";
+        let (_sender, pending_request) = pending_url_request(source_url, None, Instant::now());
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: source_url.to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now(),
-            });
+            .push_back(pending_request);
         app.state.url_tab.input = source_url.to_string();
         app.state.url_tab.is_loading = true;
 
@@ -393,18 +380,15 @@ mod tests {
             .open_documents
             .push(Document::new(target.clone(), "original"));
         app.state.document.active_doc_idx = Some(0);
-        let (_sender, receiver) = std::sync::mpsc::channel();
+        let (_sender, pending_request) = pending_url_request(
+            "https://example.test/target.html",
+            Some(target),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target),
-                source_url: "https://example.test/target.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
 
         app.process_action(&ctx, AppAction::ForceCloseDocument(0));
@@ -430,18 +414,15 @@ mod tests {
         app.state.document.open_documents[0].is_dirty = true;
         app.state.document.active_doc_idx = Some(0);
         for target_document in [Some(target), None] {
-            let (_sender, receiver) = std::sync::mpsc::channel();
+            let (_sender, pending_request) = pending_url_request(
+                "https://example.test/pending.html",
+                target_document,
+                Instant::now() + URL_SOURCE_TIMEOUT,
+            );
             app.state
                 .url_tab
                 .pending_url_requests
-                .push_back(crate::state::PendingUrlRequest {
-                    response_rx: receiver,
-                    target_document,
-                    source_url: "https://example.test/pending.html".to_string(),
-                    order: None,
-                    selection_owner: None,
-                    deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-                });
+                .push_back(pending_request);
         }
         app.state.url_tab.is_loading = true;
 
@@ -477,18 +458,15 @@ mod tests {
             .open_documents
             .push(Document::new(target.clone(), "old generation"));
         app.state.document.active_doc_idx = Some(0);
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/old.html",
+            Some(target.clone()),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target.clone()),
-                source_url: "https://example.test/old.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
         app.process_action(&ctx, AppAction::ForceCloseDocument(0));
         app.state
@@ -503,7 +481,11 @@ mod tests {
                 origin: "https://example.test/old.html".to_string(),
             },
         )));
-        let (error_sender, error_receiver) = std::sync::mpsc::channel();
+        let (error_sender, error_request) = pending_url_request(
+            "https://example.test/closed-error.pdf",
+            Some(std::path::PathBuf::from("closed-error.html")),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         let _ = error_sender.send(Err(crate::state::HtmlSourceError::Timeout {
             url: "https://example.test/closed-error.pdf".to_string(),
             seconds: URL_SOURCE_TIMEOUT.as_secs(),
@@ -511,26 +493,16 @@ mod tests {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: error_receiver,
-                target_document: Some(std::path::PathBuf::from("closed-error.html")),
-                source_url: "https://example.test/closed-error.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
-        let (_timeout_sender, timeout_receiver) = std::sync::mpsc::channel();
+            .push_back(error_request);
+        let (_timeout_sender, timeout_request) = pending_url_request(
+            "https://example.test/closed-timeout.pdf",
+            Some(std::path::PathBuf::from("closed-timeout.html")),
+            Instant::now(),
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: timeout_receiver,
-                target_document: Some(std::path::PathBuf::from("closed-timeout.html")),
-                source_url: "https://example.test/closed-timeout.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now(),
-            });
+            .push_back(timeout_request);
 
         app.poll_url_source(&ctx);
 
@@ -548,18 +520,15 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = app();
         let target = std::path::PathBuf::from("closed.html");
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/closed.html",
+            Some(target),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target),
-                source_url: "https://example.test/closed.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
         let _ = sender.send(Ok(crate::state::FetchedUrlSource::Html(
             crate::state::HtmlSource {
@@ -665,6 +634,30 @@ mod tests {
     type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
     type RequestLog = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
     type LoggedTestServer = (String, RequestLog, thread::JoinHandle<std::io::Result<()>>);
+
+    fn pending_url_request(
+        source_url: &str,
+        target_document: Option<std::path::PathBuf>,
+        deadline: Instant,
+    ) -> (
+        std::sync::mpsc::Sender<
+            Result<crate::state::FetchedUrlSource, crate::state::HtmlSourceError>,
+        >,
+        crate::state::PendingUrlRequest,
+    ) {
+        let (sender, response_rx) = std::sync::mpsc::channel();
+        (
+            sender,
+            crate::state::PendingUrlRequest {
+                response_rx,
+                target_document,
+                source_url: source_url.to_string(),
+                order: None,
+                selection_owner: None,
+                deadline,
+            },
+        )
+    }
 
     fn app() -> KatanaApp {
         let state = crate::app_state::AppState::new(
