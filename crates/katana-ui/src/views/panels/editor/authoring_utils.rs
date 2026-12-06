@@ -57,51 +57,7 @@ impl AuthoringUtils {
         selected: &str,
         prefix: &str,
     ) -> AuthoringTransform {
-        /* WHY: Align lo to the start of its containing line. */
-        let line_start = buffer[..lo].rfind('\n').map(|n| n + 1).unwrap_or(0);
-        let region = if selected.is_empty() {
-            /* WHY: No selection — prefix only the current line. */
-            let line_end = buffer[lo..]
-                .find('\n')
-                .map(|n| lo + n)
-                .unwrap_or(buffer.len());
-            &buffer[line_start..line_end]
-        } else {
-            &buffer[line_start..hi.min(buffer.len())]
-        };
-
-        /* WHY: When region is empty (cursor on blank line or past all content),
-         * `.lines()` returns nothing and joining gives "" — the prefix would never
-         * be inserted yet new_start still advances by prefix.len(), going out of
-         * bounds.  Insert the prefix directly instead. */
-        if region.is_empty() {
-            let before = &buffer[..line_start];
-            let after = &buffer[line_start..];
-            let new_cursor = before.len() + prefix.len();
-            return AuthoringTransform {
-                buffer: format!("{before}{prefix}{after}"),
-                cursor_start: new_cursor,
-                cursor_end: new_cursor,
-            };
-        }
-
-        let prefixed: String = region
-            .lines()
-            .map(|l| format!("{prefix}{l}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        let before = &buffer[..line_start];
-        let after_start = (line_start + region.len()).min(buffer.len());
-        let after = &buffer[after_start..];
-
-        let new_start = before.len() + prefix.len();
-        let new_end = before.len() + prefixed.len();
-        AuthoringTransform {
-            buffer: format!("{before}{prefixed}{after}"),
-            cursor_start: new_start,
-            cursor_end: new_end,
-        }
+        Self::prefix_lines(buffer, lo, hi, selected, |_| prefix.to_string())
     }
 
     /// Prefix each line in selection with an incrementing number ("1. ", "2. ", …).
@@ -111,6 +67,44 @@ impl AuthoringUtils {
         hi: usize,
         selected: &str,
     ) -> AuthoringTransform {
+        Self::prefix_lines(buffer, lo, hi, selected, |index| format!("{}. ", index + 1))
+    }
+
+    fn prefix_lines(
+        buffer: &str,
+        lo: usize,
+        hi: usize,
+        selected: &str,
+        prefix: impl Fn(usize) -> String,
+    ) -> AuthoringTransform {
+        let (line_start, region) = Self::prefix_region(buffer, lo, hi, selected);
+
+        /* WHY: 空行でも prefix を挿入し、cursor が範囲外にならないようにする。 */
+        let prefixed = if region.is_empty() {
+            prefix(0)
+        } else {
+            region
+                .lines()
+                .enumerate()
+                .map(|(i, line)| format!("{}{line}", prefix(i)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let before = &buffer[..line_start];
+        let after = &buffer[line_start + region.len()..];
+        AuthoringTransform {
+            buffer: format!("{before}{prefixed}{after}"),
+            cursor_start: before.len() + prefix(0).len(),
+            cursor_end: before.len() + prefixed.len(),
+        }
+    }
+
+    fn prefix_region<'a>(
+        buffer: &'a str,
+        lo: usize,
+        hi: usize,
+        selected: &str,
+    ) -> (usize, &'a str) {
         let line_start = buffer[..lo].rfind('\n').map(|n| n + 1).unwrap_or(0);
         let region = if selected.is_empty() {
             let line_end = buffer[lo..]
@@ -122,36 +116,7 @@ impl AuthoringUtils {
             &buffer[line_start..hi.min(buffer.len())]
         };
 
-        /* WHY: Same empty-region guard as prefix_each_line — see that function. */
-        if region.is_empty() {
-            let before = &buffer[..line_start];
-            let after = &buffer[line_start..];
-            let new_cursor = before.len() + "1. ".len();
-            return AuthoringTransform {
-                buffer: format!("{before}1. {after}"),
-                cursor_start: new_cursor,
-                cursor_end: new_cursor,
-            };
-        }
-
-        let prefixed: String = region
-            .lines()
-            .enumerate()
-            .map(|(i, l)| format!("{}. {l}", i + 1))
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        let before = &buffer[..line_start];
-        let after_start = (line_start + region.len()).min(buffer.len());
-        let after = &buffer[after_start..];
-
-        let new_start = before.len() + "1. ".len();
-        let new_end = before.len() + prefixed.len();
-        AuthoringTransform {
-            buffer: format!("{before}{prefixed}{after}"),
-            cursor_start: new_start,
-            cursor_end: new_end,
-        }
+        (line_start, region)
     }
 
     /// Wrap the selection (or insert a placeholder) between `open` and `close` block markers.

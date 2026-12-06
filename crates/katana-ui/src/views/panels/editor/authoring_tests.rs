@@ -45,6 +45,21 @@ mod tests {
         assert!(t.buffer.starts_with("- apple"));
     }
 
+    #[test]
+    fn numbered_list_preserves_selection_and_empty_line_cursors() {
+        let selected = apply("one\ntwo", (0, 7), MarkdownAuthoringOp::NumberedList);
+        assert_eq!(selected.buffer, "1. one\n2. two");
+        assert_eq!((selected.cursor_start, selected.cursor_end), (3, 13));
+
+        let current = apply("a\nb", (2, 2), MarkdownAuthoringOp::NumberedList);
+        assert_eq!(current.buffer, "a\n1. b");
+        assert_eq!((current.cursor_start, current.cursor_end), (5, 6));
+
+        let empty = apply("", (0, 0), MarkdownAuthoringOp::NumberedList);
+        assert_eq!(empty.buffer, "1. ");
+        assert_eq!((empty.cursor_start, empty.cursor_end), (3, 3));
+    }
+
     /* --- CodeBlock --- */
     #[test]
     fn code_block_wraps_selection() {
