@@ -128,10 +128,8 @@ impl CacheFacade for DefaultCacheService {
 
         {
             let mut map = LockOps::write_guard(&self.persistent);
-            if let Some(pos) = map.iter().position(|(k, _)| k == key) {
-                if let Some(entry) = map.get_mut(pos) {
-                    entry.1 = value;
-                }
+            if let Some(entry) = map.iter_mut().find(|(k, _)| k == key) {
+                entry.1 = value;
             } else {
                 map.push((key.to_string(), value));
             }
