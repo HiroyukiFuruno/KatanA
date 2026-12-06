@@ -63,59 +63,45 @@ impl MarkdownFenceOps {
     pub fn transform_diagram_blocks<R: DiagramRenderer>(source: &str, renderer: &R) -> String {
         let mut output = String::with_capacity(source.len());
         let mut remaining = source;
-        loop {
-            /* WHY: Find the closest diagram marker (fenced or unfenced) */
-            let find = |s: &str, n: &str| {
-                if remaining.starts_with(s) {
-                    0
-                } else {
-                    remaining.find(n).map(|p| p + 1).unwrap_or(usize::MAX)
-                }
-            };
-            let pf = find("```", "\n```");
-            let pt = find("~~~", "\n~~~");
-            let pd = find("<mxGraphModel", "\n<mxGraphModel");
-            let pp = find("@startuml", "\n@startuml");
-
-            let Some((offset, marker_type)) = [
-                (pf, MarkdownDiagramMarker::Fence),
-                (pt, MarkdownDiagramMarker::Fence),
-                (pd, MarkdownDiagramMarker::Drawio),
-                (pp, MarkdownDiagramMarker::Plantuml),
-            ]
-            .into_iter()
-            .filter(|&(p, _)| p != usize::MAX)
-            .min_by_key(|&(p, _)| p) else {
-                break;
-            };
-
+        while let Some((offset, marker_type)) = Self::next_diagram_marker(remaining) {
             output.push_str(&remaining[..offset]);
             remaining = &remaining[offset..];
 
-            match marker_type {
+            let (start, end, info) = match marker_type {
                 MarkdownDiagramMarker::Fence => {
                     Self::process_fence(&mut output, &mut remaining, renderer);
+                    continue;
                 }
-                MarkdownDiagramMarker::Drawio => Self::process_raw_tag_diagram(
-                    &mut output,
-                    &mut remaining,
-                    renderer,
-                    "<mxGraphModel",
-                    "</mxGraphModel>",
-                    "drawio",
-                ),
-                MarkdownDiagramMarker::Plantuml => Self::process_raw_tag_diagram(
-                    &mut output,
-                    &mut remaining,
-                    renderer,
-                    "@startuml",
-                    "@enduml",
-                    "plantuml",
-                ),
-            }
+                MarkdownDiagramMarker::Drawio => ("<mxGraphModel", "</mxGraphModel>", "drawio"),
+                MarkdownDiagramMarker::Plantuml => ("@startuml", "@enduml", "plantuml"),
+            };
+            Self::process_raw_tag_diagram(&mut output, &mut remaining, renderer, start, end, info);
         }
         output.push_str(remaining);
         output
+    }
+
+    fn next_diagram_marker(source: &str) -> Option<(usize, MarkdownDiagramMarker)> {
+        [
+            ("```", "\n```", MarkdownDiagramMarker::Fence),
+            ("~~~", "\n~~~", MarkdownDiagramMarker::Fence),
+            (
+                "<mxGraphModel",
+                "\n<mxGraphModel",
+                MarkdownDiagramMarker::Drawio,
+            ),
+            ("@startuml", "\n@startuml", MarkdownDiagramMarker::Plantuml),
+        ]
+        .into_iter()
+        .filter_map(|(marker, line_marker, kind)| {
+            let offset = if source.starts_with(marker) {
+                Some(0)
+            } else {
+                source.find(line_marker).map(|offset| offset + 1)
+            }?;
+            Some((offset, kind))
+        })
+        .min_by_key(|(offset, _)| *offset)
     }
 
     fn process_raw_tag_diagram<R: DiagramRenderer>(
