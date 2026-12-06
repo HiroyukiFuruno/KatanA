@@ -58,4 +58,45 @@ mod tests {
         /* WHY: Additionally, we verify it properly scrolls. To do that, the window shouldn't expand off-screen.
         Let's just assert the window didn't become overwhelmingly huge, but using the Y offset check is the most direct verification of the egui layout bug. */
     }
+
+    #[test]
+    fn clicking_result_dispatches_action_and_closes_palette() {
+        let mut state = CommandPaletteState::new();
+        state.is_open = true;
+        state.results.push(CommandPaletteResult {
+            id: "toggle".to_string(),
+            label: "Toggle setting".to_string(),
+            secondary_label: None,
+            shortcut: None,
+            score: 1.0,
+            kind: CommandPaletteResultKind::Action,
+            execute_payload: CommandPaletteExecutePayload::DispatchAppAction(
+                AppAction::ToggleSettings,
+            ),
+        });
+        let action = std::rc::Rc::new(std::cell::RefCell::new(AppAction::None));
+        let action_for_ui = action.clone();
+        let open = std::rc::Rc::new(std::cell::RefCell::new(true));
+        let open_for_ui = open.clone();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(600.0, 400.0))
+            .build_ui(move |ui| {
+                let mut action = action_for_ui.borrow_mut();
+                crate::views::modals::command_palette::CommandPaletteModal::new(
+                    &mut state,
+                    None,
+                    &mut action,
+                    &[],
+                )
+                .show(ui.ctx());
+                *open_for_ui.borrow_mut() = state.is_open;
+            });
+
+        harness.step();
+        harness.get_by_label("Toggle setting").click();
+        harness.run();
+
+        assert!(matches!(*action.borrow(), AppAction::ToggleSettings));
+        assert!(!*open.borrow(), "clicking a result must close the palette");
+    }
 }
