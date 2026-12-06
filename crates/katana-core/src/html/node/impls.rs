@@ -84,9 +84,8 @@ impl HtmlNode {
                 }
                 Self::Link { target, children } => {
                     let href = target.href();
-                    html.push_str(&format!(r#"<a href="{href}">"#));
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str("</a>");
+                    let opening = format!(r#"<a href="{href}">"#);
+                    Self::append_wrapped_html(&mut html, &opening, children, "</a>");
                 }
                 Self::Heading {
                     level,
@@ -94,15 +93,14 @@ impl HtmlNode {
                     children,
                 } => {
                     let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
-                    html.push_str(&format!("<h{level}{align_attr}>"));
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str(&format!("</h{level}>"));
+                    let opening = format!("<h{level}{align_attr}>");
+                    let closing = format!("</h{level}>");
+                    Self::append_wrapped_html(&mut html, &opening, children, &closing);
                 }
                 Self::Paragraph { align, children } => {
                     let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
-                    html.push_str(&format!("<p{align_attr}>"));
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str("</p>");
+                    let opening = format!("<p{align_attr}>");
+                    Self::append_wrapped_html(&mut html, &opening, children, "</p>");
                 }
                 Self::Details { summary, children } => {
                     html.push_str("<details><summary>");
@@ -115,18 +113,20 @@ impl HtmlNode {
                     Self::render_table_html(headers, rows, &mut html);
                 }
                 Self::Emphasis(children) => {
-                    html.push_str("<em>");
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str("</em>");
+                    Self::append_wrapped_html(&mut html, "<em>", children, "</em>");
                 }
                 Self::Strong(children) => {
-                    html.push_str("<strong>");
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str("</strong>");
+                    Self::append_wrapped_html(&mut html, "<strong>", children, "</strong>");
                 }
             }
         }
         html
+    }
+
+    fn append_wrapped_html(html: &mut String, opening: &str, children: &[HtmlNode], closing: &str) {
+        html.push_str(opening);
+        html.push_str(&Self::render_to_html(children));
+        html.push_str(closing);
     }
 
     fn render_table_html(headers: &[Vec<Self>], rows: &[Vec<Vec<Self>>], html: &mut String) {
@@ -143,9 +143,7 @@ impl HtmlNode {
         }
         html.push_str("<thead><tr>");
         for header in headers {
-            html.push_str("<th>");
-            html.push_str(&Self::render_to_html(header));
-            html.push_str("</th>");
+            Self::append_wrapped_html(html, "<th>", header, "</th>");
         }
         html.push_str("</tr></thead>");
     }
@@ -154,9 +152,7 @@ impl HtmlNode {
         for row in rows {
             html.push_str("<tr>");
             for cell in row {
-                html.push_str("<td>");
-                html.push_str(&Self::render_to_html(cell));
-                html.push_str("</td>");
+                Self::append_wrapped_html(html, "<td>", cell, "</td>");
             }
             html.push_str("</tr>");
         }
