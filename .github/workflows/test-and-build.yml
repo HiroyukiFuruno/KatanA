@@ -121,7 +121,7 @@ jobs:
         id: audit_reason_tool
         if: steps.docs_scope.outputs.audit_reason_only == 'true'
         continue-on-error: true
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-deny@0.20.2
           fallback: none
@@ -208,7 +208,7 @@ jobs:
 
       - name: Install just
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just
           fallback: none
@@ -425,7 +425,7 @@ jobs:
 
       - name: Install coverage tool
         if: runner.os == 'macOS' && (github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')) && needs.docs-scope.outputs.skip_product_checks != 'true'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-llvm-cov@0.9.1
           fallback: none
@@ -489,7 +489,7 @@ jobs:
 
       - name: Install just
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just
           fallback: none
@@ -545,7 +545,7 @@ jobs:
 
       - name: Install cargo-deny
         if: needs.docs-scope.outputs.audit_reason_only != 'true'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-deny@0.20.2
           fallback: none
