@@ -49,6 +49,18 @@ fn test_frame() -> DocumentFrame {
     }
 }
 
+fn frame_event(generation: u64, border_cache: PreparedGridBorders) -> DocumentWorkerEvent {
+    DocumentWorkerEvent::Frame {
+        generation,
+        frame: Box::new(test_frame()),
+        border_cache,
+        font_requests: Vec::new(),
+        session_event: DocumentSessionEvent::None,
+        spreadsheet_metadata: None,
+        filter_event: None,
+    }
+}
+
 pub(super) fn idle_surface() -> (
     super::types::DocumentSurface,
     std::sync::mpsc::Receiver<DocumentWorkerCommand>,
@@ -93,18 +105,7 @@ fn document_surface_preserves_commands_until_each_frame_arrives() {
     ));
     assert!(!surface.pending_commands.is_empty());
 
-    surface.apply_event(
-        &ctx,
-        DocumentWorkerEvent::Frame {
-            generation: surface.generation,
-            frame: Box::new(test_frame()),
-            border_cache: Default::default(),
-            font_requests: Vec::new(),
-            session_event: DocumentSessionEvent::None,
-            spreadsheet_metadata: None,
-            filter_event: None,
-        },
-    );
+    surface.apply_event(&ctx, frame_event(surface.generation, Default::default()));
     surface.poll(&ctx);
 
     assert_eq!(
@@ -131,15 +132,7 @@ fn stale_frame_rejects_frame_and_border_cache_together() {
     surface.border_cache = sentinel.clone();
     surface.apply_event(
         &ctx,
-        DocumentWorkerEvent::Frame {
-            generation: surface.generation + 1,
-            frame: Box::new(test_frame()),
-            border_cache: PreparedGridBorders::default(),
-            font_requests: Vec::new(),
-            session_event: DocumentSessionEvent::None,
-            spreadsheet_metadata: None,
-            filter_event: None,
-        },
+        frame_event(surface.generation + 1, PreparedGridBorders::default()),
     );
     assert_eq!(surface.border_cache, sentinel);
     assert_eq!(
@@ -168,18 +161,7 @@ fn current_frame_accepts_frame_and_border_cache_together() {
             bottom: None,
         }],
     };
-    surface.apply_event(
-        &ctx,
-        DocumentWorkerEvent::Frame {
-            generation: surface.generation,
-            frame: Box::new(test_frame()),
-            border_cache: accepted.clone(),
-            font_requests: Vec::new(),
-            session_event: DocumentSessionEvent::None,
-            spreadsheet_metadata: None,
-            filter_event: None,
-        },
-    );
+    surface.apply_event(&ctx, frame_event(surface.generation, accepted.clone()));
     assert_eq!(surface.border_cache, accepted);
     assert!(surface.frame.is_some());
 }
