@@ -47,13 +47,18 @@ impl ShortcutFacade {
         serde_json::from_str(json).unwrap_or_default()
     }
 
+    fn resolve_display(
+        dictionary: &std::collections::HashMap<String, OsCommand>,
+        key: &str,
+    ) -> String {
+        dictionary
+            .get(key)
+            .map_or_else(|| key.to_string(), |command| command.display().to_string())
+    }
+
     pub fn get(key: &str) -> String {
         let dictionary = Self::get_dictionary();
-        if let Some(cmd) = dictionary.get(key) {
-            cmd.display().to_string()
-        } else {
-            key.to_string()
-        }
+        Self::resolve_display(&dictionary, key)
     }
 
     pub fn replace_in_text(text: &str) -> String {
@@ -102,11 +107,7 @@ impl ShortcutFacade {
                 let after_prefix = &remaining[start_idx + OS_CMD_PREFIX.len()..];
                 if let Some(end_idx) = after_prefix.find("}}") {
                     let key = &after_prefix[..end_idx];
-                    let raw_shortcut = if let Some(cmd) = dictionary.get(key) {
-                        cmd.display().to_string()
-                    } else {
-                        key.to_string()
-                    };
+                    let raw_shortcut = Self::resolve_display(&dictionary, key);
 
                     /* WHY: ShortcutWidget handles its own internal item_spacing.
                     We use a nested scope/ui so it doesn't permanently change our 0.0 spacing. */
@@ -151,11 +152,7 @@ impl ShortcutFacade {
 
         let raw_shortcut = if !key.is_empty() {
             let dictionary = Self::get_dictionary();
-            if let Some(cmd) = dictionary.get(&key) {
-                cmd.display().to_string()
-            } else {
-                key.clone()
-            }
+            Self::resolve_display(&dictionary, &key)
         } else {
             String::new()
         };
