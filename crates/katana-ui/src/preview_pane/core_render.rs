@@ -1,5 +1,5 @@
 use egui_commonmark::CommonMarkCache;
-use katana_core::preview::{ImagePreviewOps, PreviewSection, PreviewSectionOps};
+use katana_core::preview::{ImagePreviewOps, PreviewSectionOps};
 
 use super::types::*;
 
@@ -39,75 +39,30 @@ impl PreviewPane {
         let raw = PreviewSectionOps::split_into_sections(&resolved);
         self.render_rx = None;
 
-        let mut sections = Vec::with_capacity(raw.len());
-        let mut lifecycle = Vec::with_capacity(raw.len());
-        let mut jobs: Vec<RenderJob> = Vec::new();
-        let mut active_diagrams =
-            super::core_render_diagram::CoreRenderDiagramOps::active_diagrams(&resolved);
-
         self.session_generation += 1;
         let current_generation = self.session_generation;
-
+        let mut plan = super::core_render_plan::RenderPlanBuilder::new(
+            &resolved,
+            md_file_path,
+            &cache,
+            force,
+            current_generation,
+            raw.len(),
+        );
         for (ordinal, section) in raw.iter().enumerate() {
-            match section {
-                PreviewSection::Markdown(md, lines) => {
-                    let processed_md =
-                        katana_core::preview::types::MathPreviewOps::process_relaxed_math(md)
-                            .to_string();
-                    sections.push(RenderedSection::Markdown(processed_md, *lines));
-                    lifecycle.push(SectionLifecycle {
-                        is_loaded: true,
-                        is_drawn: false,
-                    });
-                }
-                PreviewSection::Diagram {
-                    kind,
-                    source,
-                    lines,
-                } => {
-                    super::core_render_diagram::CoreRenderDiagramOps::handle_diagram_section(
-                        &mut active_diagrams,
-                        kind,
-                        source,
-                        *lines,
-                        md_file_path,
-                        &cache,
-                        current_generation,
-                        ordinal,
-                        force,
-                        &mut sections,
-                        &mut jobs,
-                        &mut lifecycle,
-                    );
-                }
-                PreviewSection::LocalImage { path, alt, lines } => {
-                    crate::preview_pane::types::PreviewPaneUtilsOps::handle_local_image_section(
-                        path,
-                        alt,
-                        *lines,
-                        &self.md_file_path,
-                        cache.clone(),
-                        force,
-                        current_generation,
-                        ordinal,
-                        &mut active_diagrams,
-                        &mut sections,
-                        &mut jobs,
-                        &mut lifecycle,
-                    );
-                }
-            }
+            plan.push_section(section, ordinal);
         }
-        self.sections = sections;
-        self.section_lifecycle = lifecycle;
+        let plan = plan.finish();
+        self.sections = plan.sections;
+        self.section_lifecycle = plan.lifecycle;
         self.restore_local_fullscreen(preserved_fullscreen);
         super::diagram_cache::DiagramRenderCacheCoordinator::prune_document(
             &cache,
             md_file_path,
-            &active_diagrams,
+            &plan.active_diagrams,
         );
 
-        if jobs.is_empty() {
+        if plan.jobs.is_empty() {
             self.is_loading = false;
             return;
         }
@@ -123,7 +78,7 @@ impl PreviewPane {
 
         let concurrency = diagram_concurrency.max(1);
         super::render_workers::spawn_render_workers(
-            jobs,
+            plan.jobs,
             tx,
             current_cancel_token,
             self.repaint_ctx.clone(),
