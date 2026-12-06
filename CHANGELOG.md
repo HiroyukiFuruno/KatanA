@@ -2,6 +2,17 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.50] - 2026-12-06 20:14:19 (UTC)
+
+### 🐛 Bug Fixes
+
+- Check for updates at the interval selected in settings.
+- Apply the configured font correctly in Markdown previews.
+
+### 🔧 System
+
+- Update rendering and other dependencies and improve application stability.
+
 ## [0.22.49] - 2026-12-04 16:01:42 (UTC)
 
 ### ✨ Improvements
