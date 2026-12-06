@@ -2,8 +2,56 @@ use crate::shell::KatanaApp;
 use crate::views::app_frame::types::*;
 use eframe::egui;
 
+#[cfg(test)]
+#[path = "items_tests.rs"]
+mod tests;
+
 /* WHY: Collection of static sidebar item rendering functions. */
 impl ExplorerSidebarItems {
+    fn render_selected_toggle(
+        ui: &mut egui::Ui,
+        icon: crate::Icon,
+        selected: bool,
+        interact_id: egui::Id,
+        widget_info: egui::WidgetInfo,
+        tooltip: String,
+    ) -> egui::Response {
+        let resp = ui.add(
+            icon.selected_button(ui, crate::icon::IconSize::Large, selected)
+                .sense(egui::Sense::hover()),
+        );
+        resp.widget_info(|| widget_info.clone());
+        ui.interact(resp.rect, interact_id, egui::Sense::click_and_drag())
+            .on_hover_text(tooltip)
+    }
+
+    fn render_explorer_context_menu(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        if ui
+            .button(crate::i18n::I18nOps::get().menu.open_workspace.clone())
+            .clicked()
+        {
+            app.pending_action = crate::shell_ui::ShellUiOps::pick_open_workspace();
+            ui.close();
+        }
+        if ui
+            .button(crate::i18n::I18nOps::get().action.open_file.clone())
+            .clicked()
+        {
+            app.pending_action = crate::app_state::AppAction::PickOpenFileInCurrentWorkspace;
+            ui.close();
+        }
+        if app.state.workspace.data.is_some() {
+            ui.separator();
+            if ui
+                .button(crate::i18n::I18nOps::get().menu.close_workspace.clone())
+                .clicked()
+            {
+                app.pending_action = crate::app_state::AppAction::CloseWorkspace;
+                ui.close();
+            }
+        }
+    }
+
     /* WHY: Renders the "Add Workspace" button with i18n tooltip and picker action. */
     pub(crate) fn render_add_workspace(
         ui: &mut egui::Ui,
@@ -45,34 +93,19 @@ impl ExplorerSidebarItems {
         app: &mut KatanaApp,
         interact_id: egui::Id,
     ) -> Option<egui::Response> {
-        let resp = ui.add(
-            crate::Icon::FolderOpen
-                .selected_button(
-                    ui,
-                    crate::icon::IconSize::Large,
-                    app.state.layout.show_workspace_panel,
-                )
-                .sense(egui::Sense::hover()),
+        let tooltip = crate::i18n::I18nOps::get()
+            .workspace
+            .sidebar_workspace_tooltip
+            .clone();
+        let interact_resp = Self::render_selected_toggle(
+            ui,
+            crate::Icon::FolderOpen,
+            app.state.layout.show_workspace_panel,
+            interact_id,
+            egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip.clone()),
+            tooltip,
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                crate::i18n::I18nOps::get()
-                    .workspace
-                    .sidebar_workspace_tooltip
-                    .clone(),
-            )
-        });
-        app.state.layout.workspace_toggle_y = resp.rect.top();
-        let interact_resp = ui
-            .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
-            .on_hover_text(
-                crate::i18n::I18nOps::get()
-                    .workspace
-                    .sidebar_workspace_tooltip
-                    .clone(),
-            );
+        app.state.layout.workspace_toggle_y = interact_resp.rect.top();
         if interact_resp.clicked() {
             app.pending_action = crate::app_state::AppAction::ToggleWorkspacePanel;
         }
@@ -85,53 +118,17 @@ impl ExplorerSidebarItems {
         app: &mut KatanaApp,
         interact_id: egui::Id,
     ) -> Option<egui::Response> {
-        let icon = crate::Icon::Explorer;
-        let resp = ui.add(
-            icon.selected_button(
-                ui,
-                crate::icon::IconSize::Large,
-                app.state.layout.show_explorer,
-            )
-            .sense(egui::Sense::hover()),
+        let tooltip = crate::i18n::I18nOps::get().workspace.explorer_title.clone();
+        let interact_resp = Self::render_selected_toggle(
+            ui,
+            crate::Icon::Explorer,
+            app.state.layout.show_explorer,
+            interact_id,
+            egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip.clone()),
+            tooltip,
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                crate::i18n::I18nOps::get().workspace.explorer_title.clone(),
-            )
-        });
-        let interact_resp = ui
-            .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
-            .on_hover_text(crate::i18n::I18nOps::get().workspace.explorer_title.clone());
 
-        interact_resp.context_menu(|ui| {
-            if ui
-                .button(crate::i18n::I18nOps::get().menu.open_workspace.clone())
-                .clicked()
-            {
-                app.pending_action = crate::shell_ui::ShellUiOps::pick_open_workspace();
-                ui.close();
-            }
-            if ui
-                .button(crate::i18n::I18nOps::get().action.open_file.clone())
-                .clicked()
-            {
-                app.pending_action = crate::app_state::AppAction::PickOpenFileInCurrentWorkspace;
-                ui.close();
-            }
-
-            if app.state.workspace.data.is_some() {
-                ui.separator();
-                if ui
-                    .button(crate::i18n::I18nOps::get().menu.close_workspace.clone())
-                    .clicked()
-                {
-                    app.pending_action = crate::app_state::AppAction::CloseWorkspace;
-                    ui.close();
-                }
-            }
-        });
+        interact_resp.context_menu(|ui| Self::render_explorer_context_menu(ui, app));
 
         if interact_resp.clicked() {
             app.pending_action = crate::app_state::AppAction::ToggleExplorer;
@@ -150,29 +147,21 @@ impl ExplorerSidebarItems {
         app: &mut KatanaApp,
         interact_id: egui::Id,
     ) -> Option<egui::Response> {
-        let resp = ui.add(
-            crate::Icon::Search
-                .selected_button(
-                    ui,
-                    crate::icon::IconSize::Large,
-                    app.state.layout.show_search_modal,
-                )
-                .sense(egui::Sense::hover()),
+        let widget_label = crate::i18n::I18nOps::get().help.shortcut_search.clone();
+        let tooltip = crate::i18n::I18nOps::get().search.modal_title.clone();
+        let enabled = ui.is_enabled();
+        let interact_resp = Self::render_selected_toggle(
+            ui,
+            crate::Icon::Search,
+            app.state.layout.show_search_modal,
+            interact_id,
+            egui::WidgetInfo::labeled(egui::Role::Image, enabled, widget_label),
+            tooltip,
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Image,
-                ui.is_enabled(),
-                crate::i18n::I18nOps::get().help.shortcut_search.clone(),
-            )
-        });
-        let interact_resp = ui
-            .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
-            .on_hover_text(crate::i18n::I18nOps::get().search.modal_title.clone());
         interact_resp.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::Role::Button,
-                ui.is_enabled(),
+                enabled,
                 crate::i18n::I18nOps::get().search.modal_title.clone(),
             )
         });
