@@ -1,4 +1,4 @@
-use super::super::watcher_tests::{RGBA_CHANNELS, fixture_path, wait_ready};
+use super::super::watcher_tests::{RGBA_CHANNELS, fixture_path, prepared_fixture_path, wait_ready};
 use super::super::{LocalImageLoader, LocalImageStatus};
 use super::backend::Backend;
 use super::registration::Registration;
@@ -34,9 +34,8 @@ fn register(
 #[test]
 fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_first, first_path) = fixture_path();
+    let (_first, first_path) = prepared_fixture_path(RED_PIXEL);
     let (_second, second_path) = fixture_path();
-    save_png(&first_path, RED_PIXEL);
     save_png(&second_path, RED_PIXEL);
     let first = LocalImageLoader::default();
     let second = LocalImageLoader::default();
@@ -72,9 +71,8 @@ fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() 
 #[test]
 fn removing_a_directory_invalidates_remaining_subscription_after_backend_restart() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_first, first_path) = fixture_path();
+    let (_first, first_path) = prepared_fixture_path(RED_PIXEL);
     let (_second, second_path) = fixture_path();
-    save_png(&first_path, RED_PIXEL);
     save_png(&second_path, RED_PIXEL);
     let first = LocalImageLoader::default();
     let second = LocalImageLoader::default();

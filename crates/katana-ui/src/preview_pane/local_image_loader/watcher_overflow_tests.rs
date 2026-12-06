@@ -1,4 +1,4 @@
-use super::watcher_tests::{fixture_path, wait_ready};
+use super::watcher_tests::{prepared_fixture_path, wait_ready};
 use super::*;
 
 const TEST_BACKGROUND: egui::Color32 = crate::theme_bridge::WHITE;
@@ -38,10 +38,7 @@ pub(super) fn watch_state(loader: &LocalImageLoader, path: &Path) -> String {
 #[test]
 fn watcher_overflow_retries_registration_without_persisting_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("initial PNG");
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     loader
@@ -65,11 +62,8 @@ fn watcher_overflow_retries_registration_without_persisting_failure() {
 #[test]
 fn subscriber_overflow_retries_watched_and_pending_paths() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (root, path) = fixture_path();
+    let (root, path) = prepared_fixture_path(RED_PIXEL);
     let pending_path = root.path().join("pending.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("initial PNG");
     image::RgbaImage::from_pixel(1, 1, image::Rgba(BLUE_PIXEL))
         .save(&pending_path)
         .expect("pending PNG");

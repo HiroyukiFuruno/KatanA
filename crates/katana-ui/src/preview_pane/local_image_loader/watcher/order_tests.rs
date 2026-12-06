@@ -1,8 +1,8 @@
-use super::super::watcher_tests::{RGBA_CHANNELS, fixture_path, wait_ready};
+use super::super::watcher_tests::{RGBA_CHANNELS, prepared_fixture_path, wait_ready};
 use super::super::{LocalImageLoader, LocalImageStatus};
 use super::WatchEvent;
 use super::events::send_event;
-use super::tests::{fill_invalidation_queue, release_queue_slot, save_png};
+use super::tests::{fill_invalidation_queue, release_queue_slot};
 
 const TEST_BACKGROUND: eframe::egui::Color32 = crate::theme_bridge::WHITE;
 const RED_PIXEL: [u8; RGBA_CHANNELS] = [255, 0, 0, 255];
@@ -10,8 +10,7 @@ const RED_PIXEL: [u8; RGBA_CHANNELS] = [255, 0, 0, 255];
 #[test]
 fn lost_registered_event_clears_an_already_applied_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    save_png(&path, RED_PIXEL);
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     send_event(
@@ -37,8 +36,7 @@ fn lost_registered_event_clears_an_already_applied_failure() {
 #[test]
 fn later_registered_event_clears_deferred_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    save_png(&path, RED_PIXEL);
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     fill_invalidation_queue(&loader);
@@ -63,8 +61,7 @@ fn later_registered_event_clears_deferred_failure() {
 #[test]
 fn later_failed_event_replaces_deferred_failure_after_capacity_returns() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    save_png(&path, RED_PIXEL);
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     fill_invalidation_queue(&loader);
