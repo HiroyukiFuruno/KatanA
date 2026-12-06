@@ -153,6 +153,34 @@ mod tests {
         crate::test_render_env::RenderEnvLock::with_lock(action)
     }
 
+    fn with_cached_mermaid_pane(force_render: bool, action: impl FnOnce(&mut PreviewPane)) {
+        with_missing_renderer_assets(|| {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let mut pane = PreviewPane::default();
+            let cache: std::sync::Arc<dyn katana_platform::CacheFacade> =
+                std::sync::Arc::new(katana_platform::DefaultCacheService::new(
+                    tmp.path().join("cache.json"),
+                ));
+            let document_path = std::path::Path::new("/tmp/test.md");
+            let diagram_source = "graph TD; A-->B";
+            crate::preview_pane::diagram_cache::DiagramRenderCacheCoordinator::store_svg(
+                &cache,
+                document_path,
+                &DiagramKind::Mermaid,
+                diagram_source,
+                "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>",
+            );
+            pane.full_render(
+                &format!("```mermaid\n{diagram_source}\n```"),
+                document_path,
+                cache,
+                force_render,
+                1,
+            );
+            action(&mut pane);
+        });
+    }
+
     macro_rules! assert_variant {
         ($expr:expr, $pat:pat) => {
             let val = &$expr;
@@ -851,31 +879,8 @@ mod tests {
 
     #[test]
     fn full_render_uses_cache_hit_without_dispatching_renderer() {
-        with_missing_renderer_assets(|| {
-            let tmp = tempfile::TempDir::new().unwrap();
-            let mut pane = PreviewPane::default();
-            let cache: std::sync::Arc<dyn katana_platform::CacheFacade> = std::sync::Arc::new(
-                katana_platform::DefaultCacheService::new(tmp.path().join("cache.json")),
-            );
-            let document_path = std::path::Path::new("/tmp/test.md");
-            let diagram_source = "graph TD; A-->B";
-            crate::preview_pane::diagram_cache::DiagramRenderCacheCoordinator::store_svg(
-                &cache,
-                document_path,
-                &DiagramKind::Mermaid,
-                diagram_source,
-                "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>",
-            );
-
-            pane.full_render(
-                &format!("```mermaid\n{diagram_source}\n```"),
-                document_path,
-                cache,
-                false,
-                1,
-            );
+        with_cached_mermaid_pane(false, |pane| {
             pane.wait_for_renders();
-
             match pane.sections.first() {
                 Some(RenderedSection::Image { .. }) => {}
                 other => panic!("expected cached SVG image, got {other:?}"),
@@ -885,30 +890,7 @@ mod tests {
 
     #[test]
     fn force_full_render_bypasses_cached_diagram_section() {
-        with_missing_renderer_assets(|| {
-            let tmp = tempfile::TempDir::new().unwrap();
-            let mut pane = PreviewPane::default();
-            let cache: std::sync::Arc<dyn katana_platform::CacheFacade> = std::sync::Arc::new(
-                katana_platform::DefaultCacheService::new(tmp.path().join("cache.json")),
-            );
-            let document_path = std::path::Path::new("/tmp/test.md");
-            let diagram_source = "graph TD; A-->B";
-            crate::preview_pane::diagram_cache::DiagramRenderCacheCoordinator::store_svg(
-                &cache,
-                document_path,
-                &DiagramKind::Mermaid,
-                diagram_source,
-                "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>",
-            );
-
-            pane.full_render(
-                &format!("```mermaid\n{diagram_source}\n```"),
-                document_path,
-                cache,
-                true,
-                1,
-            );
-
+        with_cached_mermaid_pane(true, |pane| {
             match pane.sections.first() {
                 Some(RenderedSection::Pending { .. }) => {}
                 other => panic!("force render should bypass cached SVG, got {other:?}"),
