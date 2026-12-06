@@ -35,38 +35,23 @@ impl Icon {
         }
 
         /* WHY: Provide semantic colors for specific functional icons. */
-        let hex = match self {
+        let (dark_hex, light_hex) = match self {
             /* WHY: Destructive / Error / Remove */
             Self::Error | Self::Remove | Self::Minus | Self::Close | Self::CloseModal => {
-                if is_dark { "#FF6B6B" } else { "#DC3545" }
+                ("#FF6B6B", "#DC3545")
             }
             /* WHY: Warning / Folders */
             Self::Warning | Self::FolderOpen | Self::FolderClosed | Self::FolderPlus => {
-                if is_dark {
-                    "#FFD166"
-                } else {
-                    "#FFC107"
-                }
+                ("#FFD166", "#FFC107")
             }
             /* WHY: Success / Add */
-            Self::Success | Self::Plus | Self::FilePlus => {
-                if is_dark {
-                    "#06D6A0"
-                } else {
-                    "#198754"
-                }
-            }
+            Self::Success | Self::Plus | Self::FilePlus => ("#06D6A0", "#198754"),
             /* WHY: Info / Systems / Files */
-            Self::Info | Self::Document | Self::Markdown | Self::Explorer => {
-                if is_dark {
-                    "#118AB2"
-                } else {
-                    "#0D6EFD"
-                }
-            }
+            Self::Info | Self::Document | Self::Markdown | Self::Explorer => ("#118AB2", "#0D6EFD"),
             /* WHY: Default fallback for vendor icons: Let them remain monochrome */
             _ => return None,
         };
+        let hex = if is_dark { dark_hex } else { light_hex };
 
         egui::Color32::from_hex(hex).ok()
     }
@@ -172,5 +157,63 @@ impl Icon {
             Self::LightBulb => '💡',
             _ => ' ',
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Icon;
+
+    const COLOR_CASES: &[(&[Icon], &str, &str)] = &[
+        (
+            &[
+                Icon::Error,
+                Icon::Remove,
+                Icon::Minus,
+                Icon::Close,
+                Icon::CloseModal,
+            ],
+            "#FF6B6B",
+            "#DC3545",
+        ),
+        (
+            &[
+                Icon::Warning,
+                Icon::FolderOpen,
+                Icon::FolderClosed,
+                Icon::FolderPlus,
+            ],
+            "#FFD166",
+            "#FFC107",
+        ),
+        (
+            &[Icon::Success, Icon::Plus, Icon::FilePlus],
+            "#06D6A0",
+            "#198754",
+        ),
+        (
+            &[Icon::Info, Icon::Document, Icon::Markdown, Icon::Explorer],
+            "#118AB2",
+            "#0D6EFD",
+        ),
+    ];
+
+    #[test]
+    fn vendor_colors_preserve_all_categories_and_themes() {
+        for (icons, dark, light) in COLOR_CASES {
+            for icon in *icons {
+                assert_eq!(
+                    icon.vendor_default_color("external", true),
+                    egui::Color32::from_hex(dark).ok()
+                );
+                assert_eq!(
+                    icon.vendor_default_color("external", false),
+                    egui::Color32::from_hex(light).ok()
+                );
+                assert_eq!(icon.vendor_default_color("katana", true), None);
+                assert_eq!(icon.vendor_default_color("", false), None);
+            }
+        }
+        assert_eq!(Icon::Recent.vendor_default_color("external", true), None);
     }
 }
