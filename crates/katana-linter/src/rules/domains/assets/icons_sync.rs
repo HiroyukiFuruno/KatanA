@@ -172,11 +172,8 @@ impl IconsSyncOps {
         }
     }
     fn extract_registered_icon(line: &str, registered_icons: &mut HashSet<String>) {
-        if let Some(pos) = line.find("=>")
-            && let Some(start) = line[pos..].find('"')
-            && let Some(end) = line[pos + start + 1..].find('"')
-        {
-            registered_icons.insert(line[pos + start + 1..pos + start + 1 + end].to_string());
+        if let Some((path, _)) = Self::registered_path(line) {
+            registered_icons.insert(path.to_string());
         }
     }
 
