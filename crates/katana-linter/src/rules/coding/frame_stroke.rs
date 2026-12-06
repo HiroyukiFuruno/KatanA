@@ -34,6 +34,20 @@ impl FrameStrokeVisitor {
             .to_str()
             .is_some_and(|p| p.contains("theme_bridge"))
     }
+
+    fn stroke_warning(node: &syn::ExprMethodCall) -> Option<&'static str> {
+        if node.method == "rect_stroke" {
+            Some(
+                "Use `rect_filled` or compensate stroke width with `rect.shrink(stroke_width)` before `rect_stroke`.",
+            )
+        } else if node.method == "stroke" && !node.args.is_empty() && Self::is_frame_context(node) {
+            Some(
+                "Frame `.stroke()` can cause layout jitter on hover. Use theme visuals (expansion-compensated) or wrap in a widget.",
+            )
+        } else {
+            None
+        }
+    }
 }
 
 impl<'ast> Visit<'ast> for FrameStrokeVisitor {
@@ -43,29 +57,13 @@ impl<'ast> Visit<'ast> for FrameStrokeVisitor {
             return;
         }
 
-        let method_name = node.method.to_string();
-
-        /* WHY: painter().rect_stroke() adds pixels outside the rect without expansion */
-        /* WHY: compensation, causing border inflation on hover. Detect and require shrink(). */
-        if method_name == "rect_stroke" {
+        if let Some(message) = Self::stroke_warning(node) {
             let (line, column) = LinterParserOps::span_location(node.method.span());
             self.violations.push(Violation {
                 file: self.file_path.clone(),
                 line,
                 column,
-                message: "Use `rect_filled` or compensate stroke width with `rect.shrink(stroke_width)` before `rect_stroke`.".to_string(),
-            });
-        }
-
-        /* WHY: .stroke() on a Frame builder adds pixels outside the widget rect. Detect this */
-        /* WHY: by walking the receiver chain for Frame builder method names (fill/margin etc). */
-        if method_name == "stroke" && !node.args.is_empty() && Self::is_frame_context(node) {
-            let (line, column) = LinterParserOps::span_location(node.method.span());
-            self.violations.push(Violation {
-                file: self.file_path.clone(),
-                line,
-                column,
-                message: "Frame `.stroke()` can cause layout jitter on hover. Use theme visuals (expansion-compensated) or wrap in a widget.".to_string(),
+                message: message.to_string(),
             });
         }
 
@@ -98,14 +96,7 @@ impl FrameStrokeVisitor {
                     return false;
                 }
                 syn::Expr::Path(path) => {
-                    let path_str = path
-                        .path
-                        .segments
-                        .iter()
-                        .map(|s| s.ident.to_string())
-                        .collect::<Vec<_>>()
-                        .join("::");
-                    return path_str.contains("Frame");
+                    return Self::path_contains_frame(&path.path);
                 }
                 syn::Expr::Field(field) => {
                     /* WHY: Frame::NONE and .frame are sentinel field accesses indicating a Frame builder start. */
@@ -119,19 +110,21 @@ impl FrameStrokeVisitor {
                 }
                 syn::Expr::Call(call) => {
                     if let syn::Expr::Path(path) = &*call.func {
-                        let path_str = path
-                            .path
-                            .segments
-                            .iter()
-                            .map(|s| s.ident.to_string())
-                            .collect::<Vec<_>>()
-                            .join("::");
-                        return path_str.contains("Frame");
+                        return Self::path_contains_frame(&path.path);
                     }
                     return false;
                 }
                 _ => return false,
             }
         }
+    }
+
+    fn path_contains_frame(path: &syn::Path) -> bool {
+        path.segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect::<Vec<_>>()
+            .join("::")
+            .contains("Frame")
     }
 }

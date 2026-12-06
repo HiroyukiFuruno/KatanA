@@ -12,9 +12,12 @@ impl WorkspaceSearchOps {
         use_regex: bool,
         limit: usize,
     ) -> Vec<SearchResult> {
-        if query.is_empty() {
+        if query.is_empty() || limit == 0 {
             return Vec::new();
         }
+        let Some(re) = Self::build_regex(query, match_case, match_word, use_regex) else {
+            return Vec::new();
+        };
 
         let mut results = Vec::new();
         let markdown_files = workspace.collect_all_markdown_file_paths();
@@ -28,26 +31,6 @@ impl WorkspaceSearchOps {
             }
 
             let Ok(content) = std::fs::read_to_string(&file_path) else {
-                continue;
-            };
-
-            let (pattern, case_insensitive) = if use_regex {
-                let p = if match_word {
-                    format!(r"\b{}\b", query)
-                } else {
-                    query.to_string()
-                };
-                (p, !match_case)
-            } else {
-                let p = regex::escape(query);
-                let p = if match_word { format!(r"\b{}\b", p) } else { p };
-                (p, !match_case)
-            };
-
-            let Ok(re) = regex::RegexBuilder::new(&pattern)
-                .case_insensitive(case_insensitive)
-                .build()
-            else {
                 continue;
             };
 
@@ -73,6 +56,28 @@ impl WorkspaceSearchOps {
         }
 
         results
+    }
+
+    fn build_regex(
+        query: &str,
+        match_case: bool,
+        match_word: bool,
+        use_regex: bool,
+    ) -> Option<regex::Regex> {
+        let pattern = if use_regex {
+            query.to_string()
+        } else {
+            regex::escape(query)
+        };
+        let pattern = if match_word {
+            format!(r"\b{pattern}\b")
+        } else {
+            pattern
+        };
+        regex::RegexBuilder::new(&pattern)
+            .case_insensitive(!match_case)
+            .build()
+            .ok()
     }
 }
 
