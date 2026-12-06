@@ -6,8 +6,11 @@ fn build_locale_baseline_returns_shapes_placeholders_and_english_values() {
     let fixture = tempfile::tempdir().expect("create locale fixture");
     let ja_path = fixture.path().join("ja.json");
     let en_path = fixture.path().join("en.json");
-    std::fs::write(&ja_path, r#"{"status":{"saved":"\u4fdd\u5b58\u6e08\u307f {name}"}}"#)
-        .expect("write Japanese locale");
+    std::fs::write(
+        &ja_path,
+        r#"{"status":{"saved":"\u4fdd\u5b58\u6e08\u307f {name}"}}"#,
+    )
+    .expect("write Japanese locale");
     std::fs::write(&en_path, r#"{"status":{"saved":"Saved {name}"}}"#)
         .expect("write English locale");
 
