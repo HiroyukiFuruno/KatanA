@@ -18,6 +18,23 @@ impl KatanaApp {
         });
     }
 
+    fn refresh_source_url_for_document(&self, path: &std::path::Path) -> Option<String> {
+        self.state
+            .url_tab
+            .document_source_url_for_document(path)
+            .map(ToOwned::to_owned)
+            .or_else(|| {
+                self.state
+                    .url_tab
+                    .source_for_document(path)
+                    .filter(|source| {
+                        source.source_url.starts_with("http://")
+                            || source.source_url.starts_with("https://")
+                    })
+                    .map(|source| source.source_url.clone())
+            })
+    }
+
     /// Apply freshly read file content, handling hash checks and dirty-doc logic.
     pub(super) fn apply_refreshed_content(
         &mut self,
@@ -118,12 +135,7 @@ impl KatanaApp {
         if self.retry_failed_url_source(ctx, &path, is_manual) {
             return;
         }
-        if let Some(source) = self
-            .state
-            .url_tab
-            .document_source_url_for_document(&path)
-            .map(ToOwned::to_owned)
-        {
+        if let Some(source) = self.refresh_source_url_for_document(&path) {
             match crate::app::url_source::ValidatedHttpUrl::parse(&source) {
                 Ok(url) => self.fetch_html_url_for_refresh(ctx, url, Some(path), is_manual),
                 Err(error) => self
@@ -133,25 +145,16 @@ impl KatanaApp {
             }
             return;
         }
-        if let Some(source) = self
-            .state
-            .url_tab
-            .source_for_document(&path)
-            .filter(|source| {
-                source.source_url.starts_with("http://")
-                    || source.source_url.starts_with("https://")
-            })
-            .cloned()
-        {
-            match crate::app::url_source::ValidatedHttpUrl::parse(&source.source_url) {
-                Ok(url) => self.fetch_html_url_for_refresh(ctx, url, Some(path), is_manual),
-                Err(error) => self
-                    .state
-                    .url_tab
-                    .fail(crate::state::HtmlSourceError::InvalidUrl(error)),
-            }
-            return;
-        }
+        self.refresh_non_url_document(ctx, idx, &path, is_manual);
+    }
+
+    fn refresh_non_url_document(
+        &mut self,
+        ctx: &egui::Context,
+        idx: usize,
+        path: &std::path::Path,
+        is_manual: bool,
+    ) {
         if path.to_string_lossy().starts_with("Katana://") {
             if is_manual {
                 /* WHY: For virtual documents, manual refresh should retry rendering after missing dependencies are installed. */
@@ -159,25 +162,30 @@ impl KatanaApp {
             }
             return;
         }
-        if let Some((src, concurrency)) = ImageDocumentOps::refresh_payload(&self.state, idx, &path)
+        if let Some((src, concurrency)) = ImageDocumentOps::refresh_payload(&self.state, idx, path)
         {
-            self.full_refresh_preview(&path, &src, is_manual, concurrency);
+            self.full_refresh_preview(path, &src, is_manual, concurrency);
             return;
         }
-        if katana_core::workspace::TreeEntry::path_is_canvas(&path) {
-            self.full_refresh_preview(&path, "", is_manual, 1);
+        if katana_core::workspace::TreeEntry::path_is_canvas(path)
+            || katana_core::workspace::TreeEntry::path_is_document(path)
+        {
+            /* WHY: Automatic refreshes preserve navigation for unchanged binary revisions. */
+            self.full_refresh_preview(path, "", is_manual, 1);
             return;
         }
-        if katana_core::workspace::TreeEntry::path_is_document(&path) {
-            /* WHY: Automatic refreshes must preserve navigation when the binary revision is
-             * unchanged; manual refresh still forces a new KDV session. */
-            self.full_refresh_preview(&path, "", is_manual, 1);
-            return;
-        }
-        match std::fs::read_to_string(&path) {
-            Ok(new_content) => {
-                self.apply_refreshed_content(ctx, idx, &path, new_content, is_manual)
-            }
+        self.refresh_local_text_document(ctx, idx, path, is_manual);
+    }
+
+    fn refresh_local_text_document(
+        &mut self,
+        ctx: &egui::Context,
+        idx: usize,
+        path: &std::path::Path,
+        is_manual: bool,
+    ) {
+        match std::fs::read_to_string(path) {
+            Ok(new_content) => self.apply_refreshed_content(ctx, idx, path, new_content, is_manual),
             Err(e) => {
                 let msg = crate::i18n::I18nOps::get()
                     .status

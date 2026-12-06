@@ -1,6 +1,8 @@
 use crate::app_state::{AppState, StatusType};
 use crate::shell::KatanaApp as App;
+use crate::state::HtmlSource;
 use katana_core::document::{Document, DocumentOps};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 fn app_with_document(content: &str) -> App {
@@ -79,4 +81,46 @@ fn disk_refresh_clean_document_replaces_content_and_reports_success() {
             .map(|(_, kind)| *kind),
         Some(StatusType::Success)
     );
+}
+
+#[test]
+fn refresh_source_url_prefers_direct_document_source() {
+    let mut app = app_with_document("content");
+    let path = PathBuf::from("refresh.md");
+    app.state.url_tab.open_source(
+        HtmlSource {
+            raw_html: String::new(),
+            source_url: "https://fallback.example/source".to_owned(),
+            origin: "https://fallback.example/source".to_owned(),
+        },
+        path.clone(),
+    );
+    assert_eq!(
+        app.refresh_source_url_for_document(&path).as_deref(),
+        Some("https://fallback.example/source")
+    );
+
+    app.state
+        .url_tab
+        .open_document_source("https://direct.example/source".to_owned(), path.clone());
+    assert_eq!(
+        app.refresh_source_url_for_document(&path).as_deref(),
+        Some("https://direct.example/source")
+    );
+}
+
+#[test]
+fn refresh_source_url_ignores_non_http_fallback_source() {
+    let mut app = app_with_document("content");
+    let path = PathBuf::from("refresh.md");
+    app.state.url_tab.open_source(
+        HtmlSource {
+            raw_html: String::new(),
+            source_url: "ftp://example.test/source".to_owned(),
+            origin: "ftp://example.test/source".to_owned(),
+        },
+        path.clone(),
+    );
+
+    assert_eq!(app.refresh_source_url_for_document(&path), None);
 }
