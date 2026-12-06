@@ -4,6 +4,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
+#[cfg(test)]
+mod tests;
+
 struct AppActionVisitor {
     actions: HashSet<String>,
 }
@@ -46,61 +49,77 @@ impl GlobalMenuParityOps {
         if global_menu_paths.is_empty() {
             return vec![];
         }
-        let Ok(native_ast) = LinterParserOps::parse_file(&native_menu_path) else {
+        let Some(native_actions) = Self::collect_actions(std::slice::from_ref(&native_menu_path))
+        else {
+            return vec![];
+        };
+        let Some(global_actions) = Self::collect_actions(&global_menu_paths) else {
             return vec![];
         };
 
-        let mut global_visitor = AppActionVisitor {
+        Self::build_violations(
+            &global_menu_paths,
+            native_menu_path,
+            global_actions,
+            native_actions,
+        )
+    }
+
+    fn collect_actions(paths: &[PathBuf]) -> Option<HashSet<String>> {
+        let mut visitor = AppActionVisitor {
             actions: HashSet::new(),
         };
-        for path in &global_menu_paths {
-            let Ok(global_ast) = LinterParserOps::parse_file(path) else {
-                return vec![];
-            };
-            global_visitor.visit_file(&global_ast);
+        for path in paths {
+            let ast = LinterParserOps::parse_file(path).ok()?;
+            visitor.visit_file(&ast);
         }
+        Some(visitor.actions)
+    }
 
-        let mut native_visitor = AppActionVisitor {
-            actions: HashSet::new(),
-        };
-        native_visitor.visit_file(&native_ast);
-
+    fn build_violations(
+        global_menu_paths: &[PathBuf],
+        native_menu_path: PathBuf,
+        mut global_actions: HashSet<String>,
+        mut native_actions: HashSet<String>,
+    ) -> Vec<Violation> {
         /* WHY: Remove exceptions that are intentionally asymmetric between platforms */
-        global_visitor.actions.remove("Quit"); // Quit is handled natively by NSApplication on macOS
-        native_visitor.actions.remove("None"); // None is returned for unhandled tags
+        global_actions.remove("Quit"); // Quit is handled natively by NSApplication on macOS
+        native_actions.remove("None"); // None is returned for unhandled tags
 
-        let mut diff1: Vec<_> = global_visitor
-            .actions
-            .difference(&native_visitor.actions)
-            .collect();
-        let mut diff2: Vec<_> = native_visitor
-            .actions
-            .difference(&global_visitor.actions)
-            .collect();
-        diff1.sort();
-        diff2.sort();
+        let (diff1, diff2) = Self::action_differences(&global_actions, &native_actions);
 
-        let mut violations = Vec::new();
-        if !diff1.is_empty() || !diff2.is_empty() {
-            let msg = format!(
-                "Menu parity violation! AppAction items mismatch between Windows/Linux (global_menu*.rs) and macOS (native_menu). In global_menu*.rs but not in native_menu/mod.rs: {:?}. In native_menu/mod.rs but not in global_menu*.rs: {:?}",
-                diff1, diff2
-            );
-            violations.push(Violation {
+        if diff1.is_empty() && diff2.is_empty() {
+            return Vec::new();
+        }
+        let msg = format!(
+            "Menu parity violation! AppAction items mismatch between Windows/Linux (global_menu*.rs) and macOS (native_menu). In global_menu*.rs but not in native_menu/mod.rs: {:?}. In native_menu/mod.rs but not in global_menu*.rs: {:?}",
+            diff1, diff2
+        );
+        vec![
+            Violation {
                 file: global_menu_paths[0].clone(),
                 line: 1,
                 column: 1,
                 message: msg.clone(),
-            });
-            violations.push(Violation {
+            },
+            Violation {
                 file: native_menu_path,
                 line: 1,
                 column: 1,
                 message: msg,
-            });
-        }
+            },
+        ]
+    }
 
-        violations
+    fn action_differences(
+        global_actions: &HashSet<String>,
+        native_actions: &HashSet<String>,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut global_only: Vec<_> = global_actions.difference(native_actions).cloned().collect();
+        let mut native_only: Vec<_> = native_actions.difference(global_actions).cloned().collect();
+        global_only.sort();
+        native_only.sort();
+        (global_only, native_only)
     }
 
     fn global_menu_paths(workspace_root: &Path) -> Vec<PathBuf> {
