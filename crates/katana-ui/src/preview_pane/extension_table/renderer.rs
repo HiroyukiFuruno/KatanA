@@ -190,16 +190,7 @@ impl KatanaTableRenderer {
                         });
 
                 let mut out_res = scroll_output.inner;
-                /* WHY: Clamp only for wide tables (horizontal scroll). For normal tables,
-                 * preserve the actual frame rect so table_hook.rs highlight matches the
-                 * drawn border rect used by draw_decorations exactly. */
-                let visible_rect = constrained_ui.clip_rect();
-                if out_res.rect.width() > visible_rect.width() {
-                    out_res.rect = egui::Rect::from_min_size(
-                        out_res.rect.min,
-                        egui::vec2(visible_rect.width(), out_res.rect.height()),
-                    );
-                }
+                TableLayoutCalculator::clip_overflow(&mut out_res.rect, constrained_ui.clip_rect());
                 constrained_ui.add_space(TABLE_OUTER_MARGIN);
                 out_res
             },
