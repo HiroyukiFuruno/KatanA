@@ -9,6 +9,9 @@ use katana_core::emoji::EmojiRasterOps;
 use katana_core::html::{HtmlNode, LinkAction};
 use unicode_segmentation::UnicodeSegmentation;
 
+#[cfg(test)]
+mod tests;
+
 pub struct HtmlInlineLinkOps;
 
 impl HtmlInlineLinkOps {
@@ -107,51 +110,7 @@ impl HtmlInlineLinkOps {
         tooltip: &str,
     ) -> Option<LinkAction> {
         let mut clicked = false;
-        let mut text_buffer = String::new();
-        let is_strong = renderer.is_strong;
-        let is_italics = renderer.is_italics;
-        let flush_text = |ui: &mut egui::Ui, text_buffer: &mut String, clicked: &mut bool| {
-            if text_buffer.is_empty() {
-                return;
-            }
-            let mut rt = egui::RichText::new(&*text_buffer);
-            if is_strong {
-                rt = rt.strong();
-            }
-            if is_italics {
-                rt = rt.italics();
-            }
-            rt = rt.color(ui.visuals().hyperlink_color).underline();
-            let response = ui
-                .add(egui::Label::new(rt).sense(egui::Sense::click()))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(tooltip);
-            if response.clicked() {
-                *clicked = true;
-            }
-            text_buffer.clear();
-        };
-
-        renderer.ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for grapheme in text.graphemes(true) {
-                let Some(bytes) =
-                    EmojiRasterOps::render_apple_color_emoji_png(grapheme, EMOJI_INLINE_PIXEL_SIZE)
-                else {
-                    text_buffer.push_str(grapheme);
-                    continue;
-                };
-                flush_text(ui, &mut text_buffer, &mut clicked);
-                HtmlInlineTextOps::render_emoji_with_underline(
-                    ui,
-                    grapheme,
-                    bytes,
-                    tooltip,
-                    &mut clicked,
-                );
-            }
-            flush_text(ui, &mut text_buffer, &mut clicked);
-        });
+        Self::render_text_node_in_link(renderer, text, tooltip, &mut clicked);
 
         if clicked { Some(action) } else { None }
     }
