@@ -25,7 +25,8 @@ fn pending_request(
         source_url: source_url.to_owned(),
         order: None,
         selection_owner: None,
-        deadline: std::time::Instant::now() + std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS),
+        deadline: std::time::Instant::now()
+            + std::time::Duration::from_secs(REQUEST_TIMEOUT_SECONDS),
     }
 }
 
