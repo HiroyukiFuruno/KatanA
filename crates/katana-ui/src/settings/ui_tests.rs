@@ -83,6 +83,12 @@ fn settings_tree_renders_all_appearance_and_system_tabs() {
         settings.tab_name("workspace"),
         SettingsTab::Workspace,
     );
+    click_settings_tab(
+        &mut harness,
+        &state,
+        settings.tab_name("shortcuts"),
+        SettingsTab::Shortcuts,
+    );
 }
 
 fn assert_settings_tree_tabs(harness: &Harness<'_>, settings: &crate::i18n::SettingsMessages) {
