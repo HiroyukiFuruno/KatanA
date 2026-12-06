@@ -1,4 +1,6 @@
-use super::{Arc, egui};
+use super::{Arc, LocalImageLoader, LocalTextureStatus, egui};
+use crate::preview_pane::{ViewerState, ViewerTextureIdentity};
+use std::path::Path;
 
 #[derive(Clone)]
 pub(crate) struct LocalImageTexture {
@@ -7,6 +9,35 @@ pub(crate) struct LocalImageTexture {
 }
 
 impl LocalImageTexture {
+    pub(crate) fn load_for_viewer(
+        context: &egui::Context,
+        name: String,
+        path: &Path,
+        background: egui::Color32,
+        loader: &LocalImageLoader,
+    ) -> LocalTextureStatus {
+        let max_texture_side = context.input(|input| input.max_texture_side);
+        match loader.request_with_limit(path, background, max_texture_side) {
+            super::LocalImageStatus::Ready(image) => {
+                LocalTextureStatus::Ready(Self::load(context, name, image))
+            }
+            super::LocalImageStatus::Pending => LocalTextureStatus::Pending,
+            super::LocalImageStatus::Failed(error) => LocalTextureStatus::Failed(error),
+        }
+    }
+
+    pub(crate) fn apply_to_viewer(
+        &self,
+        state: &mut ViewerState,
+        background: egui::Color32,
+        identity: ViewerTextureIdentity,
+    ) {
+        state.texture_source_size = Some(self.source_size);
+        state.texture = Some(self.handle.clone());
+        state.texture_background = Some(background);
+        state.texture_identity = Some(identity);
+    }
+
     pub(crate) fn load(
         context: &egui::Context,
         name: String,

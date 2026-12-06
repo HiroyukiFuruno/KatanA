@@ -43,21 +43,18 @@ pub(super) fn show_fullscreen_local(
                 || viewer_state.texture.is_none()
                 || viewer_state.texture_background != Some(background)
             {
-                let max_texture_side = ui.ctx().input(|input| input.max_texture_side);
-                match loader.request_with_limit(path, background, max_texture_side) {
-                    super::local_image_loader::LocalImageStatus::Ready(image) => {
-                        let texture = super::local_image_loader::LocalImageTexture::load(
-                            ui.ctx(),
-                            format!("local_image_{idx}"),
-                            image,
-                        );
-                        viewer_state.texture_source_size = Some(texture.source_size);
-                        viewer_state.texture = Some(texture.handle);
-                        viewer_state.texture_background = Some(background);
-                        viewer_state.texture_identity = Some(identity);
+                match super::local_image_loader::LocalImageTexture::load_for_viewer(
+                    ui.ctx(),
+                    format!("local_image_{idx}"),
+                    path,
+                    background,
+                    loader,
+                ) {
+                    super::local_image_loader::LocalTextureStatus::Ready(texture) => {
+                        texture.apply_to_viewer(viewer_state, background, identity);
                         loader.release_active_image(path, background);
                     }
-                    super::local_image_loader::LocalImageStatus::Pending => {
+                    super::local_image_loader::LocalTextureStatus::Pending => {
                         ctx.request_repaint_after(std::time::Duration::from_millis(
                             REPAINT_INTERVAL_MS,
                         ));
@@ -67,7 +64,7 @@ pub(super) fn show_fullscreen_local(
                         );
                         crate::widgets::LoadingIndicator::show_in_rect(ui, &loading, blocker_rect);
                     }
-                    super::local_image_loader::LocalImageStatus::Failed(error) => {
+                    super::local_image_loader::LocalTextureStatus::Failed(error) => {
                         viewer_state.texture = None;
                         viewer_state.texture_source_size = None;
                         viewer_state.texture_background = None;
