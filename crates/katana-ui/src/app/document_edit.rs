@@ -61,14 +61,7 @@ impl DocumentEditOps for KatanaApp {
             &before,
             &content,
         );
-        if !katana_core::workspace::TreeEntry::path_is_html(&path) {
-            self.force_refresh_preview(&path, &content);
-        }
-
-        if self.state.search.doc_search_open {
-            self.refresh_doc_search_matches(&content);
-        }
-        self.state.diagnostics.last_buffer_update = Some(std::time::Instant::now()); /* WHY: FB32 */
+        self.refresh_after_edit(&path, &content);
     }
 
     fn handle_apply_lint_fixes(
@@ -99,6 +92,16 @@ impl DocumentEditOps for KatanaApp {
 }
 
 impl KatanaApp {
+    pub(super) fn refresh_after_edit(&mut self, path: &std::path::Path, content: &str) {
+        if !katana_core::workspace::TreeEntry::path_is_html(path) {
+            self.force_refresh_preview(path, content);
+        }
+        if self.state.search.doc_search_open {
+            self.refresh_doc_search_matches(content);
+        }
+        self.state.diagnostics.last_buffer_update = Some(std::time::Instant::now());
+    }
+
     fn lint_fix_target_path(&self) -> Option<std::path::PathBuf> {
         let active_path = self.state.active_path()?;
         if !crate::app::LintFixReviewPath::is_review_path(&active_path) {

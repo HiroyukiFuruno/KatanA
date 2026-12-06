@@ -14,6 +14,8 @@ pub mod document;
 mod document_contract;
 pub mod document_edit;
 #[cfg(test)]
+mod document_edit_regression_tests;
+#[cfg(test)]
 mod document_edit_tests;
 pub(crate) mod document_scroll;
 pub mod export;

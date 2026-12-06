@@ -142,12 +142,7 @@ impl DocumentOps for KatanaApp {
         if !changed {
             return;
         }
-        DocumentPreviewPolicy::refresh_edited_markdown(self, &path, &content);
-
-        if self.state.search.doc_search_open {
-            self.refresh_doc_search_matches(&content);
-        }
-        self.state.diagnostics.last_buffer_update = Some(std::time::Instant::now());
+        self.refresh_after_edit(&path, &content);
     }
 
     fn handle_save_document(&mut self) {
