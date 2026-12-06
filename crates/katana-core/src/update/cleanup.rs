@@ -3,6 +3,16 @@ use super::types::UpdateCleanupOps;
 #[cfg(all(target_os = "macos", not(coverage)))]
 const CONFIG_DIR_ENV: &str = "KATANA_CONFIG_DIR";
 
+#[cfg(all(target_os = "macos", not(coverage)))]
+const BREW_CLEANUP_SCRIPT: &str = r#"export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+if command -v brew > /dev/null 2>&1; then
+    brew unpin katana --force > /dev/null 2>&1 || true
+    brew unpin katana-desktop --force > /dev/null 2>&1 || true
+    brew untap hiroyukifuruno/katana > /dev/null 2>&1 || true
+    brew untap HiroyukiFuruno/katana > /dev/null 2>&1 || true
+fi
+"#;
+
 #[cfg(all(target_os = "macos", any(not(coverage), test)))]
 fn should_perform_background_cleanup(configured: Option<&std::ffi::OsStr>) -> bool {
     /* WHY: 隔離プロファイルの検査では利用者の Homebrew 設定を変更しない。 */
@@ -41,18 +51,10 @@ impl UpdateCleanupOps {
          * only the tap (update source) is removed. Future updates come through the
          * in-app updater instead. Errors are suppressed with `|| true`. */
         std::thread::spawn(|| {
-            let script = r#"export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-if command -v brew > /dev/null 2>&1; then
-    brew unpin katana --force > /dev/null 2>&1 || true
-    brew unpin katana-desktop --force > /dev/null 2>&1 || true
-    brew untap hiroyukifuruno/katana > /dev/null 2>&1 || true
-    brew untap HiroyukiFuruno/katana > /dev/null 2>&1 || true
-fi
-"#;
             let mut command = crate::system::ProcessService::create_command("/bin/bash");
             command
                 .arg("-c")
-                .arg(script)
+                .arg(BREW_CLEANUP_SCRIPT)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
 
