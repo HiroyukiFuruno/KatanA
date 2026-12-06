@@ -33,6 +33,8 @@ pub mod preview;
 mod preview_tests;
 pub mod types;
 pub mod update;
+#[cfg(test)]
+mod update_tests;
 pub(crate) mod url_source;
 pub mod workspace;
 

@@ -128,50 +128,50 @@ impl UpdateOps for KatanaApp {
         let Some(rx) = &self.update_rx else { return };
         match rx.try_recv() {
             Ok(Ok(Some(release_info))) => {
-                self.state.update.checking = false;
-                self.update_rx = None;
-                update_helpers::UpdateHelpers::remember_update_check_timestamp(self);
-                let is_newer = katana_core::update::UpdateOps::is_newer_version(
-                    env!("CARGO_PKG_VERSION"),
-                    &release_info.tag_name,
-                );
-                if is_newer {
-                    self.state.update.available = Some(release_info);
-                } else {
-                    self.state.update.available = None;
-                }
-                if !self.update_notified {
-                    if is_newer {
-                        self.show_update_dialog = true;
-                    }
-                    self.update_notified = true;
-                } else if !is_newer {
-                    self.update_notified = false;
-                }
+                self.finish_update_check(None, false);
+                self.apply_update_release(release_info);
             }
-            Ok(Ok(None)) => {
-                self.state.update.checking = false;
-                self.update_rx = None;
-                self.state.update.available = None;
-                update_helpers::UpdateHelpers::remember_update_check_timestamp(self);
-                self.update_notified = false;
-            }
-            Ok(Err(err)) => {
-                self.state.update.checking = false;
-                self.state.update.check_error = Some(err);
-                self.update_rx = None;
-                update_helpers::UpdateHelpers::remember_update_check_timestamp(self);
-                self.state.update.available = None;
-                self.update_notified = false;
-            }
+            Ok(Ok(None)) => self.finish_update_check(None, true),
+            Ok(Err(err)) => self.finish_update_check(Some(err), true),
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
-            Err(_) => {
-                self.state.update.checking = false;
-                self.update_rx = None;
-                update_helpers::UpdateHelpers::remember_update_check_timestamp(self);
-                self.state.update.available = None;
-                self.update_notified = false;
+            Err(_) => self.finish_update_check(None, true),
+        }
+    }
+}
+
+impl KatanaApp {
+    fn finish_update_check(
+        &mut self,
+        error: Option<katana_core::update::CheckUpdateError>,
+        clear_available: bool,
+    ) {
+        self.state.update.checking = false;
+        if let Some(error) = error {
+            self.state.update.check_error = Some(error);
+        }
+        self.update_rx = None;
+        if clear_available {
+            self.state.update.available = None;
+        }
+        update_helpers::UpdateHelpers::remember_update_check_timestamp(self);
+        if clear_available {
+            self.update_notified = false;
+        }
+    }
+
+    fn apply_update_release(&mut self, release_info: katana_core::update::ReleaseInfo) {
+        let is_newer = katana_core::update::UpdateOps::is_newer_version(
+            env!("CARGO_PKG_VERSION"),
+            &release_info.tag_name,
+        );
+        self.state.update.available = is_newer.then_some(release_info);
+        if !self.update_notified {
+            if is_newer {
+                self.show_update_dialog = true;
             }
+            self.update_notified = true;
+        } else if !is_newer {
+            self.update_notified = false;
         }
     }
 }
