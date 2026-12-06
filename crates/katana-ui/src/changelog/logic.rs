@@ -37,37 +37,46 @@ impl ChangelogOps {
         let _ = parts.next();
 
         for part in parts {
-            let bracket_end = part.find(']').unwrap_or(0);
-            let version_str = part[..bracket_end].trim().to_string();
-            let heading_end = part.find('\n').unwrap_or(part.len());
-            let date_part = if bracket_end + 1 < heading_end {
-                part[bracket_end + 1..heading_end]
-                    .trim_start_matches([']', ' ', '-'])
-                    .trim()
-            } else {
-                ""
-            };
-            let heading = if date_part.is_empty() {
-                format!("v{}", version_str)
-            } else {
-                format!("v{} - {}", version_str, date_part)
-            };
-            let body = if heading_end < part.len() {
-                part[heading_end..].trim_end().to_string()
-            } else {
-                String::new()
-            };
-            let default_open = version_str != "Unreleased"
-                && Self::is_newer_or_equal(current_version, &version_str)
-                && Self::is_older(prev_ver, &version_str);
-            sections.push(ChangelogSection {
-                version: version_str,
-                heading,
-                body,
-                default_open,
-            });
+            sections.push(Self::parse_section(part, current_version, prev_ver));
         }
         sections
+    }
+
+    fn parse_section(
+        part: &str,
+        current_version: &str,
+        previous_version: &str,
+    ) -> ChangelogSection {
+        let (version, heading, body) = Self::parse_section_markdown(part);
+        let default_open = version != "Unreleased"
+            && Self::is_newer_or_equal(current_version, &version)
+            && Self::is_older(previous_version, &version);
+        ChangelogSection {
+            version,
+            heading,
+            body,
+            default_open,
+        }
+    }
+
+    fn parse_section_markdown(part: &str) -> (String, String, String) {
+        let bracket_end = part.find(']').unwrap_or(0);
+        let version = part[..bracket_end].trim().to_string();
+        let heading_end = part.find('\n').unwrap_or(part.len());
+        let date = if bracket_end + 1 < heading_end {
+            part[bracket_end + 1..heading_end]
+                .trim_start_matches([']', ' ', '-'])
+                .trim()
+        } else {
+            ""
+        };
+        let heading = if date.is_empty() {
+            format!("v{version}")
+        } else {
+            format!("v{version} - {date}")
+        };
+        let body = part[heading_end..].trim_end().to_string();
+        (version, heading, body)
     }
 
     pub(super) fn is_newer_or_equal(ver_a: &str, ver_b: &str) -> bool {
