@@ -6,7 +6,7 @@ use crate::markdown_formatting_bridge::{
 };
 use crate::shell::*;
 
-use super::process_markdown_formatting_diagnostics::MarkdownFormattingDiagnosticsOps;
+use super::process_markdown_diagnostics::MarkdownDiagnosticsOps;
 use super::process_markdown_formatting_paths::{
     MarkdownFormattingPathFailureOps, MarkdownFormattingPathOps,
 };
@@ -163,7 +163,7 @@ impl KatanaApp {
     }
 
     fn refresh_formatted_diagnostics(&mut self, path: PathBuf, content: &str) {
-        MarkdownFormattingDiagnosticsOps::refresh(&mut self.state, path, content);
+        MarkdownDiagnosticsOps::refresh(&mut self.state, path, content);
     }
 
     fn show_markdown_format_summary(&mut self, summary: MarkdownFormattingSummary) {
