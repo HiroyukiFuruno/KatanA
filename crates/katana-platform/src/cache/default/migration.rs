@@ -2,6 +2,17 @@ use crate::cache::{PersistentData, PersistentEntryEnvelope, PersistentKey};
 
 use super::types::DefaultCacheService;
 
+pub(super) fn write_entry_file(
+    kv_dir: &std::path::Path,
+    file_name: &str,
+    json: String,
+) -> std::io::Result<()> {
+    let target_path = kv_dir.join(file_name);
+    let temp_path = kv_dir.join(format!("{file_name}.tmp"));
+    std::fs::write(&temp_path, json)?;
+    std::fs::rename(temp_path, target_path)
+}
+
 impl DefaultCacheService {
     pub(super) fn init_and_migrate(
         old_json_path: &std::path::Path,
@@ -43,16 +54,10 @@ impl DefaultCacheService {
             let Some(file_name) = key.target_filename() else {
                 continue;
             };
-            let target_path = kv_dir.join(&file_name);
-            let temp_path = kv_dir.join(format!("{}.tmp", file_name));
             let Ok(json) = serde_json::to_string_pretty(&env) else {
                 continue;
             };
-            if std::fs::write(&temp_path, json).is_err() {
-                failure = true;
-                continue;
-            }
-            if std::fs::rename(&temp_path, target_path).is_err() {
+            if write_entry_file(kv_dir, &file_name, json).is_err() {
                 failure = true;
             }
         }

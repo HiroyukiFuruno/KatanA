@@ -119,12 +119,8 @@ impl CacheFacade for DefaultCacheService {
         };
 
         let json = serde_json::to_string_pretty(&env)?;
-        let target_path = self.persistent_base_path.join(&file_name);
-        let temp_path = self.persistent_base_path.join(format!("{}.tmp", file_name));
-
         std::fs::create_dir_all(&self.persistent_base_path)?;
-        std::fs::write(&temp_path, json)?;
-        std::fs::rename(&temp_path, target_path)?;
+        migration::write_entry_file(&self.persistent_base_path, &file_name, json)?;
 
         {
             let mut map = LockOps::write_guard(&self.persistent);
