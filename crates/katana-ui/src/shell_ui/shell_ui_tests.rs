@@ -158,6 +158,33 @@ mod tests {
         app
     }
 
+    fn render_horizontal_split_frame(
+        ctx: &crate::test_ui::Context,
+        app: &mut KatanaApp,
+        path: &Path,
+    ) -> PanelState {
+        let mut preview_state = None;
+        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let egui_ctx = ui.ctx().clone();
+                crate::views::layout::split::HorizontalSplit::new(
+                    &egui_ctx,
+                    app,
+                    PaneOrder::EditorFirst,
+                )
+                .show(ui);
+                preview_state = PanelState::load(
+                    ui.ctx(),
+                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
+                        Some(path),
+                        "preview_panel_h_right",
+                    )),
+                );
+            });
+        });
+        preview_state.expect("preview panel rect")
+    }
+
     fn app_for_drop_tests() -> KatanaApp {
         let mut state = AppState::new(
             Default::default(),
@@ -710,54 +737,8 @@ mod tests {
         let ctx = test_context();
         let active = PathBuf::from("/tmp/active.md");
         let mut app = app_with_preview_doc(&active, "# Title\n\nBody");
-        let mut first_state = None;
-
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                first_state = PanelState::load(
-                    ui.ctx(),
-                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
-                        Some(active.as_path()),
-                        "preview_panel_h_right",
-                    )),
-                );
-            });
-        });
-        let first_rect = first_state
-        .expect("preview panel rect after first frame")
-        .outer_rect;
-
-        let mut second_state = None;
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                second_state = PanelState::load(
-                    ui.ctx(),
-                    ui.scope_id().with(PreviewLogicOps::preview_panel_id(
-                        Some(active.as_path()),
-                        "preview_panel_h_right",
-                    )),
-                );
-            });
-        });
-        let second_rect = second_state
-        .expect("preview panel rect after second frame")
-        .outer_rect;
+        let first_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
+        let second_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
 
         assert!(
             first_rect.width() >= 500.0 && first_rect.width() <= 650.0,
@@ -784,46 +765,8 @@ mod tests {
             "KatanA Desktop is under active development. See the Releases page for the latest version and changelog.\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
-        let mut first_state = None;
-
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                first_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                ));
-            });
-        });
-        let first_rect = first_state
-        .expect("preview panel rect after first frame")
-        .outer_rect;
-
-        let mut second_state = None;
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                second_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                ));
-            });
-        });
-        let second_rect = second_state
-        .expect("preview panel rect after second frame")
-        .outer_rect;
+        let first_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
+        let second_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
 
         assert!(
             first_rect.width() >= 500.0 && first_rect.width() <= 650.0,
@@ -852,46 +795,8 @@ mod tests {
             "- Extracted `CHANNEL_MAX`, `LUMA_R/G/B`, and `RENDER_POLL_INTERVAL_MS`\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
-        let mut first_state = None;
-
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                first_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                ));
-            });
-        });
-        let first_rect = first_state
-        .expect("preview panel rect after first frame")
-        .outer_rect;
-
-        let mut second_state = None;
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                second_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                ));
-            });
-        });
-        let second_rect = second_state
-        .expect("preview panel rect after second frame")
-        .outer_rect;
+        let first_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
+        let second_rect = render_horizontal_split_frame(&ctx, &mut app, &active).outer_rect;
 
         assert!(
             first_rect.width() >= 500.0 && first_rect.width() <= 650.0,
@@ -922,50 +827,16 @@ mod tests {
             "Some text after the table.\n"
         );
         let mut app = app_with_preview_doc(&active, markdown);
-        let mut initial_state = None;
         /* WHY: Run first frame to establish initial state */
-        let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let egui_ctx = ui.ctx().clone();
-
-                crate::views::layout::split::HorizontalSplit::new(
-
-                    &egui_ctx,
-                    &mut app,
-                    PaneOrder::EditorFirst,
-                ).show(ui);
-                initial_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                    PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                ));
-            });
-        });
-        let initial_width = initial_state
-            .expect("preview panel rect after first frame")
+        let initial_width = render_horizontal_split_frame(&ctx, &mut app, &active)
             .outer_rect
             .width();
         println!("frame 0: width={initial_width}");
         /* WHY: Run 9 more frames - width must remain stable (no ratchet). */
         for frame_idx in 1..=9 {
-            let mut current_state = None;
-            let _ = ctx.run_ui(test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let egui_ctx = ui.ctx().clone();
-
-                    crate::views::layout::split::HorizontalSplit::new(
-
-                        &egui_ctx,
-                        &mut app,
-                        PaneOrder::EditorFirst,
-                    ).show(ui);
-                    current_state = PanelState::load(ui.ctx(), ui.scope_id().with(
-                        PreviewLogicOps::preview_panel_id(Some(active.as_path()), "preview_panel_h_right"),
-                    ));
-                });
-            });
-            let current_width = current_state
-            .expect("preview panel rect")
-            .outer_rect
-            .width();
+            let current_width = render_horizontal_split_frame(&ctx, &mut app, &active)
+                .outer_rect
+                .width();
 
             println!("frame {frame_idx}: width={current_width} (delta={})", current_width - initial_width);
             assert!(
