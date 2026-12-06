@@ -35,6 +35,16 @@ fn make_app() -> KatanaApp {
     ))
 }
 
+fn configured_receipt(path: &std::path::Path) -> ResourceReceiptState {
+    ResourceReceiptState::configuration(
+        true,
+        Some(path.to_path_buf()),
+        Some(OsString::from("run-1")),
+    )
+    .unwrap()
+    .unwrap()
+}
+
 #[test]
 fn disabled_completed_frame_callback_does_not_capture() {
     let mut app = make_app();
@@ -78,13 +88,7 @@ fn disabled_configuration_never_creates_a_writer() {
 #[test]
 fn receipt_uses_real_file_and_preserves_identity() {
     let directory = tempfile::tempdir().unwrap();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(directory.path().to_path_buf()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(directory.path());
     receipt.record(snapshot(), 12);
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(directory.path().join("latest.json")).unwrap())
@@ -101,13 +105,7 @@ fn receipt_uses_real_file_and_preserves_identity() {
 #[test]
 fn receipt_preserves_html_adapter_identity_and_raw_geometry() {
     let directory = tempfile::tempdir().unwrap();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(directory.path().to_path_buf()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(directory.path());
     let mut observed = snapshot();
     observed
         .html_observations
@@ -146,13 +144,7 @@ fn receipt_preserves_html_adapter_identity_and_raw_geometry() {
 #[test]
 fn capture_error_rejects_the_diagnostic_run_without_publishing_zeroes() {
     let directory = tempfile::tempdir().unwrap();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(directory.path().to_path_buf()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(directory.path());
 
     receipt.record_capture_error("non-finite HTML geometry".to_owned());
 
@@ -165,13 +157,7 @@ fn capture_error_rejects_the_diagnostic_run_without_publishing_zeroes() {
 #[test]
 fn unchanged_or_early_snapshot_does_not_publish() {
     let directory = tempfile::tempdir().unwrap();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(directory.path().to_path_buf()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(directory.path());
     let first = snapshot();
     assert!(receipt.begin_capture());
     receipt.record(first.clone(), 1);
@@ -200,13 +186,7 @@ fn unchanged_or_early_snapshot_does_not_publish() {
 fn failed_publish_is_not_marked_as_sent() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().to_path_buf();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(path.clone()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(&path);
     std::fs::remove_dir(&path).unwrap();
     receipt.record(snapshot(), 1);
     assert_eq!(receipt.sequence, 0);
@@ -222,13 +202,7 @@ fn receipt_file_is_private_on_posix() {
     use std::os::unix::fs::PermissionsExt;
 
     let directory = tempfile::tempdir().unwrap();
-    let mut receipt = ResourceReceiptState::configuration(
-        true,
-        Some(directory.path().to_path_buf()),
-        Some(OsString::from("run-1")),
-    )
-    .unwrap()
-    .unwrap();
+    let mut receipt = configured_receipt(directory.path());
     receipt.record(snapshot(), 1);
     let permissions = std::fs::metadata(directory.path().join("latest.json"))
         .unwrap()
