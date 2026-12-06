@@ -13,6 +13,26 @@ pub(super) fn write_entry_file(
     std::fs::rename(temp_path, target_path)
 }
 
+pub(super) fn write_persistent_entry(
+    kv_dir: &std::path::Path,
+    raw_key: &str,
+    key: PersistentKey,
+    value: &str,
+) -> anyhow::Result<()> {
+    let env = PersistentEntryEnvelope {
+        storage_version: 2,
+        key: key.clone(),
+        value: value.to_owned(),
+    };
+    let file_name = key
+        .target_filename()
+        .unwrap_or_else(|| format!("unknown_{:x}.json", raw_key.len()));
+    let json = serde_json::to_string_pretty(&env)?;
+    std::fs::create_dir_all(kv_dir)?;
+    write_entry_file(kv_dir, &file_name, json)?;
+    Ok(())
+}
+
 impl DefaultCacheService {
     pub(super) fn init_and_migrate(
         old_json_path: &std::path::Path,
