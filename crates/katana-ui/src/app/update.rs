@@ -88,19 +88,18 @@ impl UpdateOps for KatanaApp {
                         Some(update_helpers::UpdateHelpers::compute_update_phase(prog));
                     ctx.request_repaint();
                 }
-                UpdateInstallEvent::Finished(Ok(prep)) => {
+                UpdateInstallEvent::Finished(result) => {
                     self.state.update.checking = false;
-                    self.state.update.phase = Some(crate::app_state::UpdatePhase::ReadyToRelaunch);
-                    self.pending_relaunch = Some(prep);
-                    self.show_update_dialog = true;
-                    self.update_install_rx = None;
-                    ctx.request_repaint();
-                    break;
-                }
-                UpdateInstallEvent::Finished(Err(err)) => {
-                    self.state.update.checking = false;
-                    self.state.update.phase = None;
-                    self.state.update.install_error = Some(err);
+                    match result {
+                        Ok(prep) => {
+                            self.state.update.phase = Some(UpdatePhase::ReadyToRelaunch);
+                            self.pending_relaunch = Some(prep);
+                        }
+                        Err(err) => {
+                            self.state.update.phase = None;
+                            self.state.update.install_error = Some(err);
+                        }
+                    }
                     self.show_update_dialog = true;
                     self.update_install_rx = None;
                     ctx.request_repaint();
