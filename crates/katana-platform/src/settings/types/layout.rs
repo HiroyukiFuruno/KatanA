@@ -61,18 +61,13 @@ impl LayoutSettings {
         let mut new_order = Vec::new();
 
         /* WHY: Ensure required new workspace items are always at the top if they were previously missing */
-        let missing_add = !self
-            .activity_rail_order
-            .contains(&ActivityRailItem::AddWorkspace);
-        let missing_toggle = !self
-            .activity_rail_order
-            .contains(&ActivityRailItem::WorkspaceToggle);
-
-        if missing_add {
-            new_order.push(ActivityRailItem::AddWorkspace);
-        }
-        if missing_toggle {
-            new_order.push(ActivityRailItem::WorkspaceToggle);
+        for item in [
+            ActivityRailItem::AddWorkspace,
+            ActivityRailItem::WorkspaceToggle,
+        ] {
+            if !self.activity_rail_order.contains(&item) {
+                new_order.push(item);
+            }
         }
 
         /* WHY: Keep the user's existing order for the rest */
@@ -83,7 +78,7 @@ impl LayoutSettings {
         }
 
         /* WHY: Append any other missing defaults at the bottom */
-        let defaults = vec![
+        let defaults = [
             ActivityRailItem::AddWorkspace,
             ActivityRailItem::WorkspaceToggle,
             ActivityRailItem::ExplorerToggle,
@@ -98,5 +93,29 @@ impl LayoutSettings {
         }
 
         self.activity_rail_order = new_order;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ActivityRailItem as Item, LayoutSettings};
+
+    #[test]
+    fn normalize_preserves_order_and_adds_missing_workspace_actions() {
+        let mut settings = LayoutSettings {
+            activity_rail_order: vec![Item::Search, Item::WorkspaceToggle, Item::Search],
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(
+            settings.activity_rail_order,
+            [
+                Item::AddWorkspace,
+                Item::Search,
+                Item::WorkspaceToggle,
+                Item::ExplorerToggle,
+                Item::History
+            ]
+        );
     }
 }
