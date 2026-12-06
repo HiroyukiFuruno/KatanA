@@ -92,32 +92,12 @@ impl KatanaApp {
         let Some((format, document_path)) = Self::url_failure_identity(source_url, target) else {
             return;
         };
-        let index = self.url_failure_document_index(&document_path);
-        self.state.document.activate_and_reveal(index);
-        self.state.initialize_tab_split_state(document_path.clone());
-        self.state
-            .set_active_view_mode(crate::state::document::ViewMode::PreviewOnly);
+        self.activate_url_reference_document(&document_path);
         self.full_refresh_document_failure(
             &document_path,
             crate::preview_pane::DocumentFailure::source_intake(
                 "fetch", source_url, format, message,
             ),
         );
-    }
-
-    fn url_failure_document_index(&mut self, path: &Path) -> usize {
-        if let Some(index) = self
-            .state
-            .document
-            .open_documents
-            .iter()
-            .position(|document| document.path == path)
-        {
-            return index;
-        }
-        let mut document = katana_core::document::Document::new(path.to_path_buf(), String::new());
-        document.is_reference = true;
-        self.state.document.open_documents.push(document);
-        self.state.document.open_documents.len() - 1
     }
 }
