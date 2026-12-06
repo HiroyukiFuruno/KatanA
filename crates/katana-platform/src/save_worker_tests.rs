@@ -3,6 +3,25 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+fn block_worker(
+    worker: &SaveWorker,
+    key: &'static str,
+    after: impl FnOnce() + Send + 'static,
+) -> mpsc::Sender<()> {
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    worker
+        .enqueue(key, move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            after();
+            Ok(())
+        })
+        .unwrap();
+    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    release_tx
+}
+
 struct PanicKey;
 
 impl Into<String> for PanicKey {
@@ -31,20 +50,12 @@ fn failed_operation_does_not_stop_later_queued_work() {
 #[test]
 fn coalesces_pending_tasks_with_the_same_key() {
     let worker = SaveWorker::new("test-save-worker-coalesce");
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
     let calls = Arc::new(Mutex::new(Vec::new()));
 
     let first_calls = Arc::clone(&calls);
-    worker
-        .enqueue("blocker", move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            first_calls.lock().unwrap().push("blocker");
-            Ok(())
-        })
-        .unwrap();
-    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    let release_tx = block_worker(&worker, "blocker", move || {
+        first_calls.lock().unwrap().push("blocker")
+    });
 
     let stale_calls = Arc::clone(&calls);
     worker
@@ -69,20 +80,12 @@ fn coalesces_pending_tasks_with_the_same_key() {
 #[test]
 fn preserves_order_between_distinct_pending_keys() {
     let worker = SaveWorker::new("test-save-worker-order");
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
     let calls = Arc::new(Mutex::new(Vec::new()));
 
     let first_calls = Arc::clone(&calls);
-    worker
-        .enqueue("first", move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            first_calls.lock().unwrap().push("first");
-            Ok(())
-        })
-        .unwrap();
-    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    let release_tx = block_worker(&worker, "first", move || {
+        first_calls.lock().unwrap().push("first")
+    });
 
     for key in ["second", "third"] {
         let calls = Arc::clone(&calls);
@@ -102,18 +105,9 @@ fn preserves_order_between_distinct_pending_keys() {
 #[test]
 fn coalescing_keeps_latest_update_after_intervening_key() {
     let worker = SaveWorker::new("test-save-worker-interleaved");
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
     let calls = Arc::new(Mutex::new(Vec::new()));
 
-    worker
-        .enqueue("barrier", move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            Ok(())
-        })
-        .unwrap();
-    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    let release_tx = block_worker(&worker, "barrier", || {});
 
     for (key, value) in [("a", "a1"), ("b", "b1"), ("a", "a2")] {
         let calls = Arc::clone(&calls);
@@ -133,19 +127,9 @@ fn coalescing_keeps_latest_update_after_intervening_key() {
 #[test]
 fn coalesces_updates_behind_a_slow_task_before_they_run() {
     let worker = SaveWorker::new("test-save-worker-slow-prefix");
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
     let calls = Arc::new(Mutex::new(Vec::new()));
     let slow_calls = Arc::clone(&calls);
-    worker
-        .enqueue("a", move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            slow_calls.lock().unwrap().push("a");
-            Ok(())
-        })
-        .unwrap();
-    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    let release_tx = block_worker(&worker, "a", move || slow_calls.lock().unwrap().push("a"));
     for value in ["b1", "b2"] {
         let calls = Arc::clone(&calls);
         worker
@@ -200,16 +184,7 @@ fn keeps_unrelated_failures_when_one_error_is_notified() {
 #[test]
 fn enqueue_does_not_wait_for_a_slow_task() {
     let worker = Arc::new(SaveWorker::new("test-save-worker-non-blocking"));
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    worker
-        .enqueue("slow", move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            Ok(())
-        })
-        .unwrap();
-    started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    let release_tx = block_worker(&worker, "slow", || {});
 
     let (enqueued_tx, enqueued_rx) = mpsc::channel();
     let worker_for_enqueue = Arc::clone(&worker);
