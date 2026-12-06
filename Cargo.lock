@@ -4142,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "katana-core"
-version = "0.22.49"
+version = "0.22.50"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4219,7 +4219,7 @@ dependencies = [
 
 [[package]]
 name = "katana-linter"
-version = "0.22.49"
+version = "0.22.50"
 dependencies = [
  "ignore",
  "katana-ast-lint",
@@ -4263,7 +4263,7 @@ dependencies = [
 
 [[package]]
 name = "katana-platform"
-version = "0.22.49"
+version = "0.22.50"
 dependencies = [
  "anyhow",
  "cc",
@@ -4369,7 +4369,7 @@ checksum = "f04d5f9c35a3fefd7526954d5e64a986b4ece74298b4d0e5ca37c765b61ea458"
 
 [[package]]
 name = "katana-ui"
-version = "0.22.49"
+version = "0.22.50"
 dependencies = [
  "anyhow",
  "arboard",
