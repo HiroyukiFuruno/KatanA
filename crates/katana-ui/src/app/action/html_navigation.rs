@@ -1,4 +1,3 @@
-use crate::app::PreviewOps;
 use crate::app::url_source::ValidatedHttpUrl;
 use crate::app_state::StatusType;
 use crate::shell::KatanaApp;
@@ -88,85 +87,9 @@ impl KatanaApp {
     ) {
         self.replace_html_document_with_source(source, document_path, previous_path);
     }
-
-    fn replace_html_document_with_source(
-        &mut self,
-        source: HtmlSource,
-        document_path: std::path::PathBuf,
-        previous_path: Option<std::path::PathBuf>,
-    ) {
-        let target_document_index = self
-            .state
-            .document
-            .open_documents
-            .iter()
-            .position(|document| document.path == document_path);
-        let document_index = target_document_index.or_else(|| {
-            previous_path.as_ref().and_then(|path| {
-                self.state
-                    .document
-                    .open_documents
-                    .iter()
-                    .position(|document| document.path == *path)
-            })
-        });
-        let target_collision = target_document_index.filter(|_| {
-            previous_path
-                .as_ref()
-                .is_some_and(|path| path != &document_path)
-        });
-        let browser_html = target_collision
-            .map(|index| self.state.document.open_documents[index].buffer.clone())
-            .unwrap_or_else(|| source.raw_html.clone());
-        let browser_source = match katana_document_viewer::browser_session::HtmlBrowserSource::new(
-            browser_html,
-            source.origin.clone(),
-        ) {
-            Ok(source) => source,
-            Err(error) => {
-                self.state.layout.status_message = Some((error.to_string(), StatusType::Error));
-                return;
-            }
-        };
-        if let Some(index) = target_collision {
-            self.state.document.activate_and_reveal(index);
-            self.full_refresh_html_source(&document_path, browser_source);
-            return;
-        }
-        let was_open = document_index.is_some();
-        let index = document_index.unwrap_or_else(|| {
-            self.state
-                .document
-                .open_documents
-                .push(katana_core::document::Document::new(
-                    document_path.clone(),
-                    source.raw_html.clone(),
-                ));
-            self.state.document.open_documents.len() - 1
-        });
-        let previous_path = self.state.document.open_documents[index].path.clone();
-        let is_remote =
-            source.origin.starts_with("http://") || source.origin.starts_with("https://");
-        let pinned = self.state.document.open_documents[index].is_pinned;
-        self.state.document.open_documents[index] =
-            katana_core::document::Document::new(document_path.clone(), source.raw_html);
-        self.state.document.open_documents[index].is_pinned = pinned;
-        self.state.document.open_documents[index].is_reference = is_remote;
-        self.state.document.activate_and_reveal(index);
-        if previous_path != document_path {
-            self.state
-                .document
-                .replace_path_references(&previous_path, &document_path);
-            preserve_html_preview_session(&mut self.tab_previews, &previous_path, &document_path);
-        }
-        if !was_open {
-            self.state.initialize_tab_split_state(document_path.clone());
-        }
-        self.full_refresh_html_source(&document_path, browser_source);
-    }
 }
 
-fn preserve_html_preview_session(
+pub(super) fn preserve_html_preview_session(
     previews: &mut Vec<crate::shell::TabPreviewCache>,
     previous_path: &std::path::Path,
     document_path: &std::path::Path,

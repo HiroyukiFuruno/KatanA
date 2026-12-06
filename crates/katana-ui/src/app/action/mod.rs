@@ -13,6 +13,7 @@ mod dispatch_tertiary;
 mod file_open;
 mod file_open_dialog;
 mod html_navigation;
+mod html_navigation_document;
 mod image_ingest;
 mod language;
 mod lifecycle;
