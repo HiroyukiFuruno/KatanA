@@ -5,6 +5,10 @@ use crate::shell::*;
 
 const HTML_PREVIEW_REFRESH_DELAY_MS: u64 = 250;
 
+#[cfg(test)]
+#[path = "refresh_content_tests.rs"]
+mod tests;
+
 impl KatanaApp {
     pub(crate) fn schedule_html_preview_refresh(&mut self, path: &std::path::Path) {
         self.pending_html_preview_refresh = Some(crate::shell::PendingHtmlPreviewRefresh {
@@ -23,38 +27,7 @@ impl KatanaApp {
         new_content: String,
         is_manual: bool,
     ) {
-        let new_hash = katana_core::document::DocumentOps::compute_hash(&new_content);
-        let mut did_update_buffer = false;
-        let doc = &mut self.state.document.open_documents[idx];
-        if doc.last_imported_disk_hash == Some(new_hash) {
-            if is_manual {
-                self.state.layout.status_message = Some((
-                    crate::i18n::I18nOps::get()
-                        .status
-                        .refresh_no_changes
-                        .clone(),
-                    StatusType::Success,
-                ));
-            }
-        } else if doc.is_dirty {
-            if doc.pending_dirty_warning_hash != Some(new_hash) {
-                doc.pending_dirty_warning_hash = Some(new_hash);
-                self.state.layout.status_message = Some((
-                    crate::i18n::I18nOps::get()
-                        .status
-                        .refresh_skipped_dirty
-                        .clone(),
-                    StatusType::Warning,
-                ));
-            }
-        } else {
-            doc.replace_from_disk(new_content.clone());
-            self.state.layout.status_message = Some((
-                crate::i18n::I18nOps::get().status.refresh_success.clone(),
-                StatusType::Success,
-            ));
-            did_update_buffer = true;
-        }
+        let did_update_buffer = self.apply_disk_refresh_state(idx, new_content, is_manual);
         if is_manual {
             self.reset_preview_caches(ctx);
         }
@@ -72,6 +45,38 @@ impl KatanaApp {
             let buffer_clone = self.state.document.open_documents[idx].buffer.clone();
             self.full_refresh_preview(path, &buffer_clone, true, concurrency);
         }
+    }
+
+    fn apply_disk_refresh_state(&mut self, idx: usize, content: String, manual: bool) -> bool {
+        let new_hash = katana_core::document::DocumentOps::compute_hash(&content);
+        let status = &crate::i18n::I18nOps::get().status;
+        let doc = &mut self.state.document.open_documents[idx];
+        let (did_update, status) =
+            match (doc.last_imported_disk_hash == Some(new_hash), doc.is_dirty) {
+                (true, _) => (
+                    false,
+                    manual.then(|| (status.refresh_no_changes.clone(), StatusType::Success)),
+                ),
+                (false, true) if doc.pending_dirty_warning_hash != Some(new_hash) => {
+                    doc.pending_dirty_warning_hash = Some(new_hash);
+                    (
+                        false,
+                        Some((status.refresh_skipped_dirty.clone(), StatusType::Warning)),
+                    )
+                }
+                (false, true) => (false, None),
+                (false, false) => {
+                    doc.replace_from_disk(content);
+                    (
+                        true,
+                        Some((status.refresh_success.clone(), StatusType::Success)),
+                    )
+                }
+            };
+        if let Some(status) = status {
+            self.state.layout.status_message = Some(status);
+        }
+        did_update
     }
 
     fn reset_preview_caches(&mut self, ctx: &egui::Context) {
