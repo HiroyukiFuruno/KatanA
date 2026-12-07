@@ -166,10 +166,9 @@ fn report_duplicate_svgs(
 
 fn all_paths_are_whitelisted(paths: &[std::path::PathBuf], whitelist: &[&str]) -> bool {
     /* WHY: Intentional duplicates are allowed only when every path is whitelisted. */
-    paths.iter().all(|path| {
-        let path = path.to_string_lossy();
-        whitelist.iter().any(|&entry| path.contains(entry))
-    })
+    paths
+        .iter()
+        .all(|path| whitelist.iter().any(|entry| path.ends_with(entry)))
 }
 
 fn extract_inner_svg(c: &str) -> Option<String> {
