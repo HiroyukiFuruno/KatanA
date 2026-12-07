@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 /* WHY: Service for discovering installed macOS fonts. */
 
+mod font_directories;
 mod types;
 pub use types::OsFontScanner;
 static SYSTEM_FONTS: OnceLock<Vec<(String, String)>> = OnceLock::new();
@@ -22,38 +23,7 @@ impl OsFontScanner {
         let home_dir = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_default();
-        let mut all_dirs = Vec::new();
-
-        #[cfg(target_os = "macos")]
-        {
-            all_dirs.push("/System/Library/Fonts".to_string());
-            all_dirs.push("/System/Library/Fonts/Supplemental".to_string());
-            all_dirs.push("/Library/Fonts".to_string());
-            if !home_dir.is_empty() {
-                all_dirs.push(format!("{home_dir}/Library/Fonts"));
-            }
-        }
-
-        #[cfg(target_os = "windows")]
-        {
-            let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".to_string());
-            all_dirs.push(format!("{windir}\\Fonts"));
-            let local_app_data = std::env::var("LOCALAPPDATA")
-                .unwrap_or_else(|_| format!("{home_dir}\\AppData\\Local"));
-            if !home_dir.is_empty() {
-                all_dirs.push(format!("{local_app_data}\\Microsoft\\Windows\\Fonts"));
-            }
-        }
-
-        #[cfg(target_os = "linux")]
-        {
-            all_dirs.push("/usr/share/fonts".to_string());
-            all_dirs.push("/usr/local/share/fonts".to_string());
-            if !home_dir.is_empty() {
-                all_dirs.push(format!("{home_dir}/.local/share/fonts"));
-                all_dirs.push(format!("{home_dir}/.fonts"));
-            }
-        }
+        let all_dirs = font_directories::search(&home_dir);
 
         for dir in all_dirs {
             Self::scan_directory(Path::new(&dir), &mut fonts);

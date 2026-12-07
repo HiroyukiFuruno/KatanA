@@ -1,14 +1,14 @@
 mod document;
+mod local_file;
 mod poll;
 mod request;
 
 #[cfg(test)]
 mod request_poll_tests;
 
-use super::file_open::FileOpenOps;
-use crate::app::url_source::{ValidatedHttpUrl, ValidatedLocalHtmlUrl};
+use crate::app::url_source::ValidatedHttpUrl;
 use crate::shell::KatanaApp;
-use crate::state::{HtmlSource, HtmlSourceError};
+use crate::state::HtmlSourceError;
 
 const URL_DOCUMENT_PREFIX: &str = "Katana://URL";
 const URL_SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -28,69 +28,6 @@ impl KatanaApp {
         };
 
         self.fetch_html_url(ctx, url, None);
-    }
-
-    fn open_local_html_url(&mut self, input: &str) {
-        let source = match ValidatedLocalHtmlUrl::parse(input) {
-            Ok(source) => source,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
-                return;
-            }
-        };
-        let path = match source.path().canonicalize() {
-            Ok(path) => path,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::LocalFile {
-                    url: source.as_str().to_string(),
-                    reason: error.to_string(),
-                });
-                return;
-            }
-        };
-        if !FileOpenOps::is_openable_file(self, &path) {
-            self.fail_html_source(HtmlSourceError::LocalFile {
-                url: source.as_str().to_string(),
-                reason: "path is not an openable file".to_string(),
-            });
-            return;
-        }
-
-        let canonical_url = match source.canonical_url_for(&path) {
-            Ok(url) => url,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::InvalidUrl(error));
-                return;
-            }
-        };
-        if katana_core::workspace::TreeEntry::path_is_document(&path) {
-            self.state.url_tab.cancel_pending_url_requests();
-            self.state.url_tab.input = canonical_url;
-            FileOpenOps::open_in_current_workspace(self, path);
-            self.state.layout.status_message = None;
-            return;
-        }
-        let raw_html = match std::fs::read_to_string(&path) {
-            Ok(raw_html) => raw_html,
-            Err(error) => {
-                self.fail_html_source(HtmlSourceError::LocalFile {
-                    url: canonical_url,
-                    reason: error.to_string(),
-                });
-                return;
-            }
-        };
-        self.state.url_tab.cancel_pending_url_requests();
-        self.state.url_tab.open_source(
-            HtmlSource {
-                raw_html,
-                source_url: canonical_url.clone(),
-                origin: canonical_url,
-            },
-            path.clone(),
-        );
-        FileOpenOps::open_in_current_workspace(self, path);
-        self.state.layout.status_message = None;
     }
 }
 
@@ -255,7 +192,11 @@ mod tests {
             directory.path(),
             Vec::new(),
         ));
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/stale.html",
+            None,
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         sender.send(Ok(crate::state::FetchedUrlSource::Html(
             crate::state::HtmlSource {
                 raw_html: "<p>stale remote response</p>".to_string(),
@@ -266,14 +207,7 @@ mod tests {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: "https://example.test/stale.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
 
         app.handle_open_url(&ctx, "ftp://example.test/index.html".to_string());
@@ -321,19 +255,16 @@ mod tests {
             Some((_, crate::app_state::StatusType::Error))
         ));
 
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/disconnected.pdf",
+            None,
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         drop(sender);
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: "https://example.test/disconnected.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.poll_url_source(&ctx);
         assert!(matches!(
             app.state.url_tab.last_error,
@@ -345,19 +276,12 @@ mod tests {
     fn expired_document_request_reports_source_url_and_recovers_loading_state() {
         let ctx = egui::Context::default();
         let mut app = app();
-        let (_sender, receiver) = std::sync::mpsc::channel();
         let source_url = "https://example.test/slow.pdf";
+        let (_sender, pending_request) = pending_url_request(source_url, None, Instant::now());
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: None,
-                source_url: source_url.to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: std::time::Instant::now(),
-            });
+            .push_back(pending_request);
         app.state.url_tab.input = source_url.to_string();
         app.state.url_tab.is_loading = true;
 
@@ -393,18 +317,15 @@ mod tests {
             .open_documents
             .push(Document::new(target.clone(), "original"));
         app.state.document.active_doc_idx = Some(0);
-        let (_sender, receiver) = std::sync::mpsc::channel();
+        let (_sender, pending_request) = pending_url_request(
+            "https://example.test/target.html",
+            Some(target),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target),
-                source_url: "https://example.test/target.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
 
         app.process_action(&ctx, AppAction::ForceCloseDocument(0));
@@ -430,18 +351,15 @@ mod tests {
         app.state.document.open_documents[0].is_dirty = true;
         app.state.document.active_doc_idx = Some(0);
         for target_document in [Some(target), None] {
-            let (_sender, receiver) = std::sync::mpsc::channel();
+            let (_sender, pending_request) = pending_url_request(
+                "https://example.test/pending.html",
+                target_document,
+                Instant::now() + URL_SOURCE_TIMEOUT,
+            );
             app.state
                 .url_tab
                 .pending_url_requests
-                .push_back(crate::state::PendingUrlRequest {
-                    response_rx: receiver,
-                    target_document,
-                    source_url: "https://example.test/pending.html".to_string(),
-                    order: None,
-                    selection_owner: None,
-                    deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-                });
+                .push_back(pending_request);
         }
         app.state.url_tab.is_loading = true;
 
@@ -477,18 +395,15 @@ mod tests {
             .open_documents
             .push(Document::new(target.clone(), "old generation"));
         app.state.document.active_doc_idx = Some(0);
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/old.html",
+            Some(target.clone()),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target.clone()),
-                source_url: "https://example.test/old.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
         app.process_action(&ctx, AppAction::ForceCloseDocument(0));
         app.state
@@ -503,7 +418,11 @@ mod tests {
                 origin: "https://example.test/old.html".to_string(),
             },
         )));
-        let (error_sender, error_receiver) = std::sync::mpsc::channel();
+        let (error_sender, error_request) = pending_url_request(
+            "https://example.test/closed-error.pdf",
+            Some(std::path::PathBuf::from("closed-error.html")),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         let _ = error_sender.send(Err(crate::state::HtmlSourceError::Timeout {
             url: "https://example.test/closed-error.pdf".to_string(),
             seconds: URL_SOURCE_TIMEOUT.as_secs(),
@@ -511,26 +430,16 @@ mod tests {
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: error_receiver,
-                target_document: Some(std::path::PathBuf::from("closed-error.html")),
-                source_url: "https://example.test/closed-error.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
-        let (_timeout_sender, timeout_receiver) = std::sync::mpsc::channel();
+            .push_back(error_request);
+        let (_timeout_sender, timeout_request) = pending_url_request(
+            "https://example.test/closed-timeout.pdf",
+            Some(std::path::PathBuf::from("closed-timeout.html")),
+            Instant::now(),
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: timeout_receiver,
-                target_document: Some(std::path::PathBuf::from("closed-timeout.html")),
-                source_url: "https://example.test/closed-timeout.pdf".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now(),
-            });
+            .push_back(timeout_request);
 
         app.poll_url_source(&ctx);
 
@@ -548,18 +457,15 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = app();
         let target = std::path::PathBuf::from("closed.html");
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, pending_request) = pending_url_request(
+            "https://example.test/closed.html",
+            Some(target),
+            Instant::now() + URL_SOURCE_TIMEOUT,
+        );
         app.state
             .url_tab
             .pending_url_requests
-            .push_back(crate::state::PendingUrlRequest {
-                response_rx: receiver,
-                target_document: Some(target),
-                source_url: "https://example.test/closed.html".to_string(),
-                order: None,
-                selection_owner: None,
-                deadline: Instant::now() + URL_SOURCE_TIMEOUT,
-            });
+            .push_back(pending_request);
         app.state.url_tab.is_loading = true;
         let _ = sender.send(Ok(crate::state::FetchedUrlSource::Html(
             crate::state::HtmlSource {
@@ -666,6 +572,30 @@ mod tests {
     type RequestLog = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
     type LoggedTestServer = (String, RequestLog, thread::JoinHandle<std::io::Result<()>>);
 
+    fn pending_url_request(
+        source_url: &str,
+        target_document: Option<std::path::PathBuf>,
+        deadline: Instant,
+    ) -> (
+        std::sync::mpsc::Sender<
+            Result<crate::state::FetchedUrlSource, crate::state::HtmlSourceError>,
+        >,
+        crate::state::PendingUrlRequest,
+    ) {
+        let (sender, response_rx) = std::sync::mpsc::channel();
+        (
+            sender,
+            crate::state::PendingUrlRequest {
+                response_rx,
+                target_document,
+                source_url: source_url.to_string(),
+                order: None,
+                selection_owner: None,
+                deadline,
+            },
+        )
+    }
+
     fn app() -> KatanaApp {
         let state = crate::app_state::AppState::new(
             katana_core::ai::AiProviderRegistry::new(),
@@ -746,15 +676,7 @@ mod tests {
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false)?;
                     request_count += 1;
-                    let mut raw_request = vec![0; 2048];
-                    let read = stream.read(&mut raw_request)?;
-                    let path = parse_request_path(&String::from_utf8_lossy(&raw_request[..read]));
-                    if let Some(path) = &path {
-                        request_log
-                            .lock()
-                            .expect("request log mutex poisoned")
-                            .push(path.clone());
-                    }
+                    let path = read_logged_request(&mut stream, &request_log)?;
 
                     let path = path.unwrap_or_else(|| "/".to_string());
                     match path.as_str() {
@@ -827,15 +749,7 @@ mod tests {
     ) -> std::io::Result<()> {
         for _ in 0..2 {
             let (mut stream, _) = listener.accept()?;
-            let mut request = [0; 2048];
-            let read = stream.read(&mut request)?;
-            let path = parse_request_path(&String::from_utf8_lossy(&request[..read]));
-            if let Some(path) = &path {
-                request_log
-                    .lock()
-                    .expect("request log mutex poisoned")
-                    .push(path.clone());
-            }
+            let path = read_logged_request(&mut stream, &request_log)?;
             match path.as_deref() {
                 Some("/start") => {
                     write!(
@@ -870,6 +784,22 @@ mod tests {
             .next()
             .and_then(|request_line| request_line.split_whitespace().nth(1).map(str::to_string))
             .map(|path| path.split('?').next().unwrap_or_default().to_string())
+    }
+
+    fn read_logged_request(
+        stream: &mut TcpStream,
+        request_log: &RequestLog,
+    ) -> std::io::Result<Option<String>> {
+        let mut request = [0; 2048];
+        let read = stream.read(&mut request)?;
+        let path = parse_request_path(&String::from_utf8_lossy(&request[..read]));
+        if let Some(path) = &path {
+            request_log
+                .lock()
+                .expect("request log mutex poisoned")
+                .push(path.clone());
+        }
+        Ok(path)
     }
 
     fn serve_html(listener: TcpListener) -> std::io::Result<()> {

@@ -1,5 +1,84 @@
+use super::PreviewOps;
+use crate::app_state::StatusType;
 use crate::preview_pane::PreviewPane;
-use crate::shell::TabPreviewCache;
+use crate::shell::{KatanaApp, TabPreviewCache};
+
+impl KatanaApp {
+    pub(crate) fn force_refresh_preview(&mut self, path: &std::path::Path, source: &str) {
+        let concurrency = self
+            .state
+            .config
+            .settings
+            .settings()
+            .performance
+            .resolved_diagram_concurrency();
+        self.full_refresh_preview(path, source, true, concurrency);
+    }
+
+    pub(super) fn full_refresh_special_preview(
+        &mut self,
+        path: &std::path::Path,
+        force: bool,
+    ) -> bool {
+        if katana_core::workspace::TreeEntry::path_is_canvas(path) {
+            let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
+            pane.update_canvas_path(path, force);
+            update_preview_hash(&mut self.tab_previews, path, 0);
+            return true;
+        }
+        if katana_core::workspace::TreeEntry::path_is_document(path) {
+            let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
+            pane.full_render_document_path(path, force);
+            update_preview_hash(&mut self.tab_previews, path, 0);
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn full_refresh_html_preview(
+        &mut self,
+        path: &std::path::Path,
+        actual_source: &str,
+        hash: u64,
+        force: bool,
+    ) -> bool {
+        let origin = self
+            .state
+            .url_tab
+            .source_for_document(path)
+            .map(|source| source.origin.clone());
+        let Some(origin) = origin else {
+            return false;
+        };
+        let browser_source = match katana_document_viewer::browser_session::HtmlBrowserSource::new(
+            actual_source.to_owned(),
+            origin,
+        ) {
+            Ok(source) => source,
+            Err(error) => {
+                self.state.layout.status_message = Some((error.to_string(), StatusType::Error));
+                return true;
+            }
+        };
+        let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
+        pane.full_render_html_source(browser_source, force);
+        update_preview_hash(&mut self.tab_previews, path, hash);
+        true
+    }
+
+    pub(super) fn full_refresh_standard_preview(
+        &mut self,
+        path: &std::path::Path,
+        actual_source: &str,
+        hash: u64,
+        options: FullPreviewRenderOptions,
+    ) {
+        let path_buf = path.to_path_buf();
+        let pane = Self::get_preview_pane(&mut self.tab_previews, path_buf.clone());
+        full_render_preview_pane(pane, path, actual_source, options);
+        update_preview_hash(&mut self.tab_previews, &path_buf, hash);
+    }
+}
 
 pub(super) fn preview_hash_for_path(
     previews: &[TabPreviewCache],

@@ -11,6 +11,27 @@ pub(super) fn should_relieve_memory(transition: ClosedPreviewTransition) -> bool
         && transition.previews_empty
 }
 
+pub(super) fn settle_after_cleanup(
+    pending: &mut bool,
+    removed_document_preview: bool,
+    open_documents_empty: bool,
+    previews_empty: bool,
+) {
+    /* WHY: HTMLも描画メモリを確保するため、最後のプレビュー終了後に返却する。 */
+    *pending |= removed_document_preview;
+    let transition = ClosedPreviewTransition {
+        removed_document_preview: *pending,
+        open_documents_empty,
+        previews_empty,
+    };
+    if should_relieve_memory(transition) {
+        crate::preview_pane::DocumentWorkerLifecycle::request_closed_preview_memory_relief();
+        *pending = false;
+    } else if !open_documents_empty || !previews_empty {
+        crate::preview_pane::DocumentWorkerLifecycle::cancel_closed_preview_memory_relief();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

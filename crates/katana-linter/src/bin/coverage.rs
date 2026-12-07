@@ -89,13 +89,7 @@ fn is_noise(trimmed: &str) -> bool {
     }
 
     let contains = ["panic!", "Pending", "C:/Windows/Fonts/seguiemj.ttf"];
-    for pat in &contains {
-        if trimmed.contains(pat) {
-            return true;
-        }
-    }
-
-    check_noise_contains(trimmed)
+    contains.iter().any(|pat| trimmed.contains(pat)) || check_noise_contains(trimmed)
 }
 
 fn check_noise_prefix(trimmed: &str) -> bool {

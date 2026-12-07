@@ -10,6 +10,8 @@ mod core_render_canvas_tests;
 mod core_render_diagram;
 mod core_render_html_document;
 mod core_render_lifecycle;
+mod core_render_plan;
+mod core_render_plan_local;
 mod core_render_sections;
 pub(crate) mod diagram_cache;
 pub mod extension_table;

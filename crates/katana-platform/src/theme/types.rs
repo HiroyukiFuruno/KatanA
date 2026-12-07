@@ -118,34 +118,17 @@ impl ThemeColors {
             return self;
         }
 
-        /* WHY: System colours */
-        self.system.active_file_highlight = self
-            .system
-            .active_file_highlight
-            .with_offset(offset_percent);
-        self.system.button_background = self.system.button_background.with_offset(offset_percent);
-        self.system.button_active_background = self
-            .system
-            .button_active_background
-            .with_offset(offset_percent);
-
-        /* WHY: Code block colours */
-        self.code.current_line_background = self
-            .code
-            .current_line_background
-            .with_offset(offset_percent);
-        self.code.hover_line_background =
-            self.code.hover_line_background.with_offset(offset_percent);
-
-        /* WHY: Preview colours */
-        self.preview.hover_line_background = self
-            .preview
-            .hover_line_background
-            .with_offset(offset_percent);
-        self.preview.active_line_background = self
-            .preview
-            .active_line_background
-            .with_offset(offset_percent);
+        for color in [
+            &mut self.system.active_file_highlight,
+            &mut self.system.button_background,
+            &mut self.system.button_active_background,
+            &mut self.code.current_line_background,
+            &mut self.code.hover_line_background,
+            &mut self.preview.hover_line_background,
+            &mut self.preview.active_line_background,
+        ] {
+            *color = (*color).with_offset(offset_percent);
+        }
 
         self
     }
@@ -167,6 +150,45 @@ mod tests {
         assert_eq!(same.with_offset(0.0), same);
         assert_eq!(same.with_offset(100.0).a, 255);
         assert_eq!(same.with_offset(-100.0).a, 0);
+    }
+
+    #[test]
+    fn contrast_offset_updates_only_the_seven_configured_colors() {
+        let original = ThemePreset::KatanaDark.colors();
+        for offset in [0.0, 50.0, 100.0, -100.0] {
+            let modified = original.clone().with_contrast_offset(offset);
+            let before = [
+                original.system.active_file_highlight,
+                original.system.button_background,
+                original.system.button_active_background,
+                original.code.current_line_background,
+                original.code.hover_line_background,
+                original.preview.hover_line_background,
+                original.preview.active_line_background,
+            ];
+            let after = [
+                modified.system.active_file_highlight,
+                modified.system.button_background,
+                modified.system.button_active_background,
+                modified.code.current_line_background,
+                modified.code.hover_line_background,
+                modified.preview.hover_line_background,
+                modified.preview.active_line_background,
+            ];
+            for (before, after) in before.into_iter().zip(after) {
+                assert_eq!(after, before.with_offset(offset));
+                assert_eq!((after.r, after.g, after.b), (before.r, before.g, before.b));
+            }
+            assert_eq!(modified.name, original.name);
+            assert_eq!(modified.mode, original.mode);
+            assert_eq!(modified.system.background, original.system.background);
+        }
+    }
+
+    #[test]
+    fn zero_contrast_offset_preserves_the_whole_theme() {
+        let original = ThemePreset::KatanaDark.colors();
+        assert_eq!(original.clone().with_contrast_offset(0.0), original);
     }
 
     #[test]

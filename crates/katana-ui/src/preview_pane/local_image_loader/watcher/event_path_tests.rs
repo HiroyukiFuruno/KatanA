@@ -1,7 +1,6 @@
-use super::super::{LocalImageLoader, watcher_tests::fixture_path};
+use super::super::{LocalImageLoader, watcher_tests::prepared_fixture_path};
 use super::events::notify_targets;
 use super::registration::{Targets, WatchTarget};
-use super::tests::save_png;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -30,10 +29,8 @@ fn deleted_directory_event_still_invalidates_its_image_descendants() {
 
 fn assert_deleted_event_is_scoped(directory_event: bool) {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (removed_root, removed_path) = fixture_path();
-    let (_live_root, live_path) = fixture_path();
-    save_png(&removed_path, RED_PIXEL);
-    save_png(&live_path, RED_PIXEL);
+    let (removed_root, removed_path) = prepared_fixture_path(RED_PIXEL);
+    let (_live_root, live_path) = prepared_fixture_path(RED_PIXEL);
     let removed_path = std::fs::canonicalize(removed_path).expect("removed image path");
     let live_path = std::fs::canonicalize(live_path).expect("live image path");
     let removed = LocalImageLoader::default();

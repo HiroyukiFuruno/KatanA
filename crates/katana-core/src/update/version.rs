@@ -40,26 +40,19 @@ impl UpdateOps {
     }
 
     pub fn compare_versions(a: &str, b: &str) -> i8 {
-        let a = a.trim_start_matches('v');
-        let b = b.trim_start_matches('v');
-
-        if a == b {
-            return 0;
-        }
-
-        let parse_parts = |s: &str| -> Vec<u32> {
-            s.split(['.', '-'])
-                .filter(|s| !s.is_empty())
-                .map(|s| s.parse::<u32>().unwrap_or(0))
+        let parse_parts = |version: &str| -> Vec<u32> {
+            version
+                .trim_start_matches('v')
+                .split(['.', '-'])
+                .filter(|part| !part.is_empty())
+                .map(|part| part.parse::<u32>().unwrap_or(0))
                 .collect()
         };
 
         let a_parts = parse_parts(a);
         let b_parts = parse_parts(b);
 
-        for i in 0..std::cmp::max(a_parts.len(), b_parts.len()) {
-            let va = a_parts.get(i).unwrap_or(&0);
-            let vb = b_parts.get(i).unwrap_or(&0);
+        for (va, vb) in a_parts.iter().zip(b_parts.iter()) {
             if va != vb {
                 return if va > vb { 1 } else { -1 };
             }

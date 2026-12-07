@@ -70,6 +70,7 @@ impl SystemFontLoader {
         custom_font_name: Option<&str>,
     ) -> NormalizeFonts {
         let mut fonts = egui::FontDefinitions::default();
+        let markdown_family = FontFamily::Name("MarkdownProportional".into());
 
         let prop_tweak = egui::FontTweak {
             coords: Default::default(),
@@ -109,6 +110,10 @@ impl SystemFontLoader {
         let mono_name =
             Self::load_first_valid(&mut fonts, monospace_candidates, Some(mono_tweak), "");
 
+        if markdown_name.is_some() {
+            let defaults = fonts.families[&FontFamily::Proportional].clone();
+            fonts.families.insert(markdown_family.clone(), defaults);
+        }
         if let Some(name) = &prop_name {
             Self::prepend_primary(&mut fonts, FontFamily::Proportional, name);
         }
@@ -123,31 +128,18 @@ impl SystemFontLoader {
         );
         for name in proportional_fallbacks {
             Self::append_fallback(&mut fonts, FontFamily::Proportional, &name);
-            Self::append_fallback(
-                &mut fonts,
-                FontFamily::Name("MarkdownProportional".into()),
-                &name,
-            );
+            Self::append_fallback(&mut fonts, markdown_family.clone(), &name);
         }
         if let Some(name) = &mono_name {
             Self::prepend_primary(&mut fonts, FontFamily::Monospace, name);
         }
         if let Some(name) = &markdown_name {
-            Self::prepend_primary(
-                &mut fonts,
-                FontFamily::Name("MarkdownProportional".into()),
-                name,
-            );
+            Self::prepend_primary(&mut fonts, markdown_family.clone(), name);
         }
         if let Some(name) = &mono_name {
-            Self::append_fallback(&mut fonts, FontFamily::Proportional, name);
-        }
-        if let Some(name) = &mono_name {
-            Self::append_fallback(
-                &mut fonts,
-                FontFamily::Name("MarkdownProportional".into()),
-                name,
-            );
+            for family in [FontFamily::Proportional, markdown_family.clone()] {
+                Self::append_fallback(&mut fonts, family, name);
+            }
         }
 
         /* WHY: Apple Color Emoji is about 183 MiB and egui duplicates the payload while parsing.
@@ -160,13 +152,13 @@ impl SystemFontLoader {
             MAX_UI_EMOJI_FONT_BYTES,
         );
         if let Some(name) = &emoji_name {
-            Self::append_fallback(&mut fonts, FontFamily::Proportional, name);
-            Self::append_fallback(&mut fonts, FontFamily::Monospace, name);
-            Self::append_fallback(
-                &mut fonts,
-                FontFamily::Name("MarkdownProportional".into()),
-                name,
-            );
+            for family in [
+                FontFamily::Proportional,
+                FontFamily::Monospace,
+                markdown_family,
+            ] {
+                Self::append_fallback(&mut fonts, family, name);
+            }
         }
 
         if let (Some(path), Some(name)) = (custom_font_path, custom_font_name) {

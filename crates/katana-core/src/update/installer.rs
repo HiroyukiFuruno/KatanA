@@ -1,11 +1,10 @@
 use super::types::{UpdateDownloadOps, UpdateInstallerOps, UpdatePreparation};
 use crate::update::UpdateProgress;
-#[cfg(target_os = "macos")]
-use std::ffi::OsStr;
 use std::path::Path;
 
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 mod extracted_file;
+mod platform;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests;
@@ -38,86 +37,14 @@ impl UpdateInstallerOps {
         std::fs::create_dir_all(&extract_dir)?;
         UpdateDownloadOps::extract_update(&archive_path, &extract_dir, &mut on_progress)?;
 
-        #[cfg(target_os = "macos")]
-        {
-            let app_name = target_app_path
-                .file_name()
-                .unwrap_or_else(|| OsStr::new(MACOS_APP_BUNDLE_NAME));
-            let extracted_app_path = extract_dir.join(app_name);
-
-            /* WHY: Verify the extracted bundle contains Info.plist to guard against corrupted or incomplete downloads. */
-            if !extracted_app_path.exists()
-                || !extracted_app_path.join("Contents/Info.plist").exists()
-            {
-                anyhow::bail!("Extracted update does not contain a valid application bundle");
-            }
-            require_extracted_sidecar(
-                &extracted_app_path.join("Contents/MacOS"),
-                "kdv-office-worker",
-            )?;
-
-            let script_path = temp_dir.path().join("relauncher.sh");
-            Self::generate_relauncher_script(
-                &extracted_app_path,
-                target_app_path,
-                &script_path,
-                temp_dir.path(),
-            )?;
-
-            Ok(UpdatePreparation {
-                temp_dir,
-                app_bundle_path: extracted_app_path,
-                script_path,
-            })
-        }
-
-        #[cfg(target_os = "windows")]
-        {
-            let extracted_app_path = extracted_file::resolve_extracted_file(
-                &extract_dir,
-                extracted_file::WINDOWS_EXECUTABLE_NAME,
-                extracted_file::ExtractedFileFallback::RegularFile,
-            )?;
-            require_extracted_sidecar(&extract_dir, "kdv-office-worker.exe")?;
-
-            let script_path = temp_dir.path().join("relauncher.ps1");
-            Self::generate_relauncher_script(
-                &extracted_app_path,
-                target_app_path,
-                &script_path,
-                temp_dir.path(),
-            )?;
-
-            Ok(UpdatePreparation {
-                temp_dir,
-                app_bundle_path: extracted_app_path,
-                script_path,
-            })
-        }
-
-        #[cfg(target_os = "linux")]
-        {
-            let extracted_app_path = extracted_file::resolve_extracted_file(
-                &extract_dir,
-                extracted_file::LINUX_EXECUTABLE_NAME,
-                extracted_file::ExtractedFileFallback::ExecutableRegularFile,
-            )?;
-            require_extracted_sidecar(&extract_dir, "kdv-office-worker")?;
-
-            let script_path = temp_dir.path().join("relauncher.sh");
-            Self::generate_relauncher_script(
-                &extracted_app_path,
-                target_app_path,
-                &script_path,
-                temp_dir.path(),
-            )?;
-
-            Ok(UpdatePreparation {
-                temp_dir,
-                app_bundle_path: extracted_app_path,
-                script_path,
-            })
-        }
+        let (extracted_app_path, relauncher_name) =
+            platform::prepare_extracted_update(&extract_dir, target_app_path)?;
+        build_update_preparation(
+            temp_dir,
+            target_app_path,
+            extracted_app_path,
+            relauncher_name,
+        )
     }
 
     pub fn execute_relauncher(prep: UpdatePreparation) -> anyhow::Result<()> {
@@ -181,9 +108,30 @@ impl UpdateInstallerOps {
     }
 }
 
+fn build_update_preparation(
+    temp_dir: tempfile::TempDir,
+    target_app_path: &Path,
+    extracted_app_path: std::path::PathBuf,
+    relauncher_name: &str,
+) -> anyhow::Result<UpdatePreparation> {
+    let script_path = temp_dir.path().join(relauncher_name);
+    UpdateInstallerOps::generate_relauncher_script(
+        &extracted_app_path,
+        target_app_path,
+        &script_path,
+        temp_dir.path(),
+    )?;
+
+    Ok(UpdatePreparation {
+        temp_dir,
+        app_bundle_path: extracted_app_path,
+        script_path,
+    })
+}
+
 fn require_extracted_sidecar(directory: &Path, name: &str) -> anyhow::Result<()> {
     let path = directory.join(name);
-    if !path.is_file() {
+    if !std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_file()) {
         anyhow::bail!(
             "Extracted update does not contain required sidecar `{}`",
             path.display()

@@ -2,6 +2,37 @@ use crate::cache::{PersistentData, PersistentEntryEnvelope, PersistentKey};
 
 use super::types::DefaultCacheService;
 
+pub(super) fn write_entry_file(
+    kv_dir: &std::path::Path,
+    file_name: &str,
+    json: String,
+) -> std::io::Result<()> {
+    let target_path = kv_dir.join(file_name);
+    let temp_path = kv_dir.join(format!("{file_name}.tmp"));
+    std::fs::write(&temp_path, json)?;
+    std::fs::rename(temp_path, target_path)
+}
+
+pub(super) fn write_persistent_entry(
+    kv_dir: &std::path::Path,
+    raw_key: &str,
+    key: PersistentKey,
+    value: &str,
+) -> anyhow::Result<()> {
+    let env = PersistentEntryEnvelope {
+        storage_version: 2,
+        key: key.clone(),
+        value: value.to_owned(),
+    };
+    let file_name = key
+        .target_filename()
+        .unwrap_or_else(|| format!("unknown_{:x}.json", raw_key.len()));
+    let json = serde_json::to_string_pretty(&env)?;
+    std::fs::create_dir_all(kv_dir)?;
+    write_entry_file(kv_dir, &file_name, json)?;
+    Ok(())
+}
+
 impl DefaultCacheService {
     pub(super) fn init_and_migrate(
         old_json_path: &std::path::Path,
@@ -43,16 +74,10 @@ impl DefaultCacheService {
             let Some(file_name) = key.target_filename() else {
                 continue;
             };
-            let target_path = kv_dir.join(&file_name);
-            let temp_path = kv_dir.join(format!("{}.tmp", file_name));
             let Ok(json) = serde_json::to_string_pretty(&env) else {
                 continue;
             };
-            if std::fs::write(&temp_path, json).is_err() {
-                failure = true;
-                continue;
-            }
-            if std::fs::rename(&temp_path, target_path).is_err() {
+            if write_entry_file(kv_dir, &file_name, json).is_err() {
                 failure = true;
             }
         }

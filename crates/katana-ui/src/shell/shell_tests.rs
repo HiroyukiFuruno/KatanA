@@ -33,9 +33,38 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::{Duration, Instant};
-    use tempfile::TempDir;
 
     static HEADLESS_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    pub(super) fn make_app() -> KatanaApp {
+        let mut state = AppState::new(
+            katana_core::ai::AiProviderRegistry::new(),
+            katana_core::plugin::PluginRegistry::new(),
+            katana_platform::SettingsService::default(),
+            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+        );
+        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
+            katana_platform::workspace::InMemoryWorkspaceRepository::default(),
+        ));
+        KatanaApp::new(state)
+    }
+
+    pub(super) fn make_temp_workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("test.md"), "# Test").unwrap();
+        dir
+    }
+
+    pub(super) fn wait_for_explorer(app: &mut KatanaApp) {
+        let ctx = egui::Context::default();
+        for _ in 0..100 {
+            app.poll_explorer_load(&ctx);
+            if app.explorer_rx.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
 
     struct HeadlessEnvGuard;
 
@@ -50,19 +79,6 @@ mod tests {
         fn drop(&mut self) {
             unsafe { std::env::remove_var("KATANA_HEADLESS") };
         }
-    }
-
-    fn make_app() -> KatanaApp {
-        let mut state = AppState::new(
-            AiProviderRegistry::new(),
-            PluginRegistry::new(),
-            katana_platform::SettingsService::default(),
-            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
-        );
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::default(),
-        ));
-        KatanaApp::new(state)
     }
 
     struct BlockingSettingsRepository {
@@ -93,23 +109,6 @@ mod tests {
                 release.recv().unwrap();
             }
             Ok(())
-        }
-    }
-
-    fn make_temp_workspace() -> TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("test.md"), "# Test").unwrap();
-        dir
-    }
-
-    fn wait_for_explorer(app: &mut KatanaApp) {
-        let ctx = egui::Context::default();
-        for _ in 0..100 {
-            app.poll_explorer_load(&ctx);
-            if app.explorer_rx.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
         }
     }
 
@@ -1038,26 +1037,12 @@ mod tests_extra {
     use crate::state::SearchParams;
     use katana_core::{ai::AiProviderRegistry, plugin::PluginRegistry};
     use std::path::PathBuf;
+    use super::tests::{make_temp_workspace, wait_for_explorer};
 
     fn make_app() -> KatanaApp {
-        let mut state = AppState::new(
-            AiProviderRegistry::new(),
-            PluginRegistry::new(),
-            katana_platform::SettingsService::default(),
-            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
-        );
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::default(),
-        ));
-        let mut app = KatanaApp::new(state);
+        let mut app = super::tests::make_app();
         app.pending_action = AppAction::None;
         app
-    }
-
-    fn make_temp_workspace() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("test.md"), "# Test").unwrap();
-        dir
     }
 
     fn make_non_transient_tempdir() -> tempfile::TempDir {
@@ -1067,6 +1052,21 @@ mod tests_extra {
             .join("test-workspaces");
         std::fs::create_dir_all(&parent).unwrap();
         tempfile::Builder::new().tempdir_in(parent).unwrap()
+    }
+
+    fn make_state_with_global_workspace(
+        workspace_state: katana_platform::workspace::GlobalWorkspaceState,
+    ) -> AppState {
+        let mut state = AppState::new(
+            AiProviderRegistry::new(),
+            PluginRegistry::new(),
+            katana_platform::SettingsService::default(),
+            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+        );
+        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
+            katana_platform::workspace::InMemoryWorkspaceRepository::new(workspace_state),
+        ));
+        state
     }
 
     #[test]
@@ -1234,17 +1234,6 @@ mod tests_extra {
             katana_platform::workspace::InMemoryWorkspaceRepository::default(),
         ));
         KatanaApp::new(state)
-    }
-
-    fn wait_for_explorer(app: &mut KatanaApp) {
-        let ctx = egui::Context::default();
-        for _ in 0..100 {
-            app.poll_explorer_load(&ctx);
-            if app.explorer_rx.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
     }
 
     #[test]
@@ -1609,22 +1598,14 @@ mod tests_extra {
         let temp_path = dir.path().join("katana-transient-workspace-test");
         std::fs::create_dir_all(&temp_path).unwrap();
         let temp_text = temp_path.display().to_string();
-        let mut state = AppState::new(
-            AiProviderRegistry::new(),
-            PluginRegistry::new(),
-            katana_platform::SettingsService::default(),
-            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+        let mut state = make_state_with_global_workspace(
+            katana_platform::workspace::GlobalWorkspaceState {
+                persisted: vec![temp_text.clone(), "/workspace/real".to_string()],
+                histories: vec![temp_text.clone(), "/workspace/real".to_string()],
+                open_workspace_tabs: vec![temp_text.clone()],
+                active_workspace: Some(temp_text.clone()),
+            },
         );
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::new(
-                katana_platform::workspace::GlobalWorkspaceState {
-                    persisted: vec![temp_text.clone(), "/workspace/real".to_string()],
-                    histories: vec![temp_text.clone(), "/workspace/real".to_string()],
-                    open_workspace_tabs: vec![temp_text.clone()],
-                    active_workspace: Some(temp_text.clone()),
-                },
-            ),
-        ));
         {
             let settings = state.config.settings.settings_mut();
             settings.workspace.last_workspace = Some(temp_text.clone());
@@ -1686,21 +1667,13 @@ mod tests_extra {
         std::fs::create_dir_all(&workspace_b).unwrap();
         let workspace_a_text = workspace_a.display().to_string();
         let workspace_b_text = workspace_b.display().to_string();
-        let mut state = AppState::new(
-            AiProviderRegistry::new(),
-            PluginRegistry::new(),
-            katana_platform::SettingsService::default(),
-            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+        let state = make_state_with_global_workspace(
+            katana_platform::workspace::GlobalWorkspaceState {
+                open_workspace_tabs: vec![workspace_a_text, workspace_b_text.clone()],
+                active_workspace: Some(workspace_b_text.clone()),
+                ..katana_platform::workspace::GlobalWorkspaceState::default()
+            },
         );
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::new(
-                katana_platform::workspace::GlobalWorkspaceState {
-                    open_workspace_tabs: vec![workspace_a_text, workspace_b_text.clone()],
-                    active_workspace: Some(workspace_b_text.clone()),
-                    ..katana_platform::workspace::GlobalWorkspaceState::default()
-                },
-            ),
-        ));
 
         let app = KatanaApp::new(state);
 
@@ -1718,24 +1691,16 @@ mod tests_extra {
         std::fs::create_dir_all(&existing_workspace).unwrap();
         let existing_workspace_text = existing_workspace.display().to_string();
         let missing_workspace_text = missing_workspace.display().to_string();
-        let mut state = AppState::new(
-            AiProviderRegistry::new(),
-            PluginRegistry::new(),
-            katana_platform::SettingsService::default(),
-            std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+        let state = make_state_with_global_workspace(
+            katana_platform::workspace::GlobalWorkspaceState {
+                open_workspace_tabs: vec![
+                    existing_workspace_text.clone(),
+                    missing_workspace_text.clone(),
+                ],
+                active_workspace: Some(missing_workspace_text),
+                ..katana_platform::workspace::GlobalWorkspaceState::default()
+            },
         );
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::new(
-                katana_platform::workspace::GlobalWorkspaceState {
-                    open_workspace_tabs: vec![
-                        existing_workspace_text.clone(),
-                        missing_workspace_text.clone(),
-                    ],
-                    active_workspace: Some(missing_workspace_text),
-                    ..katana_platform::workspace::GlobalWorkspaceState::default()
-                },
-            ),
-        ));
 
         let app = KatanaApp::new(state);
 

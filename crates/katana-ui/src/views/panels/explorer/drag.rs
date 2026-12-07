@@ -18,6 +18,23 @@ impl ExplorerDragUi {
         ui.input(|i| i.pointer.hover_pos().is_some_and(|pos| rect.contains(pos)))
     }
 
+    pub(crate) fn apply_row_drop(
+        response: &egui::Response,
+        action: &mut crate::app_state::AppAction,
+        is_directory: bool,
+        path: &std::path::Path,
+    ) {
+        if let Some(source_path) = response.dnd_release_payload::<std::path::PathBuf>()
+            && let Some(target_dir) =
+                Self::resolve_drop_target_dir(source_path.as_path(), path, is_directory)
+        {
+            *action = crate::app_state::AppAction::RequestMoveFsNode {
+                source_path: (*source_path).clone(),
+                target_dir,
+            };
+        }
+    }
+
     pub(crate) fn render_drag_ghost(
         ui: &mut egui::Ui,
         source_path: &std::path::Path,

@@ -1,7 +1,27 @@
 use crate::app::*;
 use crate::shell::*;
 
+#[cfg(test)]
+#[path = "process_tabs_tests.rs"]
+mod tests;
+
 impl KatanaApp {
+    fn retain_open_documents<F>(&mut self, mut should_keep: F)
+    where
+        F: FnMut(usize, &katana_core::document::Document) -> bool,
+    {
+        let old_docs = std::mem::take(&mut self.state.document.open_documents);
+        let mut keep = Vec::new();
+        for (index, doc) in old_docs.into_iter().enumerate() {
+            if should_keep(index, &doc) {
+                keep.push(doc);
+            } else {
+                self.state.push_recently_closed(doc.path, doc.is_pinned);
+            }
+        }
+        self.state.document.open_documents = keep;
+    }
+
     pub(super) fn handle_action_close_other_documents(&mut self, idx: usize) {
         if idx >= self.state.document.open_documents.len() {
             return;
@@ -30,16 +50,7 @@ impl KatanaApp {
     }
 
     pub(super) fn handle_action_close_all_documents(&mut self) {
-        let mut keep = Vec::new();
-        let old_docs = std::mem::take(&mut self.state.document.open_documents);
-        for doc in old_docs.into_iter() {
-            if doc.is_pinned {
-                keep.push(doc);
-            } else {
-                self.state.push_recently_closed(doc.path, doc.is_pinned);
-            }
-        }
-        self.state.document.open_documents = keep;
+        self.retain_open_documents(|_, doc| doc.is_pinned);
         if self.state.document.open_documents.is_empty() {
             self.state.document.active_doc_idx = None;
         } else if self.state.document.active_doc_idx.is_some() {
@@ -51,17 +62,8 @@ impl KatanaApp {
     }
 
     pub(super) fn handle_action_close_to_right(&mut self, idx: usize) {
-        let mut keep = Vec::new();
         let active_path = self.state.active_document().map(|d| d.path.clone());
-        let old_docs = std::mem::take(&mut self.state.document.open_documents);
-        for (i, doc) in old_docs.into_iter().enumerate() {
-            if i <= idx || doc.is_pinned {
-                keep.push(doc);
-            } else {
-                self.state.push_recently_closed(doc.path, doc.is_pinned);
-            }
-        }
-        self.state.document.open_documents = keep;
+        self.retain_open_documents(|i, doc| i <= idx || doc.is_pinned);
         if let Some(p) = active_path {
             let new_idx = self
                 .state
@@ -79,17 +81,8 @@ impl KatanaApp {
     }
 
     pub(super) fn handle_action_close_to_left(&mut self, idx: usize) {
-        let mut keep = Vec::new();
         let active_path = self.state.active_document().map(|d| d.path.clone());
-        let old_docs = std::mem::take(&mut self.state.document.open_documents);
-        for (i, doc) in old_docs.into_iter().enumerate() {
-            if i >= idx || doc.is_pinned {
-                keep.push(doc);
-            } else {
-                self.state.push_recently_closed(doc.path, doc.is_pinned);
-            }
-        }
-        self.state.document.open_documents = keep;
+        self.retain_open_documents(|i, doc| i >= idx || doc.is_pinned);
         if let Some(p) = active_path {
             let new_idx = self
                 .state

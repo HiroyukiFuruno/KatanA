@@ -1,9 +1,10 @@
 use super::migration::MigrationRunner;
-use super::migration::{
-    v0_1_2, v0_1_3_to_0_1_4, v0_1_4_to_0_2_0, v0_2_0_to_0_2_1, v0_2_1_to_0_2_2, v0_2_2_to_0_2_3,
-};
 use super::types::{AppSettings, SettingsLoadOrigin};
+use serde_json::Value;
 use std::path::PathBuf;
+
+#[cfg(test)]
+mod tests;
 
 pub trait SettingsRepository: Send + Sync {
     fn load(&self) -> AppSettings;
@@ -30,6 +31,26 @@ impl JsonFileRepository {
     pub fn with_default_path() -> Self {
         Self::new(crate::config_path::AppConfigPath::resolve().join("settings.json"))
     }
+
+    fn deserialize_settings(&self, value: Value) -> AppSettings {
+        let value = MigrationRunner::with_settings_strategies().migrate(value);
+        match serde_json::from_value::<AppSettings>(value) {
+            Ok(mut settings) => {
+                /* WHY: Add any missing items to the rail order */
+                settings.layout.normalize();
+                settings.linter.normalize();
+                settings
+            }
+            Err(e) => {
+                tracing::error!(
+                    "Failed to deserialize settings: {}. Path: {:?}",
+                    e,
+                    self.path
+                );
+                AppSettings::default()
+            }
+        }
+    }
 }
 
 impl SettingsRepository for JsonFileRepository {
@@ -38,32 +59,7 @@ impl SettingsRepository for JsonFileRepository {
             Ok(json_str) => {
                 let parsed: Result<serde_json::Value, _> = serde_json::from_str(&json_str);
                 match parsed {
-                    Ok(mut value) => {
-                        let mut runner = MigrationRunner::new();
-                        runner.add_strategy(Box::new(v0_1_2::Migration0_1_2));
-                        runner.add_strategy(Box::new(v0_1_3_to_0_1_4::Migration013To014));
-                        runner.add_strategy(Box::new(v0_1_4_to_0_2_0::Migration014To020));
-                        runner.add_strategy(Box::new(v0_2_0_to_0_2_1::Migration020To021));
-                        runner.add_strategy(Box::new(v0_2_1_to_0_2_2::Migration021To022));
-                        runner.add_strategy(Box::new(v0_2_2_to_0_2_3::Migration022To023));
-                        value = runner.migrate(value);
-                        match serde_json::from_value::<AppSettings>(value) {
-                            Ok(mut settings) => {
-                                /* WHY: Add any missing items to the rail order */
-                                settings.layout.normalize();
-                                settings.linter.normalize();
-                                settings
-                            }
-                            Err(e) => {
-                                tracing::error!(
-                                    "Failed to deserialize settings: {}. Path: {:?}",
-                                    e,
-                                    self.path
-                                );
-                                AppSettings::default()
-                            }
-                        }
-                    }
+                    Ok(value) => self.deserialize_settings(value),
                     Err(e) => {
                         tracing::error!(
                             "Failed to parse settings JSON: {}. Path: {:?}",
@@ -81,6 +77,7 @@ impl SettingsRepository for JsonFileRepository {
             Err(_) => AppSettings::default(),
         }
     }
+
     fn save(&self, settings: &AppSettings) -> anyhow::Result<()> {
         let json = serde_json::to_string_pretty(settings)?;
         if let Some(parent) = self.path.parent() {

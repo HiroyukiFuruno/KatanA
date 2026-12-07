@@ -201,7 +201,7 @@ fn backend_output_converts_to_existing_diagram_result() {
 }
 
 #[test]
-fn backend_error_converts_to_existing_diagram_result() {
+fn backend_render_failure_preserves_source_and_error() {
     match (DiagramBackendError::RenderFailed {
         message: "render failed".to_string(),
     })
@@ -213,7 +213,10 @@ fn backend_error_converts_to_existing_diagram_result() {
         }
         other => panic!("unexpected result: {other:?}"),
     }
+}
 
+#[test]
+fn backend_missing_command_preserves_tool_hint_and_source() {
     match (DiagramBackendError::CommandNotFound {
         tool_name: "renderer".to_string(),
         install_hint: "install renderer".to_string(),
@@ -231,7 +234,10 @@ fn backend_error_converts_to_existing_diagram_result() {
         }
         other => panic!("unexpected result: {other:?}"),
     }
+}
 
+#[test]
+fn backend_not_installed_preserves_kind_and_message() {
     match (DiagramBackendError::NotInstalled {
         kind: "PlantUML".to_string(),
         message: "runtime unavailable".to_string(),

@@ -6,35 +6,39 @@ use std::path::Path;
 
 pub struct IconsSyncOps;
 
-const EXTENSION_LEN: usize = 4;
-
 impl IconsSyncOps {
     pub fn lint(workspace_root: &Path) -> Vec<Violation> {
-        let mut violations = Vec::new();
-
         let types_rs_path = workspace_root.join("crates/katana-ui/src/icon/types.rs");
         let icons_dir = workspace_root.join("assets/icons");
-
         if !types_rs_path.exists() || !icons_dir.exists() {
-            return violations;
+            return Vec::new();
         }
-
-        let content = match fs::read_to_string(&types_rs_path) {
-            Ok(c) => c,
-            Err(_) => return violations,
+        let Ok(content) = fs::read_to_string(&types_rs_path) else {
+            return Vec::new();
         };
-
-        /* WHY: 1. Extract registered icons from define_icons! */
         let mut registered_icons = HashSet::new();
         for line in content.lines() {
             Self::extract_registered_icon(line, &mut registered_icons);
         }
-
-        /* WHY: 2. Discover theme packs */
-        let mut theme_packs = Vec::new();
-        let Ok(entries) = fs::read_dir(&icons_dir) else {
-            return violations;
+        let Some(theme_packs) = Self::theme_packs(&icons_dir) else {
+            return Vec::new();
         };
+        let mut violations = Vec::new();
+        let (per_theme_icons, file_contents) =
+            Self::scan_themes(&icons_dir, &theme_packs, &registered_icons, &mut violations);
+        Self::report_missing_icons(
+            &types_rs_path,
+            &content,
+            &theme_packs,
+            &per_theme_icons,
+            &mut violations,
+        );
+        Self::report_duplicate_svgs(file_contents, &mut violations);
+        violations
+    }
+    fn theme_packs(icons_dir: &Path) -> Option<Vec<String>> {
+        let entries = fs::read_dir(icons_dir).ok()?;
+        let mut theme_packs = Vec::new();
         for entry in entries.flatten() {
             if entry.file_type().unwrap().is_dir() {
                 let name = entry.file_name().to_string_lossy().to_string();
@@ -43,158 +47,137 @@ impl IconsSyncOps {
                 }
             }
         }
-
-        /* WHY: We will store actual_icons per theme pack to check sync */
-        let mut per_theme_icons: HashMap<String, HashSet<String>> = HashMap::new();
-        /* WHY: For duplicates check */
-        let mut file_contents: HashMap<String, Vec<String>> = HashMap::new();
-
-        let whitelist = Self::get_duplicate_whitelist();
-
-        for theme in &theme_packs {
+        Some(theme_packs)
+    }
+    fn scan_themes(
+        icons_dir: &Path,
+        theme_packs: &[String],
+        registered_icons: &HashSet<String>,
+        violations: &mut Vec<Violation>,
+    ) -> (
+        HashMap<String, HashSet<String>>,
+        HashMap<String, Vec<String>>,
+    ) {
+        let mut per_theme_icons = HashMap::new();
+        let mut file_contents = HashMap::new();
+        for theme in theme_packs {
             let theme_dir = icons_dir.join(theme);
-            let svg_files = LinterFileOps::collect_files_by_extension(&theme_dir, "svg");
-            let mut actual_icons = HashSet::new();
-
-            for svg_path in svg_files {
-                let Ok(rel_path) = svg_path.strip_prefix(&theme_dir) else {
-                    continue;
-                };
-
-                let mut path_str = rel_path.to_string_lossy().to_string();
-                if path_str.ends_with(".svg") {
-                    path_str.truncate(path_str.len() - EXTENSION_LEN);
-                }
-                let normalized_path = path_str.replace('\\', "/");
-                actual_icons.insert(normalized_path.clone());
-
-                /* WHY: Task 5.3: Detect unregistered SVGs */
-                if !registered_icons.contains(&normalized_path) {
-                    violations.push(Violation {
-                        file: svg_path.clone(),
-                        line: 1,
-                        column: 0,
-                        message: format!(
-                            "SVG file found but not registered in types.rs `define_icons!` macro: {}",
-                            normalized_path
-                        ),
-                    });
-                }
-
-                /* WHY: Collect content for duplicate detection */
-                let Ok(content) = fs::read(&svg_path) else {
-                    continue;
-                };
-                use std::collections::hash_map::DefaultHasher;
-                use std::hash::{Hash, Hasher};
-                let mut hasher = DefaultHasher::new();
-                content.hash(&mut hasher);
-                let hash = format!("{:x}", hasher.finish());
-
-                file_contents
-                    .entry(hash)
-                    .or_default()
-                    .push(svg_path.to_string_lossy().to_string());
-            }
+            let actual_icons =
+                Self::scan_theme(&theme_dir, registered_icons, &mut file_contents, violations);
             per_theme_icons.insert(theme.clone(), actual_icons);
         }
-
-        /* WHY: Ensure all registered icons exist in ALL theme packs */
-        for (i, line) in content.lines().enumerate() {
-            let Some(pos) = line.find("=>") else {
-                continue;
-            };
-            let Some(start) = line[pos..].find('"') else {
-                continue;
-            };
-            let Some(end) = line[pos + start + 1..].find('"') else {
-                continue;
-            };
-            let icon_path = &line[pos + start + 1..pos + start + 1 + end];
-
-            for theme in &theme_packs {
-                let Some(actual_icons) = per_theme_icons.get(theme) else {
-                    continue;
-                };
-                if icon_path.starts_with("../system/") {
-                    continue;
-                }
-
-                if !actual_icons.contains(icon_path) {
-                    violations.push(Violation {
-                        file: types_rs_path.clone(),
-                        line: i + 1,
-                        column: pos + start,
-                        message: format!(
-                            "Icon `{}` is registered in marco, but missing from theme pack `{}`.",
-                            icon_path, theme
-                        ),
-                    });
-                }
+        (per_theme_icons, file_contents)
+    }
+    fn scan_theme(
+        theme_dir: &Path,
+        registered_icons: &HashSet<String>,
+        file_contents: &mut HashMap<String, Vec<String>>,
+        violations: &mut Vec<Violation>,
+    ) -> HashSet<String> {
+        let mut actual_icons = HashSet::new();
+        for svg_path in LinterFileOps::collect_files_by_extension(theme_dir, "svg") {
+            if let Some(icon) = super::icons_sync_scan::scan_svg(
+                theme_dir,
+                &svg_path,
+                registered_icons,
+                file_contents,
+                violations,
+            ) {
+                actual_icons.insert(icon);
             }
         }
-
-        /* WHY: Duplicate SVG detection */
+        actual_icons
+    }
+    fn report_missing_icons(
+        types_rs_path: &Path,
+        content: &str,
+        theme_packs: &[String],
+        per_theme_icons: &HashMap<String, HashSet<String>>,
+        violations: &mut Vec<Violation>,
+    ) {
+        for (i, line) in content.lines().enumerate() {
+            let Some((icon_path, column)) = Self::registered_path(line) else {
+                continue;
+            };
+            Self::report_missing_for_themes(
+                types_rs_path,
+                i + 1,
+                column,
+                icon_path,
+                theme_packs,
+                per_theme_icons,
+                violations,
+            );
+        }
+    }
+    fn registered_path(line: &str) -> Option<(&str, usize)> {
+        let pos = line.find("=>")?;
+        let start = line[pos..].find('"')?;
+        let end = line[pos + start + 1..].find('"')?;
+        Some((&line[pos + start + 1..pos + start + 1 + end], pos + start))
+    }
+    fn report_missing_for_themes(
+        types_rs_path: &Path,
+        line: usize,
+        column: usize,
+        icon_path: &str,
+        theme_packs: &[String],
+        per_theme_icons: &HashMap<String, HashSet<String>>,
+        violations: &mut Vec<Violation>,
+    ) {
+        for theme in theme_packs {
+            let Some(actual_icons) = per_theme_icons.get(theme) else {
+                continue;
+            };
+            if icon_path.starts_with("../system/") || actual_icons.contains(icon_path) {
+                continue;
+            }
+            violations.push(Violation {
+                file: types_rs_path.to_path_buf(),
+                line,
+                column,
+                message: format!(
+                    "Icon `{}` is registered in marco, but missing from theme pack `{}`.",
+                    icon_path, theme
+                ),
+            });
+        }
+    }
+    fn report_duplicate_svgs(
+        file_contents: HashMap<String, Vec<String>>,
+        violations: &mut Vec<Violation>,
+    ) {
+        let whitelist = super::icons_sync_whitelist::duplicate_whitelist();
         for (_hash, paths) in file_contents {
             if paths.len() <= 1 {
                 continue;
             }
-            /* WHY: Check if ALL these paths are in the whitelist */
             let all_whitelisted = paths.iter().all(|p| {
                 let normalized_p = p.replace('\\', "/");
                 whitelist.iter().any(|&w| normalized_p.contains(w))
             });
-
-            if !all_whitelisted {
-                let mut message = "Duplicate SVGs detected (identical contents). ".to_string();
-                message.push_str(
-                    "If intentional, add to the whitelist. Otherwise, unique icons are required. ",
-                );
-                message.push_str(
-                    "See `.gemini/antigravity/skills/svg-icon-management/SKILL.md` for policy. ",
-                );
-                message.push_str(&format!("Duplicates: {:?}", paths));
-
-                violations.push(Violation {
-                    file: Path::new(&paths[0]).to_path_buf(),
-                    line: 1,
-                    column: 0,
-                    message,
-                });
+            if all_whitelisted {
+                continue;
             }
+            let message = format!(
+                "Duplicate SVGs detected (identical contents). If intentional, add to the whitelist. Otherwise, unique icons are required. See `.gemini/antigravity/skills/svg-icon-management/SKILL.md` for policy. Duplicates: {:?}",
+                paths
+            );
+            violations.push(Violation {
+                file: Path::new(&paths[0]).to_path_buf(),
+                line: 1,
+                column: 0,
+                message,
+            });
         }
-
-        violations
     }
-
     fn extract_registered_icon(line: &str, registered_icons: &mut HashSet<String>) {
-        if let Some(pos) = line.find("=>")
-            && let Some(start) = line[pos..].find('"')
-            && let Some(end) = line[pos + start + 1..].find('"')
-        {
-            registered_icons.insert(line[pos + start + 1..pos + start + 1 + end].to_string());
+        if let Some((path, _)) = Self::registered_path(line) {
+            registered_icons.insert(path.to_string());
         }
     }
 
-    #[rustfmt::skip]
     pub fn get_duplicate_whitelist() -> &'static [&'static str] {
-        /* WHY: Whitelist by relative path substring or exact path */
-        &[
-            "navigation/chevron_down.svg", "navigation/chevron_left.svg", "navigation/chevron_right.svg",
-            "navigation/triangle_down.svg", "navigation/triangle_left.svg", "navigation/triangle_right.svg",
-            "navigation/arrow_down.svg", "navigation/arrow_left.svg", "navigation/arrow_right.svg", "navigation/arrow_up.svg",
-            "view/pan_down.svg", "view/pan_right.svg", "view/pan_left.svg", "view/pan_up.svg", "ui/expand_all.svg", "ui/collapse_all.svg",
-            "ui/close.svg", "ui/remove.svg", "ui/copy.svg", "system/history.svg", "system/hourglass.svg",
-            "system/recent.svg", "system/github.svg", "layout/swap_horizontal.svg",
-            "layout/swap_vertical.svg", "files/explorer.svg", "system/bug.svg",
-            "view/reset_view.svg",
-            "action/light_bulb.svg", "system/action.svg",
-            "../system/match-case.svg", "../system/whole-word.svg", "../system/use-regex.svg",
-            "action/bold.svg", "action/italic.svg", "action/strikethrough.svg", "action/code.svg",
-            "action/heading.svg", "action/list.svg", "action/list-ordered.svg",
-            "action/quote.svg", "action/light_bulb.svg", "action/edit.svg", "action/more.svg",
-            "navigation/toc.svg", "files/html.svg", "system/action.svg",
-            "system/circle-filled.svg",
-        ]
+        super::icons_sync_whitelist::duplicate_whitelist()
     }
 }

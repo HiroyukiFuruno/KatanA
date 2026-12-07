@@ -60,6 +60,11 @@ impl KatanaApp {
         self.state
             .url_tab
             .open_document_source(source_url, document_path.clone());
+        self.activate_url_reference_document(&document_path);
+        self.full_refresh_document_source(&document_path, surface_source, true);
+    }
+
+    fn activate_url_reference_document(&mut self, document_path: &std::path::Path) {
         let index = self
             .state
             .document
@@ -67,18 +72,19 @@ impl KatanaApp {
             .iter()
             .position(|document| document.path == document_path)
             .unwrap_or_else(|| {
-                let mut document =
-                    katana_core::document::Document::new(document_path.clone(), String::new());
+                let mut document = katana_core::document::Document::new(
+                    document_path.to_path_buf(),
+                    String::new(),
+                );
                 document.is_reference = true;
                 self.state.document.open_documents.push(document);
                 self.state.document.open_documents.len() - 1
             });
-        self.state.document.active_doc_idx = Some(index);
-        self.state.document.scroll_to_active_tab = true;
-        self.state.initialize_tab_split_state(document_path.clone());
+        self.state.document.activate_and_reveal(index);
+        self.state
+            .initialize_tab_split_state(document_path.to_path_buf());
         self.state
             .set_active_view_mode(crate::state::document::ViewMode::PreviewOnly);
-        self.full_refresh_document_source(&document_path, surface_source, true);
     }
 }
 

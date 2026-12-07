@@ -2,6 +2,27 @@ use crate::app::*;
 use crate::app_action::MarkdownAuthoringOp;
 use crate::shell::*;
 use crate::views::panels::editor::authoring::MarkdownAuthoringOps;
+use eframe::egui;
+
+#[cfg(test)]
+mod tests;
+
+fn selection_byte_range(buffer: &str, range: Option<egui::text::CCursorRange>) -> (usize, usize) {
+    range
+        .map(|r| {
+            let lo = r.primary.index.min(r.secondary.index);
+            let hi = r.primary.index.max(r.secondary.index);
+            let to_byte = |index: usize| {
+                buffer
+                    .char_indices()
+                    .nth(index)
+                    .map(|(i, _)| i)
+                    .unwrap_or(buffer.len())
+            };
+            (to_byte(lo.0), to_byte(hi.0))
+        })
+        .unwrap_or((buffer.len(), buffer.len()))
+}
 
 impl KatanaApp {
     /// Apply a Markdown authoring operation to the active document buffer.
@@ -18,27 +39,8 @@ impl KatanaApp {
         }
         let buffer = doc.buffer.clone();
 
-        /* WHY: Retrieve the stored cursor range from the TextEdit widget's egui memory.
-        The editor stores its cursor under egui::Id::new("katana_editor_cursor_range"). */
-        let (sel_start, sel_end) = self
-            .editor_cursor_range
-            .map(|r| {
-                let lo = r.primary.index.min(r.secondary.index);
-                let hi = r.primary.index.max(r.secondary.index);
-                /* WHY: CCursor indices are char-counts; convert to byte offsets. */
-                let lo_byte = buffer
-                    .char_indices()
-                    .nth(lo.0)
-                    .map(|(i, _)| i)
-                    .unwrap_or(buffer.len());
-                let hi_byte = buffer
-                    .char_indices()
-                    .nth(hi.0)
-                    .map(|(i, _)| i)
-                    .unwrap_or(buffer.len());
-                (lo_byte, hi_byte)
-            })
-            .unwrap_or((buffer.len(), buffer.len()));
+        /* WHY: CCursor は文字数で保持するため、文字列操作用の byte 位置に変換する。 */
+        let (sel_start, sel_end) = selection_byte_range(&buffer, self.editor_cursor_range);
 
         let transform = MarkdownAuthoringOps::apply(&buffer, sel_start, sel_end, op);
 
@@ -65,24 +67,7 @@ impl KatanaApp {
         }
 
         let buffer = doc.buffer.clone();
-        let (sel_start, sel_end) = self
-            .editor_cursor_range
-            .map(|r| {
-                let lo = r.primary.index.min(r.secondary.index);
-                let hi = r.primary.index.max(r.secondary.index);
-                let lo_byte = buffer
-                    .char_indices()
-                    .nth(lo.0)
-                    .map(|(i, _)| i)
-                    .unwrap_or(buffer.len());
-                let hi_byte = buffer
-                    .char_indices()
-                    .nth(hi.0)
-                    .map(|(i, _)| i)
-                    .unwrap_or(buffer.len());
-                (lo_byte, hi_byte)
-            })
-            .unwrap_or((buffer.len(), buffer.len()));
+        let (sel_start, sel_end) = selection_byte_range(&buffer, self.editor_cursor_range);
 
         let lo = sel_start.min(sel_end);
         let hi = sel_start.max(sel_end);

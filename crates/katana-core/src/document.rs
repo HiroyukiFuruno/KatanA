@@ -85,11 +85,8 @@ impl Document {
             return false;
         }
         self.buffer = content;
-        self.is_dirty = false;
         self.revision = self.revision.wrapping_add(1);
-        self.saved_revision = self.revision;
-        self.last_imported_disk_hash = Some(DocumentOps::compute_hash(&self.buffer));
-        self.pending_dirty_warning_hash = None;
+        self.mark_clean();
         true
     }
 

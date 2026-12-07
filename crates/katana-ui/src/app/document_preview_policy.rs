@@ -1,4 +1,3 @@
-use crate::app::PreviewOps;
 use crate::shell::KatanaApp;
 use katana_core::workspace::TreeEntry;
 use std::path::Path;
@@ -20,13 +19,6 @@ impl DocumentPreviewPolicy {
         if TreeEntry::path_is_html(path) {
             return;
         }
-        let concurrency = app
-            .state
-            .config
-            .settings
-            .settings()
-            .performance
-            .resolved_diagram_concurrency();
-        app.full_refresh_preview(path, content, true, concurrency);
+        app.force_refresh_preview(path, content);
     }
 }

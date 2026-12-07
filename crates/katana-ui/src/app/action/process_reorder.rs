@@ -2,6 +2,10 @@ use crate::app::*;
 use crate::shell::*;
 use crate::state::document::VirtualPathExt as _;
 
+#[cfg(test)]
+#[path = "process_reorder_tests.rs"]
+mod tests;
+
 impl KatanaApp {
     pub(super) fn handle_action_reorder_document(
         &mut self,
@@ -34,47 +38,26 @@ impl KatanaApp {
             return;
         }
         let is_doc_pinned = doc.is_pinned;
-        if let Some(group_option) = new_group_id {
-            let doc_str = doc.path.to_string_lossy().to_string();
-            for g in &mut self.state.document.tab_groups {
-                g.members.retain(|m| m != &doc_str);
-            }
-            /* WHY: Virtual paths can be reordered but cannot join any group */
-            if !doc.path.is_virtual_path()
-                && let Some(target_g_id) = group_option
-                && !is_doc_pinned
-                && let Some(g) = self
-                    .state
-                    .document
-                    .tab_groups
-                    .iter_mut()
-                    .find(|g| g.id == target_g_id && !g.is_demo())
-            {
-                g.members.push(doc_str);
-            }
-        }
+        self.update_document_group_membership(&doc.path, is_doc_pinned, new_group_id);
         let actual_to = if to > from { to - 1 } else { to };
         self.state.document.open_documents.insert(actual_to, doc);
-        self.state
-            .document
-            .open_documents
-            .sort_by_key(|d| !d.is_pinned);
-        if let Some(path) = active_path
-            && let Some(new_idx) = self
-                .state
-                .document
-                .open_documents
-                .iter()
-                .position(|d| d.path == path)
-        {
-            self.state.document.active_doc_idx = Some(new_idx);
-        }
+        self.sort_documents_and_restore_active(active_path);
     }
 
     fn reorder_documents_same_pos(&mut self, from: usize, new_group_id: Option<Option<String>>) {
         let active_path = self.state.active_document().map(|d| d.path.clone());
         let is_doc_pinned = self.state.document.open_documents[from].is_pinned;
         let doc_path = self.state.document.open_documents[from].path.clone();
+        self.update_document_group_membership(&doc_path, is_doc_pinned, new_group_id);
+        self.sort_documents_and_restore_active(active_path);
+    }
+
+    fn update_document_group_membership(
+        &mut self,
+        doc_path: &std::path::Path,
+        is_doc_pinned: bool,
+        new_group_id: Option<Option<String>>,
+    ) {
         if let Some(group_option) = new_group_id {
             let doc_str = doc_path.to_string_lossy().to_string();
             for g in &mut self.state.document.tab_groups {
@@ -94,6 +77,9 @@ impl KatanaApp {
                 g.members.push(doc_str);
             }
         }
+    }
+
+    fn sort_documents_and_restore_active(&mut self, active_path: Option<std::path::PathBuf>) {
         self.state
             .document
             .open_documents

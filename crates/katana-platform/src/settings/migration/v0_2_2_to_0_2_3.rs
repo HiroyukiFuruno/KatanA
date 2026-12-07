@@ -75,10 +75,7 @@ fn migrate_icon(settings: &mut Map<String, Value>) {
         .as_ref()
         .map(|name| reference("user", name, name))
         .unwrap_or_else(|| reference("built_in", &icon_pack, &icon_pack));
-    let base = active_preset
-        .as_ref()
-        .map(|name| reference("user", name, name))
-        .unwrap_or_else(|| reference("built_in", &icon_pack, &icon_pack));
+    let base = current.clone();
     let user_presets = user_preset_names(icon, "custom_presets");
 
     icon.insert(

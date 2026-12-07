@@ -27,6 +27,47 @@ fn extract_text_from_node<'a>(node: &'a AstNode<'a>, out: &mut String) {
 
 pub struct MarkdownOutlineOps;
 
+struct OutlineAccumulator {
+    outline: Vec<OutlineItem>,
+    anchors: Vec<DocumentAnchor>,
+}
+
+impl OutlineAccumulator {
+    fn new() -> Self {
+        Self {
+            outline: Vec::new(),
+            anchors: Vec::new(),
+        }
+    }
+
+    fn push_heading(&mut self, level: u8, text: String, line_start: usize, line_end: usize) {
+        self.outline.push(OutlineItem {
+            level,
+            text,
+            index: self.outline.len(),
+            line_start,
+            line_end,
+        });
+        self.anchors.push(DocumentAnchor {
+            kind: AnchorKind::Heading,
+            line_start,
+            line_end,
+        });
+    }
+
+    fn push_block_anchor(&mut self, line_start: usize, line_end: usize) {
+        self.anchors.push(DocumentAnchor {
+            kind: AnchorKind::Block,
+            line_start,
+            line_end,
+        });
+    }
+
+    fn finish(self) -> (Vec<OutlineItem>, Vec<DocumentAnchor>) {
+        (self.outline, self.anchors)
+    }
+}
+
 impl MarkdownOutlineOps {
     pub fn extract_outline(source: &str) -> (Vec<OutlineItem>, Vec<DocumentAnchor>) {
         match Self::extract_with_kmm(source) {
@@ -45,41 +86,28 @@ impl MarkdownOutlineOps {
 
     fn extract_with_kmm(source: &str) -> Option<(Vec<OutlineItem>, Vec<DocumentAnchor>)> {
         let document = KatanaMarkdownModel::parse(MarkdownInput::from_content("", source)).ok()?;
-        let mut outline = Vec::new();
-        let mut anchors = Vec::new();
-        let mut index = 0;
+        let mut output = OutlineAccumulator::new();
 
         for node in document.nodes {
             let line_start = node.source.line_column_range.start.line.saturating_sub(1);
             let line_end = node.source.line_column_range.end.line.saturating_sub(1);
             match node.kind {
                 KmmNodeKind::Heading(heading) => {
-                    outline.push(OutlineItem {
-                        level: heading.level,
-                        text: Self::normalize_kmm_heading_text(&heading.text),
-                        index,
+                    output.push_heading(
+                        heading.level,
+                        Self::normalize_kmm_heading_text(&heading.text),
                         line_start,
                         line_end,
-                    });
-                    anchors.push(DocumentAnchor {
-                        kind: AnchorKind::Heading,
-                        line_start,
-                        line_end,
-                    });
-                    index += 1;
+                    );
                 }
                 kind if Self::is_kmm_block_anchor(&kind) => {
-                    anchors.push(DocumentAnchor {
-                        kind: AnchorKind::Block,
-                        line_start,
-                        line_end,
-                    });
+                    output.push_block_anchor(line_start, line_end);
                 }
                 _ => {}
             }
         }
 
-        Some((outline, anchors))
+        Some(output.finish())
     }
 
     fn is_kmm_block_anchor(kind: &KmmNodeKind) -> bool {
@@ -139,28 +167,14 @@ impl MarkdownOutlineOps {
         options.extension.front_matter_delimiter = Some("---".to_string());
 
         let root = parse_document(&arena, source, &options);
-        let mut outline = Vec::new();
-        let mut anchors = Vec::new();
-        let mut index = 0;
+        let mut output = OutlineAccumulator::new();
 
         for node in root.descendants() {
             let line_start = node.data.borrow().sourcepos.start.line.saturating_sub(1);
             let line_end = node.data.borrow().sourcepos.end.line.saturating_sub(1);
             if let NodeValue::Heading(ref heading) = node.data.borrow().value {
                 let text = extract_text(node);
-                outline.push(OutlineItem {
-                    level: heading.level,
-                    text,
-                    index,
-                    line_start,
-                    line_end,
-                });
-                anchors.push(DocumentAnchor {
-                    kind: AnchorKind::Heading,
-                    line_start,
-                    line_end,
-                });
-                index += 1;
+                output.push_heading(heading.level, text, line_start, line_end);
             } else if matches!(
                 node.data.borrow().value,
                 NodeValue::CodeBlock(_)
@@ -168,15 +182,11 @@ impl MarkdownOutlineOps {
                     | NodeValue::Table(_)
                     | NodeValue::BlockQuote
             ) {
-                anchors.push(DocumentAnchor {
-                    kind: AnchorKind::Block,
-                    line_start,
-                    line_end,
-                });
+                output.push_block_anchor(line_start, line_end);
             }
         }
 
-        (outline, anchors)
+        output.finish()
     }
 }
 

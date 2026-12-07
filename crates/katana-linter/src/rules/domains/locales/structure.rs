@@ -16,37 +16,32 @@ impl LocaleStructureOps {
         ja_path: &Path,
         en_path: &Path,
     ) -> Result<LocaleBaseline, Vec<Violation>> {
-        match LinterJsonOps::parse_json_file(ja_path)
-            .and_then(|ja| LinterJsonOps::parse_json_file(en_path).map(|en| (ja, en)))
-        {
-            Ok((ja_val, en_val)) => {
-                let mut ja_sh = BTreeMap::new();
-                let mut en_sh = BTreeMap::new();
-                LinterJsonOps::collect_json_shape(&ja_val, None, &mut ja_sh);
-                LinterJsonOps::collect_json_shape(&en_val, None, &mut en_sh);
+        let ja_val = LinterJsonOps::parse_json_file(ja_path)?;
+        let en_val = LinterJsonOps::parse_json_file(en_path)?;
+        let mut ja_sh = BTreeMap::new();
+        let mut en_sh = BTreeMap::new();
+        LinterJsonOps::collect_json_shape(&ja_val, None, &mut ja_sh);
+        LinterJsonOps::collect_json_shape(&en_val, None, &mut en_sh);
 
-                let mut v = Self::compare_locale_shape(ja_path, &en_sh, &ja_sh);
-                v.extend(Self::compare_locale_shape(en_path, &ja_sh, &en_sh));
+        let mut v = Self::compare_locale_shape(ja_path, &en_sh, &ja_sh);
+        v.extend(Self::compare_locale_shape(en_path, &ja_sh, &en_sh));
 
-                let mut ja_pl = BTreeMap::new();
-                let mut en_pl = BTreeMap::new();
-                LinterJsonOps::collect_json_placeholders(&ja_val, None, &mut ja_pl);
-                LinterJsonOps::collect_json_placeholders(&en_val, None, &mut en_pl);
+        let mut ja_pl = BTreeMap::new();
+        let mut en_pl = BTreeMap::new();
+        LinterJsonOps::collect_json_placeholders(&ja_val, None, &mut ja_pl);
+        LinterJsonOps::collect_json_placeholders(&en_val, None, &mut en_pl);
 
-                let mut en_values = BTreeMap::new();
-                LinterJsonOps::collect_json_values(&en_val, None, &mut en_values);
+        let mut en_values = BTreeMap::new();
+        LinterJsonOps::collect_json_values(&en_val, None, &mut en_values);
 
-                Self::validate_baseline_placeholders(
-                    ja_path, en_path, &mut v, &ja_sh, &en_sh, &ja_pl, &en_pl,
-                );
+        Self::validate_baseline_placeholders(
+            ja_path, en_path, &mut v, &ja_sh, &en_sh, &ja_pl, &en_pl,
+        );
 
-                if v.is_empty() {
-                    Ok((ja_sh, ja_pl, en_values))
-                } else {
-                    Err(v)
-                }
-            }
-            Err(e) => Err(e),
+        if v.is_empty() {
+            Ok((ja_sh, ja_pl, en_values))
+        } else {
+            Err(v)
         }
     }
 

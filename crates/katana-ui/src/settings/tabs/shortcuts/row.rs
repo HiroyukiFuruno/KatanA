@@ -32,69 +32,80 @@ impl ShortcutsTabOps {
         let is_recording = recording_id == cmd.id;
         let has_custom = os_bindings.contains_key(cmd.id);
 
-        /* Table Column 1: Command label */
         row.col(|ui| {
             ui.add(egui::Label::new((cmd.label)()).truncate());
         });
+        Self::render_shortcut_cell(row, cmd, is_recording, os_bindings);
+        Self::render_action_cell(row, state, cmd, recording_id_salt, is_recording, has_custom);
+    }
 
-        /* Table Column 2: Shortcut keys */
+    fn render_shortcut_cell(
+        row: &mut egui_extras::TableRow<'_, '_>,
+        cmd: &CommandInventoryItem,
+        is_recording: bool,
+        os_bindings: &HashMap<String, String>,
+    ) {
         row.col(|ui| {
             if is_recording {
-                /* WHY: Show recording hint while modal is open */
                 let accent = ui.visuals().selection.bg_fill;
                 ui.label(
                     egui::RichText::new(RECORDING_ICON)
                         .color(accent)
                         .size(RECORDING_ICON_SIZE),
                 );
+                return;
+            }
+            let shortcut = os_bindings
+                .get(cmd.id)
+                .cloned()
+                .unwrap_or_else(|| cmd.default_shortcuts.join(", "));
+            let i18n = I18nOps::get();
+            if shortcut.is_empty() {
+                ui.label(egui::RichText::new(&i18n.settings.shortcuts.none).weak());
             } else {
-                let shortcut_str = os_bindings
-                    .get(cmd.id)
-                    .cloned()
-                    .unwrap_or_else(|| cmd.default_shortcuts.join(", "));
-
-                let i18n = I18nOps::get();
-                if shortcut_str.is_empty() {
-                    ui.label(egui::RichText::new(&i18n.settings.shortcuts.none).weak());
-                } else {
-                    crate::widgets::ShortcutWidget::new(&shortcut_str).ui(ui);
-                }
+                crate::widgets::ShortcutWidget::new(&shortcut).ui(ui);
             }
         });
+    }
 
-        /* Table Column 3: Action buttons */
+    fn render_action_cell(
+        row: &mut egui_extras::TableRow<'_, '_>,
+        state: &mut AppState,
+        cmd: &CommandInventoryItem,
+        recording_id_salt: egui::Id,
+        is_recording: bool,
+        has_custom: bool,
+    ) {
         row.col(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 const RIGHT_MARGIN: f32 = 4.0;
-                ui.add_space(RIGHT_MARGIN); // Right margin
+                ui.add_space(RIGHT_MARGIN);
                 ui.spacing_mut().item_spacing.x = 2.0;
-
-                let edit_btn =
-                    ui.add(Icon::Edit.selected_button(ui, IconSize::Small, is_recording));
-                if edit_btn.clicked() {
-                    if is_recording {
-                        ui.memory_mut(|mem| mem.data.remove::<String>(recording_id_salt));
-                    } else {
-                        ui.memory_mut(|mem| {
-                            mem.data.insert_temp(recording_id_salt, cmd.id.to_string())
-                        });
-                    }
+                let edit = ui.add(Icon::Edit.selected_button(ui, IconSize::Small, is_recording));
+                if edit.clicked() {
+                    ui.memory_mut(|mem| {
+                        if is_recording {
+                            mem.data.remove::<String>(recording_id_salt);
+                        } else {
+                            mem.data.insert_temp(recording_id_salt, cmd.id.to_string());
+                        }
+                    });
                 }
-
-                if has_custom {
-                    let remove_btn = ui.add(Icon::Remove.button(ui, IconSize::Small));
-                    if remove_btn.clicked() {
-                        let s = state.config.settings.settings_mut();
-                        let map = match std::env::consts::OS {
-                            "macos" => &mut s.shortcuts.macos,
-                            "windows" => &mut s.shortcuts.windows,
-                            _ => &mut s.shortcuts.linux,
-                        };
-                        map.remove(cmd.id);
-                        state.config.try_save_settings();
-                    }
+                if has_custom && ui.add(Icon::Remove.button(ui, IconSize::Small)).clicked() {
+                    Self::remove_custom_shortcut(state, cmd.id);
                 }
             });
         });
+    }
+
+    fn remove_custom_shortcut(state: &mut AppState, command_id: &str) {
+        let settings = state.config.settings.settings_mut();
+        let map = match std::env::consts::OS {
+            "macos" => &mut settings.shortcuts.macos,
+            "windows" => &mut settings.shortcuts.windows,
+            _ => &mut settings.shortcuts.linux,
+        };
+        map.remove(command_id);
+        state.config.try_save_settings();
     }
 }

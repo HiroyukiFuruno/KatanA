@@ -111,6 +111,54 @@ fn demo_group_respects_existing_user_pair() {
 }
 
 #[test]
+fn demo_group_reuses_open_asset_and_activates_first_document() {
+    let mut app = app();
+    let asset = |path, reference| super::super::demo_bundle::DemoAsset {
+        virtual_path: path,
+        content: "# Demo".to_string(),
+        is_reference: reference,
+    };
+    app.open_special_virtual_asset(asset("Katana://Demo/first.md", false));
+    app.open_demo_group(vec![
+        asset("Katana://Demo/first.md", true),
+        asset("Katana://Demo/second.md", false),
+    ]);
+    let documents = &app.state.document.open_documents;
+    assert_eq!(documents.len(), 2);
+    assert!(documents[0].is_reference);
+    assert_eq!(app.state.document.active_doc_idx, Some(0));
+    let group = app
+        .state
+        .document
+        .tab_groups
+        .iter()
+        .find(|g| g.id == "demo")
+        .unwrap();
+    assert_eq!(
+        group.members,
+        ["Katana://Demo/first.md", "Katana://Demo/second.md"]
+    );
+}
+
+#[test]
+fn demo_group_sets_lint_fix_to_code_only_view_mode() {
+    let mut app = app();
+    app.open_demo_group(vec![super::super::demo_bundle::DemoAsset {
+        virtual_path: "Katana://Demo/lint-fix.md",
+        content: "# Lint fix".to_owned(),
+        is_reference: false,
+    }]);
+
+    assert_eq!(
+        app.state.document.tab_view_modes,
+        vec![crate::state::document::TabViewMode {
+            path: "Katana://Demo/lint-fix.md".into(),
+            mode: crate::state::document::ViewMode::CodeOnly,
+        }]
+    );
+}
+
+#[test]
 fn finish_action_keeps_editor_and_draft_on_conflict() {
     let mut app = app();
     app.state.document.tab_groups = vec![group("a", "A", "#4A90D9"), group("b", "B", "#4A90D9")];

@@ -8,23 +8,25 @@ impl KatanaApp {
         ctx: &egui::Context,
         action: &AppAction,
     ) -> bool {
+        if matches!(
+            action,
+            AppAction::SetSplitDirection(_)
+                | AppAction::SetPaneOrder(_)
+                | AppAction::ToggleScrollSync(_)
+        ) && !crate::views::panels::preview::PreviewMenuAvailability::for_view_mode(
+            &self.state,
+            crate::state::document::ViewMode::Split,
+        ) {
+            return true;
+        }
+
         match action {
             AppAction::SetSplitDirection(direction) => {
-                if crate::views::panels::preview::PreviewMenuAvailability::for_view_mode(
-                    &self.state,
-                    crate::state::document::ViewMode::Split,
-                ) {
-                    self.state.set_active_split_direction(*direction);
-                }
+                self.state.set_active_split_direction(*direction);
                 true
             }
             AppAction::SetPaneOrder(order) => {
-                if crate::views::panels::preview::PreviewMenuAvailability::for_view_mode(
-                    &self.state,
-                    crate::state::document::ViewMode::Split,
-                ) {
-                    self.state.set_active_pane_order(*order);
-                }
+                self.state.set_active_pane_order(*order);
                 true
             }
             AppAction::SetViewMode(mode) => {
@@ -38,12 +40,7 @@ impl KatanaApp {
                 true
             }
             AppAction::ToggleScrollSync(is_on) => {
-                if crate::views::panels::preview::PreviewMenuAvailability::for_view_mode(
-                    &self.state,
-                    crate::state::document::ViewMode::Split,
-                ) {
-                    self.state.scroll.sync_override = Some(*is_on);
-                }
+                self.state.scroll.sync_override = Some(*is_on);
                 true
             }
             AppAction::OpenDocSearch => {

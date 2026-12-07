@@ -3,6 +3,26 @@ use comrak::nodes::NodeValue;
 use comrak::{Arena, Options, parse_document};
 
 #[test]
+fn both_outline_parsers_assign_heading_indices_and_anchors() {
+    let source = "# First\n\n## Second\n";
+    let kmm = MarkdownOutlineOps::extract_with_kmm(source).expect("KMM parse");
+    let comrak = MarkdownOutlineOps::extract_with_comrak(source);
+    for (outline, anchors) in [kmm, comrak] {
+        assert_eq!(
+            outline.iter().map(|item| item.index).collect::<Vec<_>>(),
+            [0, 1]
+        );
+        assert_eq!(
+            anchors
+                .iter()
+                .filter(|anchor| anchor.kind == AnchorKind::Heading)
+                .count(),
+            2
+        );
+    }
+}
+
+#[test]
 fn test_extract_outline_with_line_breaks() {
     let md = "Heading\nwith softbreak\n=======\n\nHeading  \nwith linebreak\n-------";
     let outline = MarkdownOutlineOps::extract_outline(md).0;
@@ -62,34 +82,20 @@ More text.
 "#;
     let outline = MarkdownOutlineOps::extract_outline(md).0;
     assert_eq!(outline.len(), 3);
-    assert_eq!(
-        outline[0],
-        OutlineItem {
-            level: 1,
-            text: "Heading 1".to_string(),
-            index: 0,
-            line_start: 1,
-            line_end: 1,
-        }
-    );
-    assert_eq!(
-        outline[1],
-        OutlineItem {
-            level: 2,
-            text: "Heading 2".to_string(),
-            index: 1,
-            line_start: 3,
-            line_end: 3,
-        }
-    );
-    assert_eq!(
-        outline[2],
-        OutlineItem {
-            level: 3,
-            text: "Heading 3".to_string(),
-            index: 2,
-            line_start: 5,
-            line_end: 5,
-        }
-    );
+    for (index, level, text, line) in [
+        (0, 1, "Heading 1", 1),
+        (1, 2, "Heading 2", 3),
+        (2, 3, "Heading 3", 5),
+    ] {
+        assert_eq!(
+            outline[index],
+            OutlineItem {
+                level,
+                text: text.to_string(),
+                index,
+                line_start: line,
+                line_end: line,
+            }
+        );
+    }
 }

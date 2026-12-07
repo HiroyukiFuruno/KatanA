@@ -18,8 +18,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
 use render::{
-    FullPreviewRenderOptions, full_render_preview_pane, preview_hash_for_path, update_preview_hash,
-    update_preview_pane,
+    FullPreviewRenderOptions, preview_hash_for_path, update_preview_hash, update_preview_pane,
 };
 use source::{is_html_preview_path, markdown_preview_source_for_path};
 
@@ -92,16 +91,7 @@ impl PreviewOps for KatanaApp {
         force: bool,
         concurrency: usize,
     ) {
-        if katana_core::workspace::TreeEntry::path_is_canvas(path) {
-            let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
-            pane.update_canvas_path(path, force);
-            update_preview_hash(&mut self.tab_previews, path, 0);
-            return;
-        }
-        if katana_core::workspace::TreeEntry::path_is_document(path) {
-            let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
-            pane.full_render_document_path(path, force);
-            update_preview_hash(&mut self.tab_previews, path, 0);
+        if self.full_refresh_special_preview(path, force) {
             return;
         }
         let is_html = is_html_preview_path(path);
@@ -122,36 +112,14 @@ impl PreviewOps for KatanaApp {
             h
         );
 
-        if is_html
-            && let Some(origin) = self
-                .state
-                .url_tab
-                .source_for_document(path)
-                .map(|source| source.origin.clone())
-        {
-            let browser_source =
-                match katana_document_viewer::browser_session::HtmlBrowserSource::new(
-                    actual_source.clone(),
-                    origin,
-                ) {
-                    Ok(source) => source,
-                    Err(error) => {
-                        self.state.layout.status_message =
-                            Some((error.to_string(), StatusType::Error));
-                        return;
-                    }
-                };
-            let pane = Self::get_preview_pane(&mut self.tab_previews, path_buf.clone());
-            pane.full_render_html_source(browser_source, force);
-            update_preview_hash(&mut self.tab_previews, &path_buf, h);
+        if is_html && self.full_refresh_html_preview(path, &actual_source, h, force) {
             return;
         }
 
-        let pane = Self::get_preview_pane(&mut self.tab_previews, path_buf.clone());
-        full_render_preview_pane(
-            pane,
+        self.full_refresh_standard_preview(
             path,
             &actual_source,
+            h,
             FullPreviewRenderOptions {
                 is_html,
                 force,
@@ -159,7 +127,6 @@ impl PreviewOps for KatanaApp {
                 cache: self.state.config.cache.clone(),
             },
         );
-        update_preview_hash(&mut self.tab_previews, &path_buf, h);
     }
 
     fn full_refresh_html_source(

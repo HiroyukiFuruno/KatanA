@@ -1,4 +1,4 @@
-use crate::cache::{CacheFacade, LockOps, PersistentEntryEnvelope, PersistentKey};
+use crate::cache::{CacheFacade, LockOps, PersistentKey};
 use parking_lot::RwLock;
 use std::path::PathBuf;
 
@@ -108,30 +108,12 @@ impl CacheFacade for DefaultCacheService {
         };
         /* WHY: Unknown keys are persisted with a fallback filename rather than dropped,
         preserving forward-compatibility when new key types are introduced. */
-        let env = PersistentEntryEnvelope {
-            storage_version: 2,
-            key: p_key.clone(),
-            value: value.clone(),
-        };
-        let file_name = match p_key.target_filename() {
-            Some(f) => f,
-            None => format!("unknown_{:x}.json", key.len()),
-        };
-
-        let json = serde_json::to_string_pretty(&env)?;
-        let target_path = self.persistent_base_path.join(&file_name);
-        let temp_path = self.persistent_base_path.join(format!("{}.tmp", file_name));
-
-        std::fs::create_dir_all(&self.persistent_base_path)?;
-        std::fs::write(&temp_path, json)?;
-        std::fs::rename(&temp_path, target_path)?;
+        migration::write_persistent_entry(&self.persistent_base_path, key, p_key, &value)?;
 
         {
             let mut map = LockOps::write_guard(&self.persistent);
-            if let Some(pos) = map.iter().position(|(k, _)| k == key) {
-                if let Some(entry) = map.get_mut(pos) {
-                    entry.1 = value;
-                }
+            if let Some(entry) = map.iter_mut().find(|(k, _)| k == key) {
+                entry.1 = value;
             } else {
                 map.push((key.to_string(), value));
             }
@@ -201,6 +183,7 @@ impl DefaultCacheService {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::cache::PersistentEntryEnvelope;
     use std::sync::Mutex;
     use tempfile::TempDir;
 
@@ -215,6 +198,29 @@ mod tests {
 
         cache.set_memory("test", "data2".to_string());
         assert_eq!(cache.get_memory("test"), Some("data2".to_string()));
+    }
+
+    #[test]
+    fn failed_persistent_write_keeps_cached_value() {
+        let tmp = TempDir::new().expect("Failed to create temp dir");
+        let mut cache = DefaultCacheService::new(tmp.path().join("cache.json"));
+        cache
+            .set_persistent("workspace_tabs:test", "before".to_string())
+            .expect("initial persistence should succeed");
+
+        let blocked_path = tmp.path().join("blocked");
+        std::fs::write(&blocked_path, b"not a directory").unwrap();
+        cache.persistent_base_path = blocked_path;
+
+        assert!(
+            cache
+                .set_persistent("workspace_tabs:test", "after".to_string())
+                .is_err()
+        );
+        assert_eq!(
+            cache.get_persistent("workspace_tabs:test"),
+            Some("before".to_string())
+        );
     }
 
     #[test]

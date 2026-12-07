@@ -7,8 +7,24 @@ use super::resolver::FontFaceResolver;
 use super::sfnt_fixture::{
     embedded_font, family_names_for_id, preferred_family_name, with_distinct_family_aliases,
 };
-use super::types::{FontFaceRequest, FontFaceResolutionDiagnostic};
+use super::types::{FontFaceRequest, FontFaceResolution, FontFaceResolutionDiagnostic};
 use super::unicode_sfnt_fixture::{with_ecole_family_aliases, with_strasse_family_aliases};
+
+fn resolve_alias(bytes: &[u8], family: &str) -> FontFaceResolution {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let path = temporary.path().join("alias.ttf");
+    fs::write(&path, bytes).expect("write real font fixture");
+    let candidates = [(
+        "unrelated filename stem".into(),
+        path.to_string_lossy().into_owned(),
+    )];
+    let requests = [FontFaceRequest {
+        family: family.into(),
+        bold: false,
+        italic: false,
+    }];
+    FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false))
+}
 
 #[test]
 fn resolver_accepts_legacy_family_alias_from_real_font_metadata() {
@@ -84,20 +100,7 @@ fn resolver_matches_unicode_case_family_aliases_from_real_sfnt_metadata() {
     let canonical = preferred_family_name(&font).expect("font has canonical family name");
     assert_eq!(canonical, "École");
 
-    let temporary = tempfile::tempdir().expect("temporary directory");
-    let path = temporary.path().join("ecole-alias.ttf");
-    fs::write(&path, bytes).expect("write real font fixture");
-    let candidates = [(
-        "unrelated filename stem".into(),
-        path.to_string_lossy().into_owned(),
-    )];
-    let requests = [FontFaceRequest {
-        family: "école".into(),
-        bold: false,
-        italic: false,
-    }];
-
-    let report = FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false));
+    let report = resolve_alias(&bytes, "école");
 
     assert!(
         report.diagnostics.is_empty(),
@@ -117,20 +120,7 @@ fn resolver_matches_unicode_case_family_aliases_from_real_sfnt_metadata() {
 #[test]
 fn resolver_matches_canonically_decomposed_unicode_family_aliases() {
     let bytes = with_ecole_family_aliases(embedded_font());
-    let temporary = tempfile::tempdir().expect("temporary directory");
-    let path = temporary.path().join("ecole-decomposed.ttf");
-    fs::write(&path, bytes).expect("write real font fixture");
-    let candidates = [(
-        "unrelated filename stem".into(),
-        path.to_string_lossy().into_owned(),
-    )];
-    let requests = [FontFaceRequest {
-        family: "E\u{301}cole".into(),
-        bold: false,
-        italic: false,
-    }];
-
-    let report = FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false));
+    let report = resolve_alias(&bytes, "E\u{301}cole");
 
     assert!(report.diagnostics.is_empty());
     assert_eq!(report.faces.len(), 1);
@@ -141,20 +131,7 @@ fn resolver_matches_canonically_decomposed_unicode_family_aliases() {
 #[test]
 fn resolver_matches_default_case_folded_sharp_s_family_aliases() {
     let bytes = with_strasse_family_aliases(embedded_font());
-    let temporary = tempfile::tempdir().expect("temporary directory");
-    let path = temporary.path().join("strasse.ttf");
-    fs::write(&path, bytes).expect("write real font fixture");
-    let candidates = [(
-        "unrelated filename stem".into(),
-        path.to_string_lossy().into_owned(),
-    )];
-    let requests = [FontFaceRequest {
-        family: "STRASSE".into(),
-        bold: false,
-        italic: false,
-    }];
-
-    let report = FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false));
+    let report = resolve_alias(&bytes, "STRASSE");
 
     assert!(report.diagnostics.is_empty());
     assert_eq!(report.faces.len(), 1);

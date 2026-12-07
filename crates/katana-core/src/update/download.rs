@@ -10,7 +10,7 @@ impl UpdateDownloadOps {
     pub fn download_update<P: AsRef<std::path::Path>, F>(
         url: &str,
         dest_path: P,
-        mut on_progress: F,
+        on_progress: F,
     ) -> anyhow::Result<()>
     where
         F: FnMut(UpdateProgress),
@@ -30,17 +30,29 @@ impl UpdateDownloadOps {
         let mut reader = response.into_body().into_reader();
         let mut out_file = std::fs::File::create(dest_path)?;
 
+        Self::write_download_body(&mut reader, &mut out_file, total_size, on_progress)
+    }
+
+    fn write_download_body<R, W, F>(
+        reader: &mut R,
+        out_file: &mut W,
+        total_size: Option<u64>,
+        mut on_progress: F,
+    ) -> anyhow::Result<()>
+    where
+        R: std::io::Read,
+        W: std::io::Write,
+        F: FnMut(UpdateProgress),
+    {
         const DOWNLOAD_BUFFER_SIZE: usize = 65536;
         let mut buffer = [0; DOWNLOAD_BUFFER_SIZE];
         let mut downloaded = 0;
 
         loop {
-            use std::io::Read;
             let bytes_read = reader.read(&mut buffer)?;
             if bytes_read == 0 {
                 break;
             }
-            use std::io::Write;
             out_file.write_all(&buffer[..bytes_read])?;
             downloaded += bytes_read as u64;
             on_progress(UpdateProgress::Downloading {

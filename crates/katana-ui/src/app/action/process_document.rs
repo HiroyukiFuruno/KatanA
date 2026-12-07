@@ -10,11 +10,7 @@ impl KatanaApp {
         }
     }
     pub(super) fn handle_action_select_and_jump(&mut self, path: std::path::PathBuf, line: usize) {
-        self.state.layout.inline_rename_group = None;
-        self.handle_select_document(path, true);
-        if self.state.layout.show_search_modal {
-            self.state.layout.show_search_modal = false;
-        }
+        self.handle_action_select_document(path);
         /* WHY: FB1 — If the active document is currently in PreviewOnly mode the editor pane
          * is not rendered, so scroll_to_line would never be consumed. Force CodeOnly so the
          * editor becomes visible and the jump actually scrolls to the target line. */

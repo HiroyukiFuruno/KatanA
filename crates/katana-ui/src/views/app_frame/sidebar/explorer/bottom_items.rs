@@ -3,31 +3,48 @@ use crate::views::app_frame::types::*;
 use eframe::egui;
 
 impl ExplorerSidebarItems {
+    fn render_help_context_menu(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        let i18n = crate::i18n::I18nOps::get();
+        if ui.button(&i18n.menu.release_notes).clicked() {
+            app.pending_action = crate::app_state::AppAction::ShowReleaseNotes;
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(&i18n.menu.welcome_screen).clicked() {
+            app.pending_action = crate::app_state::AppAction::OpenWelcomeScreen;
+            ui.close();
+        }
+        if ui.button(&i18n.menu.user_guide).clicked() {
+            app.pending_action = crate::app_state::AppAction::OpenUserGuide;
+            ui.close();
+        }
+        if ui
+            .add(
+                egui::Button::new(&i18n.menu.demo)
+                    .shortcut_text(crate::os_command::OsCommandOps::get("open_demo")),
+            )
+            .clicked()
+        {
+            app.pending_action = crate::app_state::AppAction::OpenHelpDemo;
+            ui.close();
+        }
+    }
+
     /* WHY: Renders the settings toggle button with selection state and i18n tooltip. */
     pub(crate) fn render_settings_toggle(
         ui: &mut egui::Ui,
         app: &mut KatanaApp,
         interact_id: egui::Id,
     ) -> Option<egui::Response> {
-        let resp = ui.add(
-            crate::Icon::Settings
-                .selected_button(
-                    ui,
-                    crate::icon::IconSize::Large,
-                    app.state.layout.show_settings,
-                )
-                .sense(egui::Sense::hover()),
+        let tooltip = crate::i18n::I18nOps::get().settings.title.clone();
+        let interact_resp = Self::render_selected_toggle(
+            ui,
+            crate::Icon::Settings,
+            app.state.layout.show_settings,
+            interact_id,
+            egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip.clone()),
+            tooltip,
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                crate::i18n::I18nOps::get().settings.title.clone(),
-            )
-        });
-        let interact_resp = ui
-            .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
-            .on_hover_text(crate::i18n::I18nOps::get().settings.title.clone());
         if interact_resp.clicked() {
             app.pending_action = crate::app_state::AppAction::ToggleSettings;
         }
@@ -92,53 +109,17 @@ impl ExplorerSidebarItems {
         app: &mut KatanaApp,
         interact_id: egui::Id,
     ) -> Option<egui::Response> {
-        let resp = ui.add(
-            crate::Icon::Help
-                .selected_button(
-                    ui,
-                    crate::icon::IconSize::Large,
-                    app.state.layout.active_rail_popup
-                        == Some(crate::state::layout::RailPopup::Help),
-                )
-                .sense(egui::Sense::hover()),
+        let tooltip = crate::i18n::I18nOps::get().menu.help.clone();
+        let interact_resp = Self::render_selected_toggle(
+            ui,
+            crate::Icon::Help,
+            app.state.layout.active_rail_popup == Some(crate::state::layout::RailPopup::Help),
+            interact_id,
+            egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip.clone()),
+            tooltip,
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                crate::i18n::I18nOps::get().menu.help.clone(),
-            )
-        });
-        let interact_resp = ui
-            .interact(resp.rect, interact_id, egui::Sense::click_and_drag())
-            .on_hover_text(crate::i18n::I18nOps::get().menu.help.clone());
 
-        interact_resp.context_menu(|ui| {
-            let i18n = crate::i18n::I18nOps::get();
-            if ui.button(&i18n.menu.release_notes).clicked() {
-                app.pending_action = crate::app_state::AppAction::ShowReleaseNotes;
-                ui.close();
-            }
-            ui.separator();
-            if ui.button(&i18n.menu.welcome_screen).clicked() {
-                app.pending_action = crate::app_state::AppAction::OpenWelcomeScreen;
-                ui.close();
-            }
-            if ui.button(&i18n.menu.user_guide).clicked() {
-                app.pending_action = crate::app_state::AppAction::OpenUserGuide;
-                ui.close();
-            }
-            if ui
-                .add(
-                    egui::Button::new(&i18n.menu.demo)
-                        .shortcut_text(crate::os_command::OsCommandOps::get("open_demo")),
-                )
-                .clicked()
-            {
-                app.pending_action = crate::app_state::AppAction::OpenHelpDemo;
-                ui.close();
-            }
-        });
+        interact_resp.context_menu(|ui| Self::render_help_context_menu(ui, app));
 
         if interact_resp.clicked() {
             app.pending_action =

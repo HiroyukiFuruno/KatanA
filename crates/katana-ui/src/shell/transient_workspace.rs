@@ -2,6 +2,11 @@ use super::KatanaApp;
 
 impl KatanaApp {
     pub(crate) fn clear_transient_workspace_restore_state(&mut self) {
+        self.clear_global_workspace_restore_state();
+        self.clear_settings_workspace_restore_state();
+    }
+
+    fn clear_global_workspace_restore_state(&mut self) {
         let changed_global = {
             let global_state = self.state.global_workspace.state_mut();
             let persisted_len = global_state.persisted.len();
@@ -17,13 +22,10 @@ impl KatanaApp {
             global_state
                 .open_workspace_tabs
                 .retain(|path| !Self::is_transient_workspace_path(path));
-            if global_state
+            global_state.active_workspace = global_state
                 .active_workspace
-                .as_ref()
-                .is_some_and(|path| Self::is_transient_workspace_path(path))
-            {
-                global_state.active_workspace = None;
-            }
+                .take()
+                .filter(|path| !Self::is_transient_workspace_path(path));
             persisted_len != global_state.persisted.len()
                 || histories_len != global_state.histories.len()
                 || open_workspace_tabs_len != global_state.open_workspace_tabs.len()
@@ -32,7 +34,9 @@ impl KatanaApp {
         if changed_global {
             let _ = self.state.global_workspace.save();
         }
+    }
 
+    fn clear_settings_workspace_restore_state(&mut self) {
         let settings = self.state.config.settings.settings_mut();
         let should_clear_last = settings
             .workspace

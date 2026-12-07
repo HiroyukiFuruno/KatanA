@@ -103,76 +103,72 @@ impl SvgOps {
 
     pub fn lint_duplicate_svgs(workspace_root: &Path) -> Vec<Violation> {
         use super::icons_sync::IconsSyncOps;
-        let mut violations = Vec::new();
         let icons_dir = workspace_root.join("assets/icons");
-
         if !icons_dir.exists() {
-            return violations;
+            return Vec::new();
         }
-
-        let whitelist = IconsSyncOps::get_duplicate_whitelist();
-        let files = LinterFileOps::collect_files_by_extension(&icons_dir, "svg");
-        let mut content_map: std::collections::HashMap<(String, String), Vec<std::path::PathBuf>> =
-            std::collections::HashMap::new();
-
-        for path in files {
-            let pack_dir = path
-                .iter()
-                .skip_while(|&c| c != "icons")
-                .nth(1)
-                .and_then(|s| s.to_str())
-                .unwrap_or("katana")
-                .to_string();
-
-            let Ok(content) = fs::read_to_string(&path) else {
-                continue;
-            };
-
-            /* WHY: Extract inner SVG content (ignoring <svg ...> wrapper to avoid class noise) */
-            let inner_content = match extract_inner_svg(&content) {
-                Some(inner) => inner,
-                /* WHY: fallback to full content if extraction fails */
-                None => content.trim().to_string(),
-            };
-
-            content_map
-                .entry((pack_dir, inner_content))
-                .or_default()
-                .push(path);
-        }
-
-        for ((pack_dir, _), paths) in content_map {
-            if paths.len() <= 1 {
-                continue;
-            }
-            /* WHY: If ALL paths match the whitelist, allow it. */
-            if paths.iter().all(|p| {
-                let p_str = p.to_string_lossy();
-                whitelist.iter().any(|&w| p_str.contains(w))
-            }) {
-                continue;
-            }
-
-            let names = paths
-                .iter()
-                .map(|p| p.file_name().unwrap_or_default().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join(", ");
-
-            for path in paths {
-                violations.push(Violation {
-                    file: path.clone(),
-                    line: 1,
-                    column: 0,
-                    message: format!(
-                        "Duplicate SVG found in theme `{pack_dir}`: identical visual content to {names}. Ensure this icon has a distinct purpose or remove the duplicate."
-                    ),
-                });
-            }
-        }
-
-        violations
+        let duplicate_groups = collect_duplicate_svgs(&icons_dir);
+        report_duplicate_svgs(duplicate_groups, IconsSyncOps::get_duplicate_whitelist())
     }
+}
+
+fn collect_duplicate_svgs(
+    icons_dir: &Path,
+) -> std::collections::HashMap<(String, String), Vec<std::path::PathBuf>> {
+    let mut content_map = std::collections::HashMap::new();
+    for path in LinterFileOps::collect_files_by_extension(icons_dir, "svg") {
+        let pack_dir = path
+            .iter()
+            .skip_while(|&component| component != "icons")
+            .nth(1)
+            .and_then(|component| component.to_str())
+            .unwrap_or("katana")
+            .to_string();
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        /* WHY: Ignore the <svg> wrapper so attributes such as dimensions do not create false differences. */
+        let inner_content =
+            extract_inner_svg(&content).unwrap_or_else(|| content.trim().to_string());
+        content_map
+            .entry((pack_dir, inner_content))
+            .or_insert_with(Vec::new)
+            .push(path);
+    }
+    content_map
+}
+
+fn report_duplicate_svgs(
+    duplicate_groups: std::collections::HashMap<(String, String), Vec<std::path::PathBuf>>,
+    whitelist: &[&str],
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for ((pack_dir, _), paths) in duplicate_groups {
+        if paths.len() <= 1 || all_paths_are_whitelisted(&paths, whitelist) {
+            continue;
+        }
+        let names = paths
+            .iter()
+            .map(|path| path.file_name().unwrap_or_default().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(", ");
+        violations.extend(paths.into_iter().map(|path| Violation {
+            file: path,
+            line: 1,
+            column: 0,
+            message: format!(
+                "Duplicate SVG found in theme `{pack_dir}`: identical visual content to {names}. Ensure this icon has a distinct purpose or remove the duplicate."
+            ),
+        }));
+    }
+    violations
+}
+
+fn all_paths_are_whitelisted(paths: &[std::path::PathBuf], whitelist: &[&str]) -> bool {
+    /* WHY: Intentional duplicates are allowed only when every path is whitelisted. */
+    paths
+        .iter()
+        .all(|path| whitelist.iter().any(|entry| path.ends_with(entry)))
 }
 
 fn extract_inner_svg(c: &str) -> Option<String> {

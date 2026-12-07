@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::app::{PreviewOps, WorkspaceOps, doc_search::DocSearchRefresh};
+use crate::app::{WorkspaceOps, doc_search::DocSearchRefresh};
 use crate::diff_review::DiffReviewFile;
 use crate::shell::KatanaApp;
 
@@ -62,14 +62,7 @@ impl KatanaApp {
         }
 
         self.record_diff_review_undo(ctx, &path, &before, &content);
-        let concurrency = self
-            .state
-            .config
-            .settings
-            .settings()
-            .performance
-            .resolved_diagram_concurrency();
-        self.full_refresh_preview(&path, &content, true, concurrency);
+        self.force_refresh_preview(&path, &content);
 
         if self.state.search.doc_search_open {
             self.refresh_doc_search_matches(&content);

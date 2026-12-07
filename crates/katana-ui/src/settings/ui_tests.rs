@@ -5,6 +5,19 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use katana_core::ai::AiProviderRegistry;
 use katana_core::plugin::PluginRegistry;
+use std::{cell::RefCell, rc::Rc};
+
+const SETTINGS_TAB_KEYS: [&str; 9] = [
+    "theme",
+    "icon",
+    "font",
+    "layout",
+    "workspace",
+    "updates",
+    "behavior",
+    "shortcuts",
+    "linter",
+];
 
 #[test]
 fn advanced_settings_table_is_rendered() {
@@ -40,6 +53,59 @@ fn advanced_settings_table_is_rendered() {
         &harness,
         &["Vendor", "\u{30d9}\u{30f3}\u{30c0}\u{30fc}"]
     ));
+}
+
+#[test]
+fn settings_tree_renders_all_appearance_and_system_tabs() {
+    let state = Rc::new(RefCell::new(crate::app_state::AppState::new(
+        AiProviderRegistry::new(),
+        PluginRegistry::new(),
+        katana_platform::SettingsService::default(),
+        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+    )));
+    let state_in_ui = Rc::clone(&state);
+    let mut harness = Harness::builder().build_ui(move |ui| {
+        super::settings_tree::render_settings_tree(ui, &mut state_in_ui.borrow_mut());
+    });
+
+    harness.run_steps(1);
+    let settings = &crate::i18n::I18nOps::get().settings;
+    assert_settings_tree_tabs(&harness, settings);
+    click_settings_tab(
+        &mut harness,
+        &state,
+        settings.tab_name("layout"),
+        SettingsTab::Layout,
+    );
+    click_settings_tab(
+        &mut harness,
+        &state,
+        settings.tab_name("workspace"),
+        SettingsTab::Workspace,
+    );
+    click_settings_tab(
+        &mut harness,
+        &state,
+        settings.tab_name("shortcuts"),
+        SettingsTab::Shortcuts,
+    );
+}
+
+fn assert_settings_tree_tabs(harness: &Harness<'_>, settings: &crate::i18n::SettingsMessages) {
+    for key in SETTINGS_TAB_KEYS {
+        harness.get_by_label(&settings.tab_name(key));
+    }
+}
+
+fn click_settings_tab(
+    harness: &mut Harness<'_>,
+    state: &Rc<RefCell<crate::app_state::AppState>>,
+    label: String,
+    expected: SettingsTab,
+) {
+    harness.get_by_label(&label).click();
+    harness.run();
+    assert_eq!(state.borrow().config.active_settings_tab, expected);
 }
 
 fn has_any_label(harness: &Harness<'_>, labels: &[&str]) -> bool {

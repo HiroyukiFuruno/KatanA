@@ -85,7 +85,7 @@ def validate(metadata: dict[str, Any]) -> list[str]:
     v8_packages = [package for package in packages if package.get("name") == "v8"]
     renderer_versions = {package.get("version") for package in packages
                          if package.get("name") == "katana-render-runtime"}
-    private_v8 = renderer_versions == {"0.4.24"}
+    private_v8 = renderer_versions == {"0.4.25"}
     expected_v8_count = 0 if private_v8 else 1
     if len(v8_packages) != expected_v8_count:
         versions = sorted(

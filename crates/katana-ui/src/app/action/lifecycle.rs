@@ -1,0 +1,187 @@
+use crate::app::*;
+use crate::app_state::*;
+use crate::shell::*;
+
+use super::closed_preview_memory;
+
+const CHANGELOG_PATH: &str = concat!("Katana://ChangeLog v", env!("CARGO_PKG_VERSION"));
+
+pub(crate) trait ActionOps {
+    fn take_action(&mut self) -> AppAction;
+    fn handle_toggle_task_list(&mut self, global_index: usize, new_state: char);
+    fn cleanup_closed_tab_previews(&mut self);
+
+    fn process_action(&mut self, ctx: &egui::Context, action: AppAction);
+    fn handle_show_release_notes(&mut self);
+    fn poll_changelog(&mut self, _ctx: &egui::Context);
+    fn trigger_action(&mut self, action: AppAction);
+    fn app_state_mut(&mut self) -> &mut AppState;
+}
+
+impl ActionOps for KatanaApp {
+    fn take_action(&mut self) -> AppAction {
+        std::mem::replace(&mut self.pending_action, AppAction::None)
+    }
+
+    fn handle_toggle_task_list(&mut self, global_index: usize, new_state: char) {
+        let (path, content) = if let Some(doc) = self.state.active_document_mut() {
+            let spans = egui_commonmark::extract_task_list_spans(&doc.buffer);
+            if let Some(span) = spans.get(global_index) {
+                let replacement = format!("[{}]", new_state);
+                if span.start <= span.end && span.end <= doc.buffer.len() {
+                    doc.buffer.replace_range(span.clone(), &replacement);
+                    doc.is_dirty = true;
+                }
+            } else {
+                tracing::warn!(
+                    "Interactive Task List out of bounds: global_index {} vs {}",
+                    global_index,
+                    spans.len()
+                );
+            }
+            (doc.path.clone(), doc.buffer.clone())
+        } else {
+            return;
+        };
+        self.refresh_preview(&path, &content);
+    }
+
+    fn cleanup_closed_tab_previews(&mut self) {
+        let open_paths: std::collections::HashSet<_> = self
+            .state
+            .document
+            .open_documents
+            .iter()
+            .map(|d| &d.path)
+            .collect();
+        let removed_document_preview = self.tab_previews.iter().any(|preview| {
+            !open_paths.contains(&preview.path)
+                && (katana_core::workspace::TreeEntry::path_is_document(&preview.path)
+                    || katana_core::workspace::TreeEntry::path_is_html(&preview.path))
+        });
+        self.tab_previews.retain(|t| open_paths.contains(&t.path));
+        self.state
+            .url_tab
+            .document_tabs
+            .retain(|tab| open_paths.contains(&tab.document_path));
+        self.state.url_tab.pending_url_requests.retain(|request| {
+            request
+                .target_document
+                .as_ref()
+                .is_none_or(|path| open_paths.contains(path))
+        });
+        self.state.url_tab.is_loading = !self.state.url_tab.pending_url_requests.is_empty();
+        closed_preview_memory::settle_after_cleanup(
+            &mut self.closed_document_preview_memory_pending,
+            removed_document_preview,
+            open_paths.is_empty(),
+            self.tab_previews.is_empty(),
+        );
+    }
+
+    fn process_action(&mut self, ctx: &egui::Context, action: AppAction) {
+        let previous_active_path = self.state.active_path();
+        self.dispatch_action(ctx, action);
+        self.cleanup_closed_tab_previews();
+        let mut inactive_but_focused_path = None;
+        if let Some(active_idx) = self.state.document.active_doc_idx
+            && let Some(doc) = self.state.document.open_documents.get(active_idx)
+        {
+            let has_preview = self.tab_previews.iter().any(|t| t.path == doc.path);
+            if !doc.is_loaded || !has_preview {
+                inactive_but_focused_path = Some(doc.path.clone());
+            }
+        }
+        if let Some(path) = inactive_but_focused_path {
+            self.handle_select_document(path, true);
+        }
+        self.close_diff_review_if_tab_removed();
+        if self.state.active_path() != previous_active_path {
+            /* WHY: 選択を往復しても、開始済みの取得に手動選択を上書きさせない。 */
+            self.state.url_tab.selection_owner = std::sync::Arc::new(());
+        }
+    }
+
+    fn handle_show_release_notes(&mut self) {
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        let previous = self.old_app_version.clone().or_else(|| {
+            self.state
+                .config
+                .settings
+                .settings()
+                .updates
+                .previous_app_version
+                .clone()
+        });
+        let lang = crate::i18n::I18nOps::get_language();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.changelog_rx = Some(rx);
+        crate::changelog::ChangelogOps::fetch_changelog(&lang, current_version, previous, tx);
+        tracing::info!("Triggered ShowReleaseNotes background fetch.");
+        let virtual_path = std::path::PathBuf::from(CHANGELOG_PATH);
+        if !self
+            .state
+            .document
+            .open_documents
+            .iter()
+            .any(|d| d.path == virtual_path)
+        {
+            self.state
+                .document
+                .open_documents
+                .push(katana_core::document::Document::new_empty(
+                    virtual_path.clone(),
+                ));
+        }
+        self.handle_select_document(virtual_path, true);
+    }
+
+    fn poll_changelog(&mut self, _ctx: &egui::Context) {
+        let Some(rx) = &self.changelog_rx else { return };
+        let Ok(event) = rx.try_recv() else { return };
+        self.changelog_rx = None;
+        match event {
+            crate::changelog::ChangelogEvent::Success(sections) => {
+                self.apply_changelog_success(sections)
+            }
+            crate::changelog::ChangelogEvent::Error(err) => self.apply_changelog_error(err),
+        }
+    }
+
+    fn trigger_action(&mut self, action: AppAction) {
+        self.pending_action = action;
+    }
+
+    fn app_state_mut(&mut self) -> &mut AppState {
+        &mut self.state
+    }
+}
+
+impl KatanaApp {
+    fn apply_changelog_success(&mut self, sections: Vec<crate::changelog::ChangelogSection>) {
+        self.changelog_sections = sections;
+        let path = std::path::PathBuf::from(CHANGELOG_PATH);
+        let index = self
+            .state
+            .document
+            .open_documents
+            .iter()
+            .position(|d| d.path == path)
+            .unwrap_or_else(|| {
+                self.state
+                    .document
+                    .open_documents
+                    .push(katana_core::document::Document::new_empty(path));
+                self.state.document.open_documents.len() - 1
+            });
+        self.state.document.active_doc_idx = Some(index);
+    }
+
+    fn apply_changelog_error(&mut self, error: String) {
+        tracing::error!("Failed to fetch changelog: {}", error);
+        self.state.layout.status_message = Some((
+            format!("Failed to fetch release notes: {error}"),
+            StatusType::Error,
+        ));
+    }
+}

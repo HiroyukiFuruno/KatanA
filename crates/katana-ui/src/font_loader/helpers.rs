@@ -144,5 +144,6 @@ impl SystemFontLoader {
             .font_data
             .insert(name.to_string(), std::sync::Arc::new(font_data));
         Self::prepend_primary(fonts, FontFamily::Proportional, name);
+        Self::prepend_primary(fonts, FontFamily::Name("MarkdownProportional".into()), name);
     }
 }

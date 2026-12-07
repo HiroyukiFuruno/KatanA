@@ -1,6 +1,12 @@
 use super::DocumentFontRequestsOps;
 
 #[test]
+fn rendered_page_does_not_request_grid_fonts() {
+    let frame = super::super::worker_tests::test_frame();
+    assert!(DocumentFontRequestsOps::project(&frame.surface).is_empty());
+}
+
+#[test]
 fn empty_and_blank_cells_do_not_request_fonts() {
     let mut grid = super::painter_tests::grid_surface();
     grid.cells[0].text.clear();

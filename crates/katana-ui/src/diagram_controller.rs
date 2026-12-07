@@ -74,32 +74,8 @@ impl DiagramControllerOps {
             let active = i.pointer.primary_down() && hovered;
             (hovered, active)
         });
-
-        /* WHY: 手動配置したボタンで親のカーソルを戻すと、画像下の操作領域や後続内容が重なる。 */
-        let response = if clickable {
-            ui.place(
-                rect,
-                egui::Button::image(
-                    icon.image(IconSize::Large)
-                        .tint(Self::control_icon_color(is_hovered, is_active))
-                        .alt_text(tooltip),
-                )
-                .fill(Self::control_background_color(is_hovered, is_active))
-                .stroke(Self::control_stroke(is_hovered, is_active, false)),
-            )
-        } else {
-            ui.place(
-                rect,
-                egui::Button::image(
-                    icon.image(IconSize::Large)
-                        .tint(Self::control_icon_color(is_hovered, false))
-                        .alt_text(tooltip),
-                )
-                .fill(Self::control_background_color(is_hovered, false))
-                .stroke(Self::control_stroke(is_hovered, false, false)),
-            )
-        };
-
+        let is_active = clickable && is_active;
+        let response = Self::place_control_button(ui, rect, icon, tooltip, is_hovered, is_active);
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), tooltip)
         });
@@ -115,6 +91,27 @@ impl DiagramControllerOps {
         }
 
         response.on_hover_text(tooltip)
+    }
+
+    fn place_control_button(
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        icon: Icon,
+        tooltip: &str,
+        is_hovered: bool,
+        is_active: bool,
+    ) -> egui::Response {
+        /* WHY: 手動配置したボタンで親のカーソルを戻すと、画像下の操作領域や後続内容が重なる。 */
+        ui.place(
+            rect,
+            egui::Button::image(
+                icon.image(IconSize::Large)
+                    .tint(Self::control_icon_color(is_hovered, is_active))
+                    .alt_text(tooltip),
+            )
+            .fill(Self::control_background_color(is_hovered, is_active))
+            .stroke(Self::control_stroke(is_hovered, is_active, false)),
+        )
     }
 
     pub(crate) fn draw_controls(

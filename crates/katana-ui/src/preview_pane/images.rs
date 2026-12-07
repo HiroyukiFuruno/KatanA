@@ -38,22 +38,19 @@ impl ImageLogicOps {
                 || state.texture.is_none()
                 || state.texture_background != Some(preview_background)
             {
-                let max_texture_side = ui.ctx().input(|input| input.max_texture_side);
-                match loader.request_with_limit(path, preview_background, max_texture_side) {
-                    super::local_image_loader::LocalImageStatus::Ready(image) => {
-                        let texture = super::local_image_loader::LocalImageTexture::load(
-                            ui.ctx(),
-                            format!("local_image_{id}"),
-                            image,
-                        );
+                match super::local_image_loader::LocalImageTexture::load_for_viewer(
+                    ui.ctx(),
+                    format!("local_image_{id}"),
+                    path,
+                    preview_background,
+                    loader,
+                ) {
+                    super::local_image_loader::LocalTextureStatus::Ready(texture) => {
                         loader.trace_texture_queued(path, texture.id());
-                        state.texture_source_size = Some(texture.source_size);
-                        state.texture = Some(texture.handle);
-                        state.texture_background = Some(preview_background);
-                        state.texture_identity = Some(identity);
+                        texture.apply_to_viewer(state, preview_background, identity);
                         loader.release_active_image(path, preview_background);
                     }
-                    super::local_image_loader::LocalImageStatus::Pending => {
+                    super::local_image_loader::LocalTextureStatus::Pending => {
                         ui.ctx()
                             .request_repaint_after(std::time::Duration::from_millis(
                                 IMAGE_LOADING_REPAINT_INTERVAL_MS,
@@ -64,7 +61,7 @@ impl ImageLogicOps {
                         );
                         loading_context.show_indicator(ui, &loading);
                     }
-                    super::local_image_loader::LocalImageStatus::Failed(error) => {
+                    super::local_image_loader::LocalTextureStatus::Failed(error) => {
                         state.texture = None;
                         state.texture_source_size = None;
                         state.texture_background = None;

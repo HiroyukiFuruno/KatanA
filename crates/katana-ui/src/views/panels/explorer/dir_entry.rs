@@ -68,19 +68,9 @@ impl<'a, 'b, 'c> DirectoryEntryNode<'a, 'b, 'c> {
                 },
             );
         }
-        if let Some(source_path) = resp.dnd_release_payload::<std::path::PathBuf>()
-            && let Some(target_dir) =
-                crate::views::panels::explorer::drag::ExplorerDragUi::resolve_drop_target_dir(
-                    source_path.as_path(),
-                    path,
-                    true,
-                )
-        {
-            *ctx.action = crate::app_state::AppAction::RequestMoveFsNode {
-                source_path: (*source_path).clone(),
-                target_dir,
-            };
-        }
+        crate::views::panels::explorer::drag::ExplorerDragUi::apply_row_drop(
+            &resp, ctx.action, true, path,
+        );
 
         let accessible_label = format!("dir {}", name);
         resp.widget_info(|| {

@@ -78,49 +78,18 @@ impl LayoutTabOps {
 
         use katana_platform::settings::TocPosition;
 
-        ui.label(
-            crate::i18n::I18nOps::get()
-                .settings
-                .layout
-                .toc_position
-                .clone(),
+        let layout = &crate::i18n::I18nOps::get().settings.layout;
+        super::layout_selectors::render_binary_selector(
+            ui,
+            state,
+            layout.toc_position.clone(),
+            state.config.settings.settings().layout.toc_position,
+            [
+                (TocPosition::Left, layout.left.clone()),
+                (TocPosition::Right, layout.right.clone()),
+            ],
+            |state, value| state.config.settings.settings_mut().layout.toc_position = value,
         );
-        crate::widgets::AlignCenter::new()
-            .shrink_to_fit(true)
-            .content(|ui| {
-                let current = state.config.settings.settings().layout.toc_position;
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == TocPosition::Left,
-                            crate::i18n::I18nOps::get().settings.layout.left.clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != TocPosition::Left
-                {
-                    state.config.settings.settings_mut().layout.toc_position = TocPosition::Left;
-                    let _ = state.config.try_save_settings();
-                }
-                if ui
-                    /* WHY: in popup/list context; future: standardize as atom */
-                    .add(
-                        egui::Button::selectable(
-                            current == TocPosition::Right,
-                            crate::i18n::I18nOps::get().settings.layout.right.clone(),
-                        )
-                        .frame_when_inactive(true),
-                    )
-                    .clicked()
-                    && current != TocPosition::Right
-                {
-                    state.config.settings.settings_mut().layout.toc_position = TocPosition::Right;
-                    let _ = state.config.try_save_settings();
-                }
-            })
-            .show(ui);
     }
 
     pub(crate) fn render_string_list_editor(ui: &mut egui::Ui, list: &mut Vec<String>) -> bool {

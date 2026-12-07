@@ -127,27 +127,40 @@ pub(super) fn handle_close_workspace_tab(
         .active_workspace
         .as_deref()
         == Some(path_str.as_str());
-    if is_active {
-        super::manage::save_workspace_state(app);
-    }
-    let next_state = {
-        let global_state = app.state.global_workspace.state();
-        WorkspaceTabsOps::resolve_open_tabs_after_close(
-            global_state.open_workspace_tabs.clone(),
-            global_state.active_workspace.clone(),
-            &path_str,
-        )
-    };
-    {
-        let global_state = app.state.global_workspace.state_mut();
-        global_state.open_workspace_tabs = next_state.open_tabs;
-        global_state.active_workspace = next_state.active_workspace.clone();
-    }
-    let _ = app.state.global_workspace.save();
+    let next_state = persist_closed_workspace_state(app, &path_str, is_active);
     if !is_active {
         return;
     }
-    if let Some(next_path) = next_state.active_workspace {
+    transition_after_active_workspace_close(app, next_state);
+}
+
+fn persist_closed_workspace_state(
+    app: &mut crate::shell::KatanaApp,
+    path_str: &str,
+    is_active: bool,
+) -> Option<String> {
+    if is_active {
+        super::manage::save_workspace_state(app);
+    }
+    let global_state = app.state.global_workspace.state();
+    let next_state = WorkspaceTabsOps::resolve_open_tabs_after_close(
+        global_state.open_workspace_tabs.clone(),
+        global_state.active_workspace.clone(),
+        path_str,
+    );
+    let next_active_workspace = next_state.active_workspace.clone();
+    let global_state = app.state.global_workspace.state_mut();
+    global_state.open_workspace_tabs = next_state.open_tabs;
+    global_state.active_workspace = next_active_workspace.clone();
+    let _ = app.state.global_workspace.save();
+    next_active_workspace
+}
+
+fn transition_after_active_workspace_close(
+    app: &mut crate::shell::KatanaApp,
+    next_active_workspace: Option<String>,
+) {
+    if let Some(next_path) = next_active_workspace {
         let path = std::path::PathBuf::from(next_path);
         app.state.workspace.scroll_to_workspace_tab = Some(path.clone());
         super::open::WorkspaceOpenHandlersOps::handle_open_explorer(app, path);

@@ -1,19 +1,8 @@
-use std::sync::Arc;
-
+use super::diff_review_test_support::{
+    apply_batch_fix, apply_single_fix, document_fixture, line_fix, make_app,
+};
 use crate::app::{ActionOps, DocumentOps};
 use crate::app_action::AppAction;
-use crate::shell::KatanaApp;
-use katana_markdown_linter::rules::markdown::DiagnosticFix;
-
-fn make_app() -> KatanaApp {
-    let state = crate::app_state::AppState::new(
-        katana_core::ai::AiProviderRegistry::new(),
-        katana_core::plugin::PluginRegistry::new(),
-        katana_platform::SettingsService::default(),
-        Arc::new(katana_platform::InMemoryCacheService::default()),
-    );
-    KatanaApp::new(state)
-}
 
 #[test]
 fn lint_fix_review_path_uses_non_markdown_virtual_route() {
@@ -40,35 +29,11 @@ fn lint_fix_review_path_uses_non_markdown_virtual_route() {
 fn lint_fix_reopening_review_while_active_keeps_original_restore_target() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
 
     app.handle_select_document(path.clone(), true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "beta".to_string(),
-        }]),
-    );
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 1,
-                start_column: 1,
-                end_line: 1,
-                end_column: 6,
-                replacement: "delta".to_string(),
-            }],
-            source: None,
-        }]),
-    );
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "beta"));
+    apply_batch_fix(&mut app, &ctx, path.clone(), line_fix(1, 6, "delta"), None);
 
     let review = app
         .state
@@ -92,41 +57,13 @@ fn lint_fix_reopening_review_while_active_keeps_original_restore_target() {
 fn lint_fix_can_open_again_after_previous_review_is_applied() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\ngamma\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\ngamma\n");
 
     app.handle_select_document(path.clone(), true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 1,
-                start_column: 1,
-                end_line: 1,
-                end_column: 6,
-                replacement: "beta".to_string(),
-            }],
-            source: None,
-        }]),
-    );
+    apply_batch_fix(&mut app, &ctx, path.clone(), line_fix(1, 6, "beta"), None);
     app.process_action(&ctx, AppAction::ConfirmCurrentDiffReviewFile);
 
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path,
-            fixes: vec![DiagnosticFix {
-                start_line: 2,
-                start_column: 1,
-                end_line: 2,
-                end_column: 6,
-                replacement: "delta".to_string(),
-            }],
-            source: None,
-        }]),
-    );
+    apply_batch_fix(&mut app, &ctx, path, line_fix(2, 6, "delta"), None);
 
     let doc = app
         .state
@@ -145,31 +82,11 @@ fn lint_fix_can_open_again_after_previous_review_is_applied() {
 fn lint_fix_without_explicit_path_targets_current_review_file() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
 
     app.handle_select_document(path.clone(), true);
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "beta".to_string(),
-        }]),
-    );
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixes(vec![DiagnosticFix {
-            start_line: 1,
-            start_column: 1,
-            end_line: 1,
-            end_column: 6,
-            replacement: "delta".to_string(),
-        }]),
-    );
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "beta"));
+    apply_single_fix(&mut app, &ctx, line_fix(1, 6, "delta"));
 
     let review = app
         .state
@@ -184,29 +101,14 @@ fn lint_fix_without_explicit_path_targets_current_review_file() {
 fn lint_fix_replaces_legacy_review_tab_path() {
     let mut app = make_app();
     let ctx = eframe::egui::Context::default();
-    let dir = tempfile::tempdir().expect("tempdir must be created");
-    let path = dir.path().join("doc.md");
-    std::fs::write(&path, "alpha\n").expect("fixture must be written");
+    let (_dir, path) = document_fixture("alpha\n");
     let legacy_path = std::path::PathBuf::from("Katana://DiffReview/lint-fix.md");
     let mut legacy_doc = katana_core::document::Document::new_empty(&legacy_path);
     legacy_doc.is_loaded = true;
     app.state.document.open_documents.push(legacy_doc);
     app.state.document.active_doc_idx = Some(0);
 
-    app.process_action(
-        &ctx,
-        AppAction::ApplyLintFixesForFiles(vec![crate::app_action::LintFixBatch {
-            path: path.clone(),
-            fixes: vec![DiagnosticFix {
-                start_line: 1,
-                start_column: 1,
-                end_line: 1,
-                end_column: 6,
-                replacement: "beta".to_string(),
-            }],
-            source: None,
-        }]),
-    );
+    apply_batch_fix(&mut app, &ctx, path.clone(), line_fix(1, 6, "beta"), None);
 
     assert_eq!(app.state.document.open_documents.len(), 1);
     assert_eq!(

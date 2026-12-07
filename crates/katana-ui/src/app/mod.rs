@@ -6,14 +6,23 @@ mod diff_review_apply_helpers;
 mod diff_review_reopen_tests;
 #[cfg(test)]
 mod diff_review_source_tests;
+#[cfg(test)]
+pub(super) mod diff_review_test_support;
 pub mod doc_close;
 pub mod doc_search;
 pub mod document;
 mod document_contract;
 pub mod document_edit;
 #[cfg(test)]
+mod document_edit_regression_tests;
+#[cfg(test)]
 mod document_edit_tests;
+#[path = "document_preview_policy.rs"]
+pub(super) mod document_preview_policy;
 pub(crate) mod document_scroll;
+mod document_selection;
+#[cfg(test)]
+mod document_selection_tests;
 pub mod export;
 pub mod export_poll;
 #[cfg(test)]
@@ -24,6 +33,8 @@ pub mod preview;
 mod preview_tests;
 pub mod types;
 pub mod update;
+#[cfg(test)]
+mod update_tests;
 pub(crate) mod url_source;
 pub mod workspace;
 

@@ -26,19 +26,45 @@ impl DocSearchOps {
     /* WHY: Returns `Vec<Range<usize>>` where indices are character offsets (not byte offsets). */
     /* WHY: This implementation is Markdown-aware: it only searches within parts of the document that are actually rendered as text or code, skipping URLs, hidden tag attributes, and metadata. */
     pub fn compute_matches(query: &str, content: &str) -> Vec<std::ops::Range<usize>> {
-        let mut matches = Vec::new();
         if query.is_empty() {
-            return matches;
+            return Vec::new();
         }
 
         let Ok(re) = regex::RegexBuilder::new(&regex::escape(query))
             .case_insensitive(true)
             .build()
         else {
-            return matches;
+            return Vec::new();
         };
 
-        use pulldown_cmark::{Event, Options, Parser};
+        let byte_ranges = Self::markdown_search_ranges(content, &re);
+        let mut matches = Self::byte_ranges_to_char_ranges(content, byte_ranges);
+
+        /* WHY: Standardize output: unique and sorted. */
+        matches.sort_by_key(|r| r.start);
+        matches.dedup();
+
+        matches
+    }
+
+    fn markdown_search_ranges(content: &str, re: &regex::Regex) -> Vec<std::ops::Range<usize>> {
+        use pulldown_cmark::{Event, Parser};
+
+        let parser = Parser::new_ext(content, Self::markdown_parser_options()).into_offset_iter();
+        let mut ranges = Vec::new();
+        for (event, range) in parser {
+            if !matches!(event, Event::Text(_) | Event::Code(_)) {
+                continue;
+            }
+            for mat in re.find_iter(&content[range.clone()]) {
+                ranges.push((range.start + mat.start())..(range.start + mat.end()));
+            }
+        }
+        ranges
+    }
+
+    fn markdown_parser_options() -> pulldown_cmark::Options {
+        use pulldown_cmark::Options;
 
         let mut options = Options::empty();
         options.insert(Options::ENABLE_TABLES);
@@ -46,36 +72,19 @@ impl DocSearchOps {
         options.insert(Options::ENABLE_STRIKETHROUGH);
         options.insert(Options::ENABLE_TASKLISTS);
         options.insert(Options::ENABLE_HEADING_ATTRIBUTES);
+        options
+    }
 
-        let parser = Parser::new_ext(content, options).into_offset_iter();
-
-        for (event, range) in parser {
-            match event {
-                /* WHY: We only search for content text, inline code, or fenced code text. */
-                /* WHY: We skip Event::Html as it usually contains non-rendered tags/attributes. */
-                Event::Text(_) | Event::Code(_) => {
-                    let snippet = &content[range.clone()];
-                    for mat in re.find_iter(snippet) {
-                        let global_byte_start = range.start + mat.start();
-                        let global_byte_end = range.start + mat.end();
-
-                        /* WHY: Convert byte offsets to character offsets for the editor highlight system. */
-                        let char_start = content[..global_byte_start].chars().count();
-                        let char_end = char_start
-                            + content[global_byte_start..global_byte_end].chars().count();
-
-                        matches.push(char_start..char_end);
-                    }
-                }
-                _ => {}
-            }
+    fn byte_ranges_to_char_ranges(
+        content: &str,
+        mut ranges: Vec<std::ops::Range<usize>>,
+    ) -> Vec<std::ops::Range<usize>> {
+        for range in &mut ranges {
+            let char_start = content[..range.start].chars().count();
+            let char_len = content[range.start..range.end].chars().count();
+            *range = char_start..char_start + char_len;
         }
-
-        /* WHY: Standardize output: unique and sorted. */
-        matches.sort_by_key(|r| r.start);
-        matches.dedup();
-
-        matches
+        ranges
     }
 
     /* WHY: Compute the result of navigating to the next search match. */

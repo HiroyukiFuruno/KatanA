@@ -57,6 +57,58 @@ impl KatanaApp {
 
         DiagnosticFixApplicationOps::build_review_file(target_path, before, fixes)
     }
+
+    fn collect_lint_fix_review_files(
+        &self,
+        batches: Vec<crate::app_action::LintFixBatch>,
+    ) -> Vec<crate::diff_review::DiffReviewFile> {
+        batches
+            .into_iter()
+            .filter_map(|batch| {
+                if batch.fixes.is_empty() {
+                    return None;
+                }
+                let target_path = batch.path;
+                let before = self.resolve_lint_fix_review_source(&target_path, batch.source)?;
+                self.build_lint_fix_review_file(target_path, before, &batch.fixes)
+            })
+            .collect()
+    }
+
+    fn replace_lint_fix_review_document(&mut self, review_path: &Path) {
+        let mut doc = katana_core::document::Document::new_empty(review_path);
+        doc.is_loaded = true;
+        if let Some(idx) = self
+            .state
+            .document
+            .open_documents
+            .iter()
+            .position(|d| LintFixReviewPath::is_review_path(&d.path))
+        {
+            self.state.document.open_documents[idx] = doc;
+        } else {
+            self.state.document.open_documents.push(doc);
+        }
+    }
+
+    fn install_lint_fix_review_state(
+        &mut self,
+        review_files: Vec<crate::diff_review::DiffReviewFile>,
+        original_path: Option<PathBuf>,
+    ) {
+        let settings = self.state.config.settings.settings();
+        let mode = settings.behavior.diff_view_mode;
+        let workspace_root = self
+            .state
+            .workspace
+            .data
+            .as_ref()
+            .map(|workspace| workspace.root.clone());
+        self.state.layout.diff_review = Some(
+            DiffReviewState::new(review_files, mode, original_path)
+                .with_workspace_root(workspace_root),
+        );
+    }
 }
 
 pub(crate) trait DiffReviewActionOps {
@@ -70,53 +122,14 @@ impl DiffReviewActionOps for KatanaApp {
     fn open_lint_fix_review(&mut self, batches: Vec<crate::app_action::LintFixBatch>) {
         let first_target_path = batches.first().map(|batch| batch.path.clone());
         let original_path = self.lint_fix_review_restore_path(first_target_path.as_deref());
-        let mut review_files = Vec::new();
-
-        for batch in batches {
-            if batch.fixes.is_empty() {
-                continue;
-            }
-            let target_path = batch.path;
-            if let Some(before) = self.resolve_lint_fix_review_source(&target_path, batch.source)
-                && let Some(file) =
-                    self.build_lint_fix_review_file(target_path, before, &batch.fixes)
-            {
-                review_files.push(file);
-            }
-        }
-
+        let review_files = self.collect_lint_fix_review_files(batches);
         if review_files.is_empty() {
             return;
         }
 
         let review_path = LintFixReviewPath::path();
-        let mut doc = katana_core::document::Document::new_empty(&review_path);
-        doc.is_loaded = true;
-        if let Some(idx) = self
-            .state
-            .document
-            .open_documents
-            .iter()
-            .position(|d| LintFixReviewPath::is_review_path(&d.path))
-        {
-            self.state.document.open_documents[idx] = doc;
-        } else {
-            self.state.document.open_documents.push(doc);
-        }
-
-        let settings = self.state.config.settings.settings();
-        let mode = settings.behavior.diff_view_mode;
-        let workspace_root = self
-            .state
-            .workspace
-            .data
-            .as_ref()
-            .map(|workspace| workspace.root.clone());
-        self.state.layout.diff_review = Some(
-            DiffReviewState::new(review_files, mode, original_path)
-                .with_workspace_root(workspace_root),
-        );
-
+        self.replace_lint_fix_review_document(&review_path);
+        self.install_lint_fix_review_state(review_files, original_path);
         self.handle_select_document(review_path, true);
     }
 

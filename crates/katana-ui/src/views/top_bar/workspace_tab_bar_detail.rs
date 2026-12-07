@@ -1,5 +1,6 @@
 use crate::app_state::AppAction;
 use crate::views::top_bar::tab_border::TabBorderOps;
+use crate::views::top_bar::tab_close_button::TabCloseButton;
 use crate::views::top_bar::workspace_tab_bar_detail_layout::WorkspaceTabBarDetailLayout;
 use eframe::egui;
 
@@ -61,7 +62,14 @@ impl WorkspaceTabBarDetail {
         );
         ui.push_id(format!("workspace_tab_{path}"), |ui| {
             Self::render_title(ui, title_rect, title, is_active).on_hover_text(path);
-            Self::render_close_button(ui, path, close_rect, tab_hovered)
+            TabCloseButton::render(
+                ui,
+                close_rect,
+                egui::Id::new("workspace_tab_close_button").with(path),
+                crate::Icon::Close,
+                crate::i18n::I18nOps::get().tab.close.clone(),
+                tab_hovered,
+            )
         })
         .inner
     }

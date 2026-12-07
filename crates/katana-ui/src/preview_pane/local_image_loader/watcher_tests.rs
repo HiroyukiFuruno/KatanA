@@ -22,6 +22,14 @@ pub(super) fn fixture_path() -> (tempfile::TempDir, PathBuf) {
     (root, path)
 }
 
+pub(super) fn prepared_fixture_path(pixel: [u8; RGBA_CHANNELS]) -> (tempfile::TempDir, PathBuf) {
+    let (root, path) = fixture_path();
+    image::RgbaImage::from_pixel(1, 1, image::Rgba(pixel))
+        .save(&path)
+        .expect("fixture PNG");
+    (root, path)
+}
+
 pub(super) fn wait_ready(
     loader: &LocalImageLoader,
     path: &Path,
@@ -62,12 +70,9 @@ fn wait_revision(loader: &LocalImageLoader, path: &Path, previous: u64) {
 #[test]
 fn atomic_replace_reloads_relative_path_without_touching_other_background() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (root, path) = fixture_path();
+    let (root, path) = prepared_fixture_path(RED_PIXEL);
     let other_path = root.path().join("other.png");
     let sentinel_path = root.path().join("sentinel.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
     image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 255, 255]))
         .save(&other_path)
         .expect("unrelated PNG");
@@ -140,10 +145,7 @@ fn reset_drops_old_watch_generation_before_rerequest() {
 #[test]
 fn successful_registration_clears_prior_watch_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("initial PNG");
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     let generation = loader.generation();
@@ -184,10 +186,7 @@ fn successful_registration_clears_prior_watch_failure() {
 #[test]
 fn watch_registration_failure_does_not_block_readable_image_request() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("initial PNG");
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     let generation = loader.generation();
     loader
@@ -217,10 +216,7 @@ fn watch_registration_failure_does_not_block_readable_image_request() {
 #[test]
 fn repeated_watch_failures_preserve_ready_until_reregistered() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = fixture_path();
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("initial PNG");
+    let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     let LocalImageStatus::Ready(initial) = loader.request(&path, TEST_BACKGROUND) else {

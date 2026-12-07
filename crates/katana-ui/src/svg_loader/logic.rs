@@ -69,39 +69,7 @@ impl KatanaSvgLoader {
     ) -> Result<ColorImage, String> {
         let tree = Tree::from_data(svg_bytes, options).map_err(|err| err.to_string())?;
         let source_size = Vec2::new(tree.size().width(), tree.size().height());
-        let scaled_size = match size_hint {
-            SizeHint::Size {
-                width,
-                height,
-                maintain_aspect_ratio,
-            } => {
-                if maintain_aspect_ratio {
-                    let mut size = source_size;
-                    size *= width as f32 / source_size.x;
-                    if size.y > height as f32 {
-                        size *= height as f32 / size.y;
-                    }
-                    size
-                } else {
-                    Vec2::new(width as _, height as _)
-                }
-            }
-            SizeHint::Height(height) => source_size * (height as f32 / source_size.y),
-            SizeHint::Width(width) => source_size * (width as f32 / source_size.x),
-            SizeHint::Scale(scale) => scale.into_inner() * source_size,
-        }
-        .round();
-
-        let width = if scaled_size.x < 1.0 {
-            (source_size.x * 2.0) as u32
-        } else {
-            scaled_size.x as u32
-        };
-        let height = if scaled_size.y < 1.0 {
-            (source_size.y * 2.0) as u32
-        } else {
-            scaled_size.y as u32
-        };
+        let (width, height) = scaled_dimensions(source_size, size_hint);
         let mut pixmap = Pixmap::new(width, height)
             .ok_or_else(|| format!("Failed to create SVG Pixmap of size {width}x{height}"))?;
         resvg::render(
@@ -110,12 +78,43 @@ impl KatanaSvgLoader {
             &mut pixmap.as_mut(),
         );
 
-        Ok(ColorImage::from_rgba_premultiplied(
-            vec![width as usize, height as usize].try_into().unwrap(),
-            pixmap.data(),
+        Ok(
+            ColorImage::from_rgba_premultiplied([width as usize, height as usize], pixmap.data())
+                .with_source_size(source_size),
         )
-        .with_source_size(source_size))
     }
+}
+
+fn scaled_dimensions(source_size: Vec2, size_hint: SizeHint) -> (u32, u32) {
+    let scaled_size = match size_hint {
+        SizeHint::Size {
+            width,
+            height,
+            maintain_aspect_ratio,
+        } => {
+            if maintain_aspect_ratio {
+                let mut size = source_size;
+                size *= width as f32 / source_size.x;
+                if size.y > height as f32 {
+                    size *= height as f32 / size.y;
+                }
+                size
+            } else {
+                Vec2::new(width as _, height as _)
+            }
+        }
+        SizeHint::Height(height) => source_size * (height as f32 / source_size.y),
+        SizeHint::Width(width) => source_size * (width as f32 / source_size.x),
+        SizeHint::Scale(scale) => scale.into_inner() * source_size,
+    }
+    .round();
+    let fallback_dimension = |scaled: f32, source: f32| {
+        if scaled < 1.0 { source * 2.0 } else { scaled }
+    };
+    (
+        fallback_dimension(scaled_size.x, source_size.x) as u32,
+        fallback_dimension(scaled_size.y, source_size.y) as u32,
+    )
 }
 
 impl Default for KatanaSvgLoader {

@@ -37,3 +37,59 @@ fn full_refresh_preview_routes_htm_file_to_kdv_preview_surface() {
     assert!(pane.render_rx.is_none());
     assert!(!pane.is_loading);
 }
+
+#[test]
+fn full_refresh_preview_skips_matching_markdown_hash() {
+    let mut app = make_app();
+    let path = std::path::Path::new("/tmp/repeated.md");
+    let source = "# Stable";
+
+    app.full_refresh_preview(path, source, false, 4);
+    let first_hash = app.tab_previews[0].hash;
+    let first_generation = app.tab_previews[0].pane.session_generation;
+    app.full_refresh_preview(path, source, false, 4);
+
+    assert_ne!(first_hash, 0);
+    assert_eq!(app.tab_previews.len(), 1);
+    assert_eq!(app.tab_previews[0].hash, first_hash);
+    assert_eq!(
+        app.tab_previews[0].pane.session_generation,
+        first_generation
+    );
+}
+
+#[test]
+fn full_refresh_preview_force_keeps_hash_and_refreshes_html_surface() {
+    let mut app = make_app();
+    let path = std::path::Path::new("/tmp/forced.html");
+    let source = "<p>Stable</p>";
+
+    app.full_refresh_preview(path, source, false, 4);
+    let first_hash = app.tab_previews[0].hash;
+    let first_generation = app.tab_previews[0].pane.session_generation;
+    app.full_refresh_preview(path, source, true, 4);
+
+    assert_eq!(app.tab_previews.len(), 1);
+    assert_eq!(app.tab_previews[0].hash, first_hash);
+    assert!(app.tab_previews[0].pane.session_generation > first_generation);
+    assert!(app.tab_previews[0].pane.has_html_browser());
+}
+
+#[test]
+fn full_refresh_preview_reports_invalid_html_origin_without_rendering() {
+    let mut app = make_app();
+    let path = std::path::PathBuf::from("/tmp/invalid-origin.html");
+    app.state.url_tab.open_source(
+        crate::state::HtmlSource {
+            raw_html: String::new(),
+            source_url: "not-a-url".to_owned(),
+            origin: "not-a-url".to_owned(),
+        },
+        path.clone(),
+    );
+
+    app.full_refresh_preview(&path, "<p>Broken</p>", false, 4);
+
+    assert!(app.tab_previews.is_empty());
+    assert!(app.state.layout.status_message.is_some());
+}
