@@ -51,12 +51,14 @@ fn test_search_workspace_options() {
         ("word", "apple", false, true, false, 2),
         ("regex", "A.*e", false, false, true, 2),
         ("regex + word", "Pie", false, true, true, 1),
+        ("invalid regex", "[", false, false, true, 0),
     ];
     for (name, query, match_case, match_word, use_regex, expected) in cases {
         let result =
             WorkspaceSearchOps::search_workspace(&ws, query, match_case, match_word, use_regex, 10);
         assert_eq!(result.len(), expected, "{name} search case");
     }
+    assert!(WorkspaceSearchOps::search_workspace(&ws, "apple", false, false, false, 0).is_empty());
 }
 
 #[test]
