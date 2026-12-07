@@ -93,6 +93,12 @@ fn custom_font_remains_primary_for_markdown_preview() {
     let markdown = FontFamily::Name("MarkdownProportional".into());
     let list = fonts.fonts().families.get(&markdown).unwrap();
     assert_eq!(list.first().map(String::as_str), Some("MyCustomFont"));
+    let defaults = egui::FontDefinitions::default();
+    assert!(
+        defaults.families[&FontFamily::Proportional]
+            .iter()
+            .all(|name| list.contains(name))
+    );
     assert_eq!(
         list.get(1).map(String::as_str),
         Some("proportional_markdown")

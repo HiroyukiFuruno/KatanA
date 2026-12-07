@@ -111,7 +111,8 @@ impl SystemFontLoader {
             Self::load_first_valid(&mut fonts, monospace_candidates, Some(mono_tweak), "");
 
         if markdown_name.is_some() {
-            fonts.families.entry(markdown_family.clone()).or_default();
+            let defaults = fonts.families[&FontFamily::Proportional].clone();
+            fonts.families.insert(markdown_family.clone(), defaults);
         }
         if let Some(name) = &prop_name {
             Self::prepend_primary(&mut fonts, FontFamily::Proportional, name);
