@@ -22,6 +22,35 @@ class ScratchTest(unittest.TestCase):
     def command(self, source, *args):
         return [sys.executable, str(WRAPPER), "--", sys.executable, "-c", source, *args]
 
+    @unittest.skipUnless(shutil.which("cargo"), "Cargo integration")
+    def test_disposable_cargo_rebuilds_and_reclaims_only_its_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            (root / "src").mkdir(parents=True)
+            (root / "Cargo.toml").write_text('[package]\nname="probe"\nversion="0.1.0"\nedition="2021"\n')
+            src = root / "src/lib.rs"
+            src.touch()
+            evidence = root / "target/evidence.txt"
+            evidence.parent.mkdir()
+            evidence.write_text("keep")
+            env = os.environ.copy()
+            for name in ("CI", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"):
+                env.pop(name, None)
+            env.update(TMPDIR=tmp, WORKSPACE_RUST_CACHE="0")
+            subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, env=env, check=True)
+            cmd = [sys.executable, str(WRAPPER.resolve()), "--", "dev-cargo", "test", "--lib", "--offline"]
+            for value, status in [(1, 0), (2, 101), (1, 0)]:
+                src.write_text(f"#[test] fn result() {{ assert_eq!({value},1); }}")
+                result = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True)
+                self.assertEqual(status, result.returncode, result.stderr)
+                self.assertEqual([], list(Path(tmp).glob("katana-scratch-*")))
+                self.assertEqual([evidence], list(evidence.parent.iterdir()))
+                self.assertEqual("keep", evidence.read_text())
+            explicit = subprocess.run(cmd, env=env | {"CARGO_TARGET_DIR": str(evidence.parent)},
+                                      cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(0, explicit.returncode)
+            self.assertIn("preconfigured", explicit.stderr)
+
     def test_cleanup_after_success_and_failure_preserves_external_output(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "result with spaces.txt"

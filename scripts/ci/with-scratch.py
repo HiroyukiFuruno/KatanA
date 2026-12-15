@@ -2,6 +2,7 @@
 """Run a command with a disposable directory in KATANA_SCRATCH_DIR."""
 
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,10 +26,117 @@ def remove_scratch(directory: Path, device: int, inode: int) -> None:
     shutil.rmtree(directory)
 
 
+EXPLICIT = {"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER",
+            "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET"}
+
+
+def has_config(cwd, home):
+    if sys.version_info < (3, 11):
+        return True
+    import tomllib
+
+    for directory in [home, *(path / ".cargo" for path in (cwd, *cwd.parents))]:
+        for name in ("config", "config.toml"):
+            file = directory / name
+            if file.is_file():
+                config = tomllib.loads(file.read_text(encoding="utf-8"))
+                if "include" in config or {"rustc-wrapper", "rustc-workspace-wrapper",
+                                          "build-dir", "target-dir"} & config.get("build", {}).keys():
+                    return True
+    return False
+
+
+def cache_settings(cwd, env, directory):
+    if (env.get("WORKSPACE_RUST_CACHE", "1") != "1" or EXPLICIT.intersection(env)
+            or any(key.startswith("SCCACHE_") for key in env)):
+        return {}
+    cargo_home = Path(env.get("CARGO_HOME", Path.home() / ".cargo")).expanduser().resolve()
+    if has_config(cwd, cargo_home):
+        return {}
+    binary = shutil.which("sccache")
+    if not binary:
+        print("sccache unavailable; running Cargo directly", file=sys.stderr)
+        return {}
+    cache = Path.home() / ".cache" / "katana" / f"sccache-{sys.platform}-{platform.machine()}"
+    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+    wrapper = directory / "registry-wrapper.sh"
+    wrapper.write_text(REGISTRY_WRAPPER, encoding="utf-8")
+    wrapper.chmod(0o700)
+    return {
+        "RUSTC_WRAPPER": str(wrapper),
+        "WORKSPACE_REGISTRY_SRC": str(cargo_home / "registry/src"),
+        "WORKSPACE_SCCACHE": binary,
+        "SCCACHE_SERVER_UDS": str(cache / "server.sock"),
+        "SCCACHE_CONF": os.devnull,
+        "SCCACHE_DIR": str(cache / "objects"),
+        "SCCACHE_CACHE_SIZE": "8G",
+    }
+
+
+REGISTRY_WRAPPER = r"""#!/bin/sh
+# Cargo はローカルの crate にも同じ wrapper を呼ぶ。共有するのは registry 由来のライブラリだけ。
+case "${CARGO_MANIFEST_DIR-}" in
+    "$WORKSPACE_REGISTRY_SRC"/*/*) ;;
+    *) exec "$@" ;;
+esac
+if [ -n "${CARGO_PRIMARY_PACKAGE-}" ]; then
+    exec "$@"
+fi
+previous=
+library=no
+for arg do
+    case "$arg" in
+        incremental=*|-Cincremental=*|*instrument-coverage*) exec "$@" ;;
+    esac
+    case "$previous:$arg" in
+        --crate-type:lib|--crate-type:rlib) library=yes ;;
+    esac
+    previous=$arg
+done
+if [ "$library" = yes ]; then
+    # 通常ビルドでは、検証ごとに異なる coverage 専用パスを依存のキーに含めない。
+    unset CARGO_LLVM_COV_TARGET_DIR CARGO_LLVM_COV_BUILD_DIR
+    # 常駐サーバーが最初の検証終了時に消える TMPDIR を引き継がないようにする。
+    export TMPDIR="${SCCACHE_DIR%/*}"
+    exec "$WORKSPACE_SCCACHE" "$@"
+fi
+exec "$@"
+"""
+
+
+def dev_cargo(args):
+    """just with-scratch dev-cargo test --lib. Set WORKSPACE_RUST_CACHE=0 to disable sccache."""
+    if os.name != "posix":
+        raise SystemExit("dev-cargo requires POSIX scratch cleanup")
+    if not args or args[0] not in ("check", "test", "clippy", "build"):
+        raise SystemExit("usage: just with-scratch dev-cargo {check,test,clippy,build} [options]")
+    flags = args[:args.index("--")] if "--" in args else args
+    excluded = {"--release", "-r", "--profile", "--target", "--config", "--manifest-path",
+                "--target-dir", "--no-run", "--artifact-dir", "--out-dir", "-C"}
+    if any(arg.split("=", 1)[0] in excluded for arg in flags):
+        raise SystemExit("Use the regular Cargo command for custom outputs or release builds")
+    env = os.environ.copy()
+    if "CI" in env or any(key in env for key in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR",
+                                                 "CARGO_BUILD_BUILD_DIR")):
+        raise SystemExit("Use the regular Cargo command for CI or a preconfigured build directory")
+    return ["cargo", args[0], "--locked", *args[1:]]
+
+
 def run(command: list[str]) -> int:
+    disposable = command[:1] == ["dev-cargo"]
+    if disposable:
+        command = dev_cargo(command[1:])
     directory = Path(tempfile.mkdtemp(prefix="katana-scratch-")).resolve()
     entry = directory.stat()
     environment = os.environ.copy() | {"KATANA_SCRATCH_DIR": str(directory)}
+    if disposable:
+        try:
+            target = str(directory / "target")
+            environment.update(cache_settings(Path.cwd(), environment, directory))
+            environment.update(CARGO_TARGET_DIR=target, CARGO_BUILD_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target)
+        except (OSError, ValueError):
+            remove_scratch(directory, entry.st_dev, entry.st_ino)
+            raise
     try:
         status = run_process_group(command, Path.cwd(), environment)
     except SystemExit as error:
