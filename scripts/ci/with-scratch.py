@@ -69,7 +69,7 @@ def cache_settings(cwd, env, directory):
         "SCCACHE_SERVER_UDS": str(cache / "server.sock"),
         "SCCACHE_CONF": os.devnull,
         "SCCACHE_DIR": str(cache / "objects"),
-        "SCCACHE_CACHE_SIZE": "8G",
+        "SCCACHE_CACHE_SIZE": "2G",
     }
 
 
@@ -105,7 +105,13 @@ exec "$@"
 
 
 def dev_cargo(args):
-    """just with-scratch dev-cargo test --lib. Set WORKSPACE_RUST_CACHE=0 to disable sccache."""
+    """just with-scratch dev-cargo test --lib. Set WORKSPACE_RUST_CACHE=0 to disable sccache.
+
+    同じ OS・CPU の共有上限は 2 GiB。macOS arm64 で初期 1,876.45 MiB の同じ内容から
+    katana-acp-client のライブラリテストを空の出力先で各2回実行した。1/2/4/8 GiB の
+    全条件で2回目は139ヒット、8ミス。元のキャッシュを全て保持できた最小の設定を使う。
+    作業内容やツールチェーンが変わったら追い出しと再コンパイルを再確認する。
+    """
     if os.name != "posix":
         raise SystemExit("dev-cargo requires POSIX scratch cleanup")
     if not args or args[0] not in ("check", "test", "clippy", "build"):
