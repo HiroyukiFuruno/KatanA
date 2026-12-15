@@ -69,7 +69,7 @@ def cache_settings(cwd, env, directory):
         "SCCACHE_SERVER_UDS": str(cache / "server.sock"),
         "SCCACHE_CONF": os.devnull,
         "SCCACHE_DIR": str(cache / "objects"),
-        "SCCACHE_CACHE_SIZE": "2G",
+        "SCCACHE_CACHE_SIZE": "4G",
     }
 
 
@@ -107,9 +107,10 @@ exec "$@"
 def dev_cargo(args):
     """just with-scratch dev-cargo test --lib. Set WORKSPACE_RUST_CACHE=0 to disable sccache.
 
-    同じ OS・CPU の共有上限は 2 GiB。macOS arm64 で初期 1,876.45 MiB の同じ内容から
-    katana-acp-client のライブラリテストを空の出力先で各2回実行した。1/2/4/8 GiB の
-    全条件で2回目は139ヒット、8ミス。元のキャッシュを全て保持できた最小の設定を使う。
+    同じ OS・CPU の共有上限は 4 GiB。macOS arm64 で初期 1,876.45 MiB の同じ内容から
+    Chat UI のライブラリテストを2回実行すると 2 GiB でも初期ファイルは全件残った。
+    KDV の V8 契約検査を2回実行すると 2 GiB では86ファイルが失われ、4 GiB で全件残った。
+    ヒット数は同じ。両方で初期内容を保持できた最小の検証済み設定を採用した。
     作業内容やツールチェーンが変わったら追い出しと再コンパイルを再確認する。
     """
     if os.name != "posix":
