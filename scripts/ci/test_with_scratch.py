@@ -103,6 +103,64 @@ class ScratchTest(unittest.TestCase):
                     self.assertEqual("temporary", stream.read())
                     self.assertTrue(directory.is_dir())
 
+                    self.retry(env)
+                    self.assertTrue(directory.is_dir())
+                self.retry(env | {"CARGO_TARGET_DIR": str(directory / "target")})
+                self.assertTrue((directory / "generated").exists())
+                self.retry(env)
+                self.assertFalse(directory.exists())
+                self.retry(env)
+
+    def test_changed_marker_and_program_failure_are_preserved(self):
+        with tempfile.TemporaryDirectory() as parent:
+            env = os.environ.copy() | {"TMPDIR": parent}
+            code = WRITE_SCRATCH + "next(p.glob('.owner-*')).unlink(); sys.exit(17)"
+            result = subprocess.run(self.command(code), env=env, capture_output=True,
+                                    text=True, timeout=15)
+            self.assertEqual(17, result.returncode)
+            self.assertIn("ownership marker changed", result.stderr)
+            self.retry(env)
+            self.assertTrue((Path(result.stdout.strip()) / "generated").exists())
+
+    def retry(self, env):
+        subprocess.run(self.command("pass"), env=env, check=True, timeout=15)
+
+    def test_killed_parent_preserves_live_child_then_reclaims_once(self):
+        with tempfile.TemporaryDirectory() as parent:
+            env = os.environ.copy() | {"TMPDIR": parent}
+            with subprocess.Popen(self.command(WRITE_SCRATCH + "sys.stdin.readline()"), env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+                directory = Path(process.stdout.readline().strip())
+                process.kill()
+                process.wait(timeout=10)
+                self.retry(env)
+                self.assertTrue(directory.is_dir())
+                process.stdin.close()
+                self.assertEqual(process.stdout.read(), "")
+            self.retry(env)
+            self.assertFalse(directory.exists())
+            self.retry(env)
+
+    def test_changed_identity_and_symlink_are_not_reclaimed(self):
+        with tempfile.TemporaryDirectory() as parent:
+            env = os.environ.copy() | {"TMPDIR": parent}
+            with subprocess.Popen(self.command(WRITE_SCRATCH + "sys.stdin.readline()"), env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True) as process:
+                directory = Path(process.stdout.readline().strip())
+                moved = directory.rename(directory.with_name("moved"))
+                directory.symlink_to(moved, target_is_directory=True)
+                process.communicate(input="go", timeout=10)
+                self.assertNotEqual(process.returncode, 0)
+            self.retry(env)
+            self.assertTrue(directory.is_symlink())
+            directory.unlink()
+            directory.mkdir()
+            (directory / "unrelated").touch()
+            self.retry(env)
+            self.assertTrue((directory / "unrelated").exists())
+            self.assertTrue((moved / "generated").exists())
+
     @unittest.skipIf(sys.platform == "darwin", "macOS uses the system lsof path")
     def test_missing_lsof_retains_scratch(self):
         with tempfile.TemporaryDirectory() as parent:
