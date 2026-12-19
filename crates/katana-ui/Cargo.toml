@@ -30,6 +30,7 @@ tracing-subscriber.workspace = true
 rfd = "0.18"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 serde_json.workspace = true
+thiserror.workspace = true
 open = "5.4.5"
 resvg = { version = "0.51.0", default-features = true }
 ehttp = { version = "0.8.0", features = ["streaming"] }
@@ -46,7 +47,7 @@ unicode-segmentation = "1.14.0"
 unicode-normalization = "0.1.26"
 arboard = "3.7.0"
 uuid = { version = "1.29.3", features = ["v4"] }
-egui-file-dialog = "0.16.0"
+egui-file-dialog = "0.17.0"
 notify.workspace = true
 url.workspace = true
 skrifa = { version = "0.50.0", default-features = false, features = ["std"] }

@@ -2,135 +2,12 @@
 
 from pathlib import Path
 import re
-import tomllib
 import unittest
 
-
-def test_job_block(workflow):
-    match = re.search(r"(?ms)^  test:\n(.*?)(?=^  [A-Za-z][\w-]*:\n|\Z)", workflow)
-    if not match:
-        raise AssertionError("could not locate jobs.test block")
-    return match.group(1)
+from ci_build_contract import CiBuildContract, current_test_job, step_block
 
 
-def step_block(job, name):
-    pattern = rf"(?ms)^      - name: {re.escape(name)}\n(.*?)(?=^      - (?:name|uses):|\Z)"
-    match = re.search(pattern, job)
-    if not match:
-        raise AssertionError(f"could not locate test job step: {name}")
-    return match.group(1)
-
-
-class CiResourceContractTest(unittest.TestCase):
-    def test_screenshot_avoids_deprecated_egui_id_constructor(self):
-        source_dir = Path(__file__).resolve().parents[2] / "scripts/screenshot/src"
-        for source in source_dir.glob("*.rs"):
-            with self.subTest(source=source.name):
-                self.assertNotRegex(source.read_text(encoding="utf-8"), r"egui::Id::new\s*\(")
-
-    def test_screenshot_uses_same_file_dialog_patch_as_app(self):
-        root = Path(__file__).resolve().parents[2]
-        screenshot = root / "scripts/screenshot"
-        with (root / "Cargo.toml").open("rb") as manifest:
-            app_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
-        with (screenshot / "Cargo.toml").open("rb") as manifest:
-            screenshot_patch = tomllib.load(manifest)["patch"]["crates-io"]["egui-file-dialog"]["path"]
-        self.assertEqual((root / app_patch).resolve(), (screenshot / screenshot_patch).resolve())
-
-    def test_screenshot_and_metrics_use_app_egui_version(self):
-        root = Path(__file__).resolve().parents[2]
-        with (root / "Cargo.toml").open("rb") as manifest:
-            egui_version = tomllib.load(manifest)["workspace"]["dependencies"]["egui"]
-        for name in ("screenshot", "paint-metrics"):
-            with (root / "scripts" / name / "Cargo.toml").open("rb") as manifest:
-                self.assertEqual(tomllib.load(manifest)["dependencies"]["egui"], egui_version)
-        with (root / "scripts/screenshot/Cargo.toml").open("rb") as manifest:
-            screenshot_kittest = tomllib.load(manifest)["dependencies"]["egui_kittest"]["version"]
-        with (root / "crates/katana-ui/Cargo.toml").open("rb") as manifest:
-            app_kittest = tomllib.load(manifest)["dev-dependencies"]["egui_kittest"]["version"]
-        self.assertEqual(screenshot_kittest, app_kittest)
-
-    def test_patched_cursor_contracts_use_root_lock_and_ui_features(self):
-        job = current_test_job()
-        cache_tests = step_block(job, "Test patched custom cursor cache")
-        command = "cargo test --locked -p katana-ui -p egui-winit --lib cursor_cache::tests"
-        self.assertIn(f"run: python3 -B scripts/ci/isolated-test-config.py -- {command}", cache_tests)
-        self.assertNotIn("continue-on-error", cache_tests)
-        self.assertNotIn("--manifest-path", cache_tests)
-        tests_just = (Path(__file__).resolve().parents[2] / "just/tests.just").read_text(
-            encoding="utf-8"
-        )
-        self.assertRegex(tests_just, r"(?m)^test:.*\btest-custom-cursor-cache\b")
-        self.assertIn("test-custom-cursor-cache:", tests_just)
-        self.assertIn("-p katana-ui -p egui-winit --lib cursor_cache::tests", tests_just)
-
-    def test_patched_backend_contracts_use_root_lock_and_ui_features(self):
-        job = current_test_job()
-        cache_tests = step_block(job, "Test CommonMark cache contracts")
-        command = "cargo test --locked -p katana-ui -p egui_commonmark_backend --lib lazy_highlighting_tests"
-        self.assertIn(f"run: python3 -B scripts/ci/isolated-test-config.py -- {command}", cache_tests)
-        self.assertNotIn("continue-on-error", cache_tests)
-        self.assertNotIn("--manifest-path", cache_tests)
-        tests_just = (Path(__file__).resolve().parents[2] / "just/tests.just").read_text(
-            encoding="utf-8"
-        )
-        self.assertRegex(tests_just, r"(?m)^test:.*\btest-commonmark-backend\b")
-        self.assertIn("test-commonmark-backend:", tests_just)
-        self.assertIn("-p katana-ui -p egui_commonmark_backend --lib lazy_highlighting_tests", tests_just)
-
-    def test_original_failure_sample_is_opt_in_and_cannot_replace_failure(self):
-        job = current_test_job()
-        tests = step_block(job, "Run tests")
-        self.assertIn("KATANA_HTML_FAILURE_SAMPLE: ${{ runner.os == 'macOS' && '1' || '0' }}", tests)
-        self.assertNotIn("DEBUG", tests)
-        self.assertNotIn("continue-on-error", tests)
-        upload = step_block(job, "Upload original HTML failure sample (macOS)")
-        self.assertIn("failure()", upload)
-        self.assertIn("steps.workspace_tests.outcome == 'failure'", upload)
-        self.assertIn("runner.os == 'macOS'", upload)
-        self.assertIn("path: target/html-startup-failures", upload)
-        self.assertNotIn("cargo test", upload)
-
-    def test_html_failure_trace_preserves_the_original_gate(self):
-        job = current_test_job()
-        tests = step_block(job, "Run tests")
-        self.assertIn("id: workspace_tests", tests)
-        self.assertNotIn("continue-on-error", tests)
-        self.assertNotIn("DEBUG", tests)
-        diagnostic = step_block(job, "Trace failed HTML startup (macOS)")
-        self.assertIn("failure()", diagnostic)
-        self.assertIn("steps.workspace_tests.outcome == 'failure'", diagnostic)
-        self.assertIn("runner.os == 'macOS'", diagnostic)
-        self.assertIn("DEBUG: 'true'", diagnostic)
-        self.assertIn("scripts/ci/with-office-test-worker.sh", diagnostic)
-        self.assertIn("cargo test --locked -p katana-ui --lib", diagnostic)
-        self.assertIn(
-            "app::action::html_navigation::tests::"
-            "file_navigation_to_an_open_dirty_target_preserves_target_state",
-            diagnostic,
-        )
-        self.assertIn("-- --exact --nocapture", diagnostic)
-        self.assertNotIn("continue-on-error", diagnostic)
-        self.assertLess(job.index("- name: Run tests"), job.index("- name: Trace failed HTML startup (macOS)"))
-
-    def test_test_concurrency_is_bounded_without_skipping_tests(self):
-        root = Path(__file__).resolve().parents[2]
-        justfile = (root / "Justfile").read_text(encoding="utf-8")
-        self.assertIn(
-            'export RUST_TEST_THREADS := env_var_or_default("RUST_TEST_THREADS", JOBS)',
-            justfile,
-        )
-        recipes = (root / "just/tests.just").read_text(encoding="utf-8")
-        match = re.search(r"(?m)^check-linux:([^\n]*)\n", recipes)
-        self.assertIsNotNone(match, "Linux validation recipe must exist")
-        prerequisites = match.group(1).split()
-        self.assertIn("check-linux-office-worker-contract", prerequisites)
-        self.assertIn("check-docker-volume-lifecycle", prerequisites)
-        linux = recipes[match.end():].split("\n\n", 1)[0]
-        self.assertIn('-e RUST_TEST_THREADS="{{RUST_TEST_THREADS}}"', linux)
-        self.assertIn("cargo test --locked -q --workspace", linux)
-        self.assertRegex(current_test_job(), r"(?m)^      RUST_TEST_THREADS: 2$")
-
+class CiResourceContractTest(CiBuildContract, unittest.TestCase):
     def test_local_gates_keep_ci_symbol_only_profile_defaults(self):
         justfile = (Path(__file__).resolve().parents[2] / "Justfile").read_text(
             encoding="utf-8"
@@ -296,11 +173,6 @@ class CiResourceContractTest(unittest.TestCase):
         coverage = step_block(job, "Run coverage")
         self.assertIn("runner.os == 'macOS'", coverage)
         self.assertIn("JOBS=1 just coverage", coverage)
-
-
-def current_test_job():
-    path = Path(__file__).resolve().parents[2] / ".github/workflows/test-and-build.yml"
-    return test_job_block(path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
