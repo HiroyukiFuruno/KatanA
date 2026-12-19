@@ -69,7 +69,7 @@ mathjax_svg = "3.2.0"
 xml = "1.4"
 xmltree = "0.12"
 include_dir = "0.7.4"
-notify = "9.0.0"
+notify = "9.0.1"
 url = "2.5"
 
 [patch.crates-io]
