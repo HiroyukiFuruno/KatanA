@@ -48,39 +48,46 @@ impl UpdateInstallerOps {
     }
 
     pub fn execute_relauncher(prep: UpdatePreparation) -> anyhow::Result<()> {
-        #[cfg(target_os = "windows")]
-        {
-            let parent_pid = std::process::id().to_string();
-            crate::system::ProcessService::create_command("powershell")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    prep.script_path.to_str().unwrap_or(""),
-                    &parent_pid,
-                ])
-                /* WHY: The GUI parent has no console; inheriting stdio would give PowerShell
-                 * INVALID_HANDLE values.  Explicitly detach to null for stable behaviour. */
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()?;
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            crate::system::ProcessService::create_command(prep.script_path.to_str().unwrap_or(""))
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()?;
-        }
+        spawn_relauncher(&prep)?;
         /* WHY: 起動に失敗した場合は通常のdropで一時ファイルを削除する。 */
         let _temp_path = prep.temp_dir.keep();
         std::process::exit(0);
     }
+}
 
+fn spawn_relauncher(prep: &UpdatePreparation) -> anyhow::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        let parent_pid = std::process::id().to_string();
+        crate::system::ProcessService::create_command("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                prep.script_path.to_str().unwrap_or(""),
+                &parent_pid,
+            ])
+            /* WHY: The GUI parent has no console; inheriting stdio would give PowerShell
+             * INVALID_HANDLE values.  Explicitly detach to null for stable behaviour. */
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        crate::system::ProcessService::create_command(prep.script_path.to_str().unwrap_or(""))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+    }
+    Ok(())
+}
+
+impl UpdateInstallerOps {
     pub fn generate_relauncher_script(
         extracted_app: &Path,
         target_app: &Path,

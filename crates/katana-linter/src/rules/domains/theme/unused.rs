@@ -21,23 +21,36 @@ impl UnusedThemeColorOps {
         extractor.visit_file(&types_ast);
 
         let (general_access, settings_access) = Self::scan_ui_files(workspace_root);
-        let mut violations = Vec::new();
+        Self::check_properties(
+            extractor.properties,
+            &types_rs_path,
+            &general_access,
+            &settings_access,
+        )
+    }
 
-        for (prop_name, line, col) in extractor.properties {
+    fn check_properties(
+        properties: Vec<(String, usize, usize)>,
+        types_path: &Path,
+        general_access: &FieldAccessVisitor,
+        settings_access: &FieldAccessVisitor,
+    ) -> Vec<Violation> {
+        let mut violations = Vec::new();
+        for (name, line, col) in properties {
             Self::check_unused_property(
-                &prop_name,
+                &name,
                 line,
                 col,
-                &types_rs_path,
-                &general_access,
+                types_path,
+                general_access,
                 &mut violations,
             );
             Self::check_unexposed_property(
-                &prop_name,
+                &name,
                 line,
                 col,
-                &types_rs_path,
-                &settings_access,
+                types_path,
+                settings_access,
                 &mut violations,
             );
         }

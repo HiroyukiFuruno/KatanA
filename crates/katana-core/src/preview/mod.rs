@@ -19,24 +19,7 @@ impl PreviewFlattenOps {
         let mut fence_indent = 0;
 
         for line in source.lines() {
-            if in_indented_fence {
-                let stripped = strip_leading_spaces(line, fence_indent);
-                if stripped.trim_start().starts_with("```") {
-                    result.push_str(stripped.trim_start());
-                    in_indented_fence = false;
-                } else {
-                    result.push_str(stripped);
-                }
-            } else {
-                let indent = count_leading_spaces(line);
-                if indent >= 2 && line.trim_start().starts_with("```") {
-                    in_indented_fence = true;
-                    fence_indent = indent;
-                    result.push_str(line.trim_start());
-                } else {
-                    result.push_str(line);
-                }
-            }
+            flatten_line(line, &mut result, &mut in_indented_fence, &mut fence_indent);
             result.push('\n');
         }
 
@@ -44,6 +27,27 @@ impl PreviewFlattenOps {
             result.pop();
         }
         result
+    }
+}
+
+fn flatten_line(line: &str, result: &mut String, in_fence: &mut bool, fence_indent: &mut usize) {
+    if *in_fence {
+        let stripped = strip_leading_spaces(line, *fence_indent);
+        if stripped.trim_start().starts_with("```") {
+            result.push_str(stripped.trim_start());
+            *in_fence = false;
+        } else {
+            result.push_str(stripped);
+        }
+        return;
+    }
+    let indent = count_leading_spaces(line);
+    if indent >= 2 && line.trim_start().starts_with("```") {
+        *in_fence = true;
+        *fence_indent = indent;
+        result.push_str(line.trim_start());
+    } else {
+        result.push_str(line);
     }
 }
 

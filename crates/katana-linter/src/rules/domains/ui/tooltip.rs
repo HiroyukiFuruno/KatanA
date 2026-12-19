@@ -1,5 +1,5 @@
 use crate::Violation;
-use crate::utils::{collect_rs_files, LinterParserOps};
+use crate::utils::{LinterParserOps, collect_rs_files};
 use quote::quote;
 use std::path::Path;
 use syn::spanned::Spanned;
@@ -21,45 +21,43 @@ struct TooltipVisitor<'a> {
 impl<'a, 'ast> Visit<'ast> for TooltipVisitor<'a> {
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
         let method_name = node.method.to_string();
-
-        /* WHY: eframe/egui pattern is: ui.button(...).on_hover_text(...)
-           In AST, on_hover_text is the OUTER call, and button is the RECEIVER. */
-
-        let is_tooltip_method = matches!(
-            method_name.as_str(),
-            "on_hover_text" | "on_hover_ui" | "on_disabled_hover_text" | "on_hover_text_at"
-        );
-
         let old_in_chain = self.in_tooltip_chain;
-        if is_tooltip_method {
-            self.in_tooltip_chain = true;
-        }
+        self.in_tooltip_chain |= Self::is_tooltip_method(&method_name);
+        self.visit_call_children(node);
+        self.in_tooltip_chain = old_in_chain;
+        self.record_missing_tooltip(node, &method_name);
+    }
 
+    fn is_tooltip_method(method: &str) -> bool {
+        matches!(
+            method,
+            "on_hover_text" | "on_hover_ui" | "on_disabled_hover_text" | "on_hover_text_at"
+        )
+    }
+
+    fn visit_call_children(&mut self, node: &'ast syn::ExprMethodCall) {
         visit::visit_expr(self, &node.receiver);
-
         for arg in &node.args {
             visit::visit_expr(self, arg);
         }
+    }
 
-        self.in_tooltip_chain = old_in_chain;
-
-        if matches!(
-            method_name.as_str(),
-            "button" | "menu_image_button" | "image_button"
-        ) && !self.in_tooltip_chain
-            && is_using_icon(node)
+    fn record_missing_tooltip(&mut self, node: &'ast syn::ExprMethodCall, method: &str) {
+        if !matches!(method, "button" | "menu_image_button" | "image_button")
+            || self.in_tooltip_chain
+            || !is_using_icon(node)
         {
-            let (line, col) = LinterParserOps::span_location(node.span());
-            self.violations.push(Violation {
-                file: self.file_path.to_path_buf(),
-                line,
-                column: col,
-                message: format!(
-                    "Missing tooltip for icon button `{}`. Toolbar buttons must provide `on_hover_text(...)` for accessibility.",
-                    method_name
-                ),
-            });
+            return;
         }
+        let (line, col) = LinterParserOps::span_location(node.span());
+        self.violations.push(Violation {
+            file: self.file_path.to_path_buf(),
+            line,
+            column: col,
+            message: format!(
+                "Missing tooltip for icon button `{method}`. Toolbar buttons must provide `on_hover_text(...)` for accessibility."
+            ),
+        });
     }
 }
 
@@ -70,7 +68,7 @@ impl TooltipOps {
         let views_dir = workspace_root.join("crates/katana-ui/src/views");
         let files = collect_rs_files(&views_dir);
         let mut violations = Vec::new();
-    
+
         for file in files {
             let Ok(ast) = LinterParserOps::parse_file(&file) else {
                 continue;
@@ -83,7 +81,7 @@ impl TooltipOps {
             visitor.visit_file(&ast);
             violations.extend(visitor.violations);
         }
-    
+
         violations
     }
 }

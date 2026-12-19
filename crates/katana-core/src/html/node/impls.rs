@@ -76,51 +76,63 @@ impl HtmlNode {
     pub fn render_to_html(nodes: &[HtmlNode]) -> String {
         let mut html = String::new();
         for node in nodes {
-            match node {
-                Self::Text(text) => html.push_str(text),
-                Self::LineBreak => html.push_str("<br>"),
-                Self::Image { src, alt } => {
-                    html.push_str(&format!(r#"<img src="{src}" alt="{alt}">"#));
-                }
-                Self::Link { target, children } => {
-                    let href = target.href();
-                    let opening = format!(r#"<a href="{href}">"#);
-                    Self::append_wrapped_html(&mut html, &opening, children, "</a>");
-                }
-                Self::Heading {
-                    level,
-                    align,
-                    children,
-                } => {
-                    let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
-                    let opening = format!("<h{level}{align_attr}>");
-                    let closing = format!("</h{level}>");
-                    Self::append_wrapped_html(&mut html, &opening, children, &closing);
-                }
-                Self::Paragraph { align, children } => {
-                    let align_attr = align.map(TextAlign::html_attribute).unwrap_or("");
-                    let opening = format!("<p{align_attr}>");
-                    Self::append_wrapped_html(&mut html, &opening, children, "</p>");
-                }
-                Self::Details { summary, children } => {
-                    html.push_str("<details><summary>");
-                    html.push_str(&Self::render_to_html(summary));
-                    html.push_str("</summary>");
-                    html.push_str(&Self::render_to_html(children));
-                    html.push_str("</details>");
-                }
-                Self::Table { headers, rows } => {
-                    Self::render_table_html(headers, rows, &mut html);
-                }
-                Self::Emphasis(children) => {
-                    Self::append_wrapped_html(&mut html, "<em>", children, "</em>");
-                }
-                Self::Strong(children) => {
-                    Self::append_wrapped_html(&mut html, "<strong>", children, "</strong>");
-                }
-            }
+            Self::render_node_html(node, &mut html);
         }
         html
+    }
+
+    fn render_node_html(node: &Self, html: &mut String) {
+        match node {
+            Self::Text(text) => html.push_str(text),
+            Self::LineBreak => html.push_str("<br>"),
+            Self::Image { src, alt } => html.push_str(&format!(r#"<img src="{src}" alt="{alt}">"#)),
+            Self::Link { .. }
+            | Self::Heading { .. }
+            | Self::Paragraph { .. }
+            | Self::Details { .. } => Self::render_container_html(node, html),
+            Self::Table { headers, rows } => Self::render_table_html(headers, rows, html),
+            Self::Emphasis(children) => Self::append_wrapped_html(html, "<em>", children, "</em>"),
+            Self::Strong(children) => {
+                Self::append_wrapped_html(html, "<strong>", children, "</strong>")
+            }
+        }
+    }
+
+    fn render_container_html(node: &Self, html: &mut String) {
+        match node {
+            Self::Link { target, children } => {
+                let opening = format!(r#"<a href="{}">"#, target.href());
+                Self::append_wrapped_html(html, &opening, children, "</a>");
+            }
+            Self::Heading {
+                level,
+                align,
+                children,
+            } => {
+                let opening = format!(
+                    "<h{}{}>",
+                    level,
+                    align.map(TextAlign::html_attribute).unwrap_or("")
+                );
+                Self::append_wrapped_html(html, &opening, children, &format!("</h{level}>"));
+            }
+            Self::Paragraph { align, children } => {
+                let opening = format!("<p{}>", align.map(TextAlign::html_attribute).unwrap_or(""));
+                Self::append_wrapped_html(html, &opening, children, "</p>");
+            }
+            Self::Details { summary, children } => {
+                Self::render_details_html(summary, children, html);
+            }
+            _ => unreachable!("container renderer called for inline node"),
+        }
+    }
+
+    fn render_details_html(summary: &[Self], children: &[Self], html: &mut String) {
+        html.push_str("<details><summary>");
+        html.push_str(&Self::render_to_html(summary));
+        html.push_str("</summary>");
+        html.push_str(&Self::render_to_html(children));
+        html.push_str("</details>");
     }
 
     fn append_wrapped_html(html: &mut String, opening: &str, children: &[HtmlNode], closing: &str) {
@@ -160,232 +172,6 @@ impl HtmlNode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn text_is_inline() {
-        let node = HtmlNode::Text("hello".into());
-        assert_eq!(node.display_mode(), DisplayMode::Inline);
-        assert!(node.is_inline());
-        assert!(!node.is_block());
-    }
-
-    #[test]
-    fn image_is_inline() {
-        let node = HtmlNode::Image {
-            src: "icon.png".into(),
-            alt: "icon".into(),
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Inline);
-    }
-
-    #[test]
-    fn link_is_inline() {
-        let node = HtmlNode::Link {
-            target: LinkTarget::External("https://example.com".into()),
-            children: vec![HtmlNode::Text("click".into())],
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Inline);
-    }
-
-    #[test]
-    fn linebreak_is_inline() {
-        assert_eq!(HtmlNode::LineBreak.display_mode(), DisplayMode::Inline);
-    }
-
-    #[test]
-    fn emphasis_is_inline() {
-        let node = HtmlNode::Emphasis(vec![HtmlNode::Text("em".into())]);
-        assert_eq!(node.display_mode(), DisplayMode::Inline);
-    }
-
-    #[test]
-    fn strong_is_inline() {
-        let node = HtmlNode::Strong(vec![HtmlNode::Text("bold".into())]);
-        assert_eq!(node.display_mode(), DisplayMode::Inline);
-    }
-
-    #[test]
-    fn heading_is_block() {
-        let node = HtmlNode::Heading {
-            level: 1,
-            align: None,
-            children: vec![HtmlNode::Text("title".into())],
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Block);
-        assert!(node.is_block());
-        assert!(!node.is_inline());
-    }
-
-    #[test]
-    fn paragraph_is_block() {
-        let node = HtmlNode::Paragraph {
-            align: None,
-            children: vec![HtmlNode::Text("text".into())],
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Block);
-    }
-
-    #[test]
-    fn details_is_block() {
-        let node = HtmlNode::Details {
-            summary: vec![HtmlNode::Text("more".into())],
-            children: vec![HtmlNode::Text("body".into())],
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Block);
-    }
-
-    #[test]
-    fn table_is_block() {
-        let node = HtmlNode::Table {
-            headers: vec![vec![HtmlNode::Text("name".into())]],
-            rows: vec![vec![vec![HtmlNode::Text("katana".into())]]],
-        };
-        assert_eq!(node.display_mode(), DisplayMode::Block);
-    }
-
-    #[test]
-    fn aligned_headings_and_paragraphs_use_the_same_attribute() {
-        for (align, attribute) in [
-            (None, ""),
-            (Some(TextAlign::Left), " align=\"left\""),
-            (Some(TextAlign::Center), " align=\"center\""),
-            (Some(TextAlign::Right), " align=\"right\""),
-        ] {
-            let nodes = vec![
-                HtmlNode::Heading {
-                    level: 2,
-                    align,
-                    children: vec![HtmlNode::Text("title".into())],
-                },
-                HtmlNode::Paragraph {
-                    align,
-                    children: vec![HtmlNode::Text("body".into())],
-                },
-            ];
-            assert_eq!(
-                HtmlNode::render_to_html(&nodes),
-                format!("<h2{attribute}>title</h2><p{attribute}>body</p>")
-            );
-        }
-    }
-
-    #[test]
-    fn links_render_external_internal_and_anchor_targets() {
-        for (target, expected) in [
-            (
-                LinkTarget::External("https://example.com".into()),
-                "https://example.com",
-            ),
-            (
-                LinkTarget::InternalFile(PathBuf::from("document.md")),
-                "document.md",
-            ),
-            (LinkTarget::Anchor("section".into()), "#section"),
-        ] {
-            let nodes = [HtmlNode::Link {
-                target,
-                children: vec![HtmlNode::Text("link".into())],
-            }];
-            assert_eq!(
-                HtmlNode::render_to_html(&nodes),
-                format!("<a href=\"{expected}\">link</a>")
-            );
-        }
-    }
-
-    #[test]
-    fn render_details_to_html() {
-        let nodes = vec![HtmlNode::Details {
-            summary: vec![HtmlNode::Text("more".into())],
-            children: vec![HtmlNode::Paragraph {
-                align: None,
-                children: vec![HtmlNode::Text("body".into())],
-            }],
-        }];
-
-        assert_eq!(
-            HtmlNode::render_to_html(&nodes),
-            "<details><summary>more</summary><p>body</p></details>"
-        );
-    }
-
-    #[test]
-    fn render_table_to_html() {
-        let nodes = vec![HtmlNode::Table {
-            headers: vec![vec![HtmlNode::Text("Name".into())]],
-            rows: vec![vec![vec![HtmlNode::Text("KatanA".into())]]],
-        }];
-
-        assert_eq!(
-            HtmlNode::render_to_html(&nodes),
-            "<table><thead><tr><th>Name</th></tr></thead><tbody><tr><td>KatanA</td></tr></tbody></table>"
-        );
-    }
-
-    #[test]
-    fn tooltip_text_external() {
-        let target = LinkTarget::External("https://example.com".into());
-        assert_eq!(target.tooltip_text(), "https://example.com");
-    }
-
-    #[test]
-    fn tooltip_text_internal() {
-        let target = LinkTarget::InternalFile(PathBuf::from("/path/to/file.md"));
-        assert_eq!(target.tooltip_text(), "/path/to/file.md");
-    }
-
-    #[test]
-    fn tooltip_text_anchor() {
-        let target = LinkTarget::Anchor("section-2".into());
-        assert_eq!(target.tooltip_text(), "#section-2");
-    }
-
-    #[test]
-    fn resolve_external_https() {
-        let target = LinkTarget::resolve("https://github.com/org/repo", Path::new("/project"));
-        assert_eq!(
-            target,
-            LinkTarget::External("https://github.com/org/repo".into())
-        );
-        assert_eq!(
-            target.default_action(),
-            LinkAction::OpenInBrowser("https://github.com/org/repo".into())
-        );
-    }
-
-    #[test]
-    fn resolve_external_http() {
-        let target = LinkTarget::resolve("http://example.com", Path::new("/project"));
-        assert_eq!(target, LinkTarget::External("http://example.com".into()));
-        assert_eq!(
-            target.default_action(),
-            LinkAction::OpenInBrowser("http://example.com".into())
-        );
-    }
-
-    #[test]
-    fn resolve_internal_file() {
-        let target = LinkTarget::resolve("README.ja.md", Path::new("/project"));
-        assert_eq!(
-            target,
-            LinkTarget::InternalFile(PathBuf::from("/project/README.ja.md"))
-        );
-        assert_eq!(
-            target.default_action(),
-            LinkAction::NavigateCurrentTab(PathBuf::from("/project/README.ja.md"))
-        );
-    }
-
-    #[test]
-    fn resolve_anchor() {
-        let target = LinkTarget::resolve("#installation", Path::new("/project"));
-        assert_eq!(target, LinkTarget::Anchor("installation".into()));
-        assert_eq!(
-            target.default_action(),
-            LinkAction::NavigateCurrentTab(PathBuf::from("#installation"))
-        );
-    }
-}
+mod classification_tests;
+#[cfg(test)]
+mod render_tests;
