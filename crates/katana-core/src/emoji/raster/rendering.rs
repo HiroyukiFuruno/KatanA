@@ -5,7 +5,7 @@ use super::constants::*;
 #[cfg(target_os = "macos")]
 use resvg::{render, usvg};
 #[cfg(target_os = "macos")]
-use std::sync::{Arc, OnceLock};
+use std::sync::LazyLock;
 #[cfg(target_os = "macos")]
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
@@ -38,25 +38,16 @@ impl EmojiRenderingOps {
             escaped = escaped,
         );
 
-        let opts = usvg::Options {
-            fontdb: emoji_font_db(),
-            ..usvg::Options::default()
+        static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..Default::default()
         };
-        let tree = usvg::Tree::from_str(&svg, &opts).ok()?;
+        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), &resolvers).ok()?;
         let mut pixmap = Pixmap::new(canvas_size, canvas_size)?;
         render(&tree, Transform::identity(), &mut pixmap.as_mut());
         crop_non_transparent(&pixmap)?.encode_png().ok()
     }
-}
-
-#[cfg(target_os = "macos")]
-fn emoji_font_db() -> Arc<usvg::fontdb::Database> {
-    static FONT_DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    Arc::clone(FONT_DB.get_or_init(|| {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        Arc::new(db)
-    }))
 }
 
 #[cfg(target_os = "macos")]

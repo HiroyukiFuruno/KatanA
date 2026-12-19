@@ -78,22 +78,8 @@ impl FrameStrokeVisitor {
         let mut expr = &*node.receiver;
         loop {
             match expr {
-                syn::Expr::MethodCall(inner) => {
-                    let name = inner.method.to_string();
-                    /* WHY: These are the chainable Frame builder methods — keep walking up. */
-                    if matches!(
-                        name.as_str(),
-                        "fill"
-                            | "inner_margin"
-                            | "outer_margin"
-                            | "corner_radius"
-                            | "rounding"
-                            | "shadow"
-                    ) {
-                        expr = &inner.receiver;
-                        continue;
-                    }
-                    return false;
+                syn::Expr::MethodCall(inner) if Self::is_builder_method(&inner.method) => {
+                    expr = &inner.receiver;
                 }
                 syn::Expr::Path(path) => {
                     return Self::path_contains_frame(&path.path);
@@ -117,6 +103,13 @@ impl FrameStrokeVisitor {
                 _ => return false,
             }
         }
+    }
+
+    fn is_builder_method(method: &syn::Ident) -> bool {
+        matches!(
+            method.to_string().as_str(),
+            "fill" | "inner_margin" | "outer_margin" | "corner_radius" | "rounding" | "shadow"
+        )
     }
 
     fn path_contains_frame(path: &syn::Path) -> bool {

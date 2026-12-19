@@ -31,21 +31,21 @@ rfd = "0.18"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 serde_json.workspace = true
 open = "5.4.5"
-resvg = { version = "0.50.0", default-features = true }
+resvg = { version = "0.51.0", default-features = true }
 ehttp = { version = "0.8.0", features = ["streaming"] }
 dirs = "7.0.0"
 sha2 = "0.11"
-regex = "1.13.1"
-jiff = "1.1.0"
+regex = "1.13.2"
+jiff = "1.1.1"
 tempfile = "3"
 pulldown-cmark = "0.13"
 base64 = "0.23.1"
 caseless = "0.2.2"
 mathjax_svg.workspace = true
-unicode-segmentation = "1.13.3"
+unicode-segmentation = "1.14.0"
 unicode-normalization = "0.1.26"
 arboard = "3.7.0"
-uuid = { version = "1.29.0", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 egui-file-dialog = "0.16.0"
 notify.workspace = true
 url.workspace = true
@@ -56,7 +56,7 @@ write-fonts = { version = "0.56.0", default-features = false }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 cc = "1"
