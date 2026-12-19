@@ -1,3 +1,9 @@
+# 作業ブランチとレビュー
+
+- 作業は `release/*` で行う。リリースの手順は [.agents/workflows/impl-release.md](.agents/workflows/impl-release.md) に従う。
+- PR は `gh pr create --draft` で作成し、Draft のまま `@codex review` と自己レビューを行う。指摘を修正・検証し、各スレッドに返信して解決する。最新 HEAD で P0/P1 と未対応指摘がゼロになってから Ready にし、必須チェック成功後にマージする。
+- リモートブランチの削除は明示依頼がある場合に限る。旧手順のブランチ作成・自動削除例よりこの方針を優先する。
+
 # 一時ファイルの管理
 
 - 検査・診断で再生成できる作業ファイルは、原則として `just with-scratch <command>` で実行し、コマンドから `KATANA_SCRATCH_DIR` を使う。必要な成果物や証跡は終了前に作業領域の外へ保存する。
