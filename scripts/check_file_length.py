@@ -1,5 +1,7 @@
 """変更した実装だけを対象に、改行なしの最終行を含めて物理行数を数える。"""
 from pathlib import Path
+from hashlib import sha256
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +30,14 @@ def paths(base):
     return git("diff", base, "HEAD", "--name-only", "--no-renames", "-z", "--diff-filter=AMT", "--")
 
 
+def approved_library(name, data):
+    if not name.startswith("vendor/"):
+        return False
+    approvals = Path(__file__).parent / "ci/external-library-lines.json"
+    pinned = json.loads(approvals.read_text(encoding="utf-8"))["sha256"]
+    return pinned.get(name) == sha256(data).hexdigest()
+
+
 def check(base):
     failures = []
     for name in os.fsdecode(paths(base)).split("\0"):
@@ -43,7 +53,7 @@ def check(base):
             revision = "" if base == "--staged" else "HEAD"
             data = git("cat-file", "blob", f"{revision}:{name}")
         count = len(data.splitlines())
-        if count > LIMIT:
+        if count > LIMIT and not approved_library(name, data):
             failures.append(f"{name}: {count} > {LIMIT}")
     for failure in failures:
         print(failure, file=sys.stderr)

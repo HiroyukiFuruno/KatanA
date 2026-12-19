@@ -1,0 +1,28 @@
+{
+  "approval": "2026-12-19 ユーザー承認「外部ライブラリは例外対象としてよいよ」「逆に手を入れるべきではない」",
+  "reason": "行数調整のために同梱ライブラリのソースを改変しない。既存の外部ファイルの同一内容に限り適用。追加・変更された実装は通常通り検査する。",
+  "baseline": "b0f8adde9fdc977c39655b97c50546025f1a6982",
+  "sha256": {
+    "vendor/egui-file-dialog/src/config/mod.rs": "32b4b384cf876497beb6a8ba4883d3ea6f457db0f3bebfe50a2b0dc6e17b4600",
+    "vendor/egui-file-dialog/src/create_directory_dialog.rs": "06389a24075390619110cf8bd5d245ae3c9b5cf14581d1a623ce09e9d1b539f2",
+    "vendor/egui-file-dialog/src/data/directory_content.rs": "97bdba371766fad02c1c682ebba288bda0927fdd263bea53c438c4d0b9658938",
+    "vendor/egui-file-dialog/src/data/disks.rs": "e2496a518c5225abac73b2f7b2996fe4cc348722e74816627f1240ced82b426c",
+    "vendor/egui-file-dialog/src/file_dialog.rs": "75a9a5acf2b5b337007b4a41efc4b2ad95458ad41c1c1414f2daccfc115436f3",
+    "vendor/egui-file-dialog/src/information_panel.rs": "2e41e16afc70a10703bf4275144ad326dd86bc76b10a8821aa8586e18a014f69",
+    "vendor/egui-file-dialog/src/lib.rs": "813ab00900b5967c132ca56619fb6eafc2bba719e2e8b0115c5677a9c5c50073",
+    "vendor/egui-wgpu/src/capture.rs": "b352506968a3d688916fb901cc889d87cdbbb54575e8a8f8c3e2145a2298765b",
+    "vendor/egui-wgpu/src/lib.rs": "91cdd2d78b4a6b4fd9f6fccd1414a0c1fed8972660a0df2c8ef0bf73077f2b7c",
+    "vendor/egui-wgpu/src/renderer.rs": "925e357da29be9344ca13495b90263d2d935c08022ec82a639b8ccbf2329fd4b",
+    "vendor/egui-wgpu/src/setup.rs": "c438389fc2b4e8a4d5dfe2eef57c76caed3cb2c199f9f15d7f80b105cf4246bf",
+    "vendor/egui-wgpu/src/winit.rs": "d5de9816ce4c302e70fda3aa04e67523e6866fe12d7d1b0191a49ecc7982a32f",
+    "vendor/egui-winit/src/clipboard.rs": "9741ebb1f41c5cb9c68fc5add80ab8323045e1253373d8ea51ad8210f32913f7",
+    "vendor/egui-winit/src/lib.rs": "87c94a9a43c974ff277f09128f11e9985c494b09e09d61d01698eeaf7b0dbf9d",
+    "vendor/egui-winit/src/window_settings.rs": "c36e624499b9f13ccdb0a898f4e3485f9ac644c6f1da41148a5c1b98d46c64be",
+    "vendor/egui_commonmark_upstream/egui_commonmark/src/lib.rs": "3471e7402debdec09e744d58328d36f9351f9a51f103232063eb5abec44bea09",
+    "vendor/egui_commonmark_upstream/egui_commonmark/src/parsers/pulldown.rs": "34f3269e42b2b25d542add3f34d463e501fbc1346d11babe5f4c1b078a5d366d",
+    "vendor/egui_commonmark_upstream/egui_commonmark_backend/src/elements.rs": "fefac87a09c7386d2adef78ad5600c4bfce32d5a8958ad8eab2614a043f2d12d",
+    "vendor/egui_commonmark_upstream/egui_commonmark_backend/src/misc.rs": "a664dbc11769bb16043361d18d59a427a5c535ede6bf619daa52f2338f8ea9e6",
+    "vendor/egui_commonmark_upstream/egui_commonmark_macros/src/generator.rs": "c33da8f92343a71649f26a596166596ef12422c4d475b559c9bd11055b0e4b8a",
+    "vendor/egui_commonmark_upstream/egui_commonmark_macros/src/lib.rs": "f420503b942134c48705e4d10a47a89ba8a6a999dddcd04af3962d42feb9b61a"
+  }
+}
