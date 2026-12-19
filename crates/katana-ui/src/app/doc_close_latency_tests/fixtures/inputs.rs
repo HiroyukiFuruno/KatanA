@@ -32,32 +32,16 @@ pub(in crate::app::doc_close_latency_tests) fn fixtures(directory: &Path) -> Vec
         &html_source.join("linked-panel.html"),
         &html_directory.join("linked-panel.html"),
     );
-    let docx = office_directory.join("representative.docx");
-    let xlsx = office_directory.join("representative.xlsx");
-    let pptx = office_directory.join("representative.pptx");
-    for (source, destination) in [
-        ("representative.docx", &docx),
-        ("representative.xlsx", &xlsx),
-        ("representative.pptx", &pptx),
-    ] {
-        copy_fixture(&office_source.join(source), destination);
+
+    let mut cases = vec![Fixture {
+        kind: "html",
+        path: html,
+    }];
+    for kind in ["docx", "xlsx", "pptx"] {
+        let name = format!("representative.{kind}");
+        let path = office_directory.join(&name);
+        copy_fixture(&office_source.join(name), &path);
+        cases.push(Fixture { kind, path });
     }
-    vec![
-        Fixture {
-            kind: "html",
-            path: html,
-        },
-        Fixture {
-            kind: "docx",
-            path: docx,
-        },
-        Fixture {
-            kind: "xlsx",
-            path: xlsx,
-        },
-        Fixture {
-            kind: "pptx",
-            path: pptx,
-        },
-    ]
+    cases
 }

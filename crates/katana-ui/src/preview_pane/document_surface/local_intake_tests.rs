@@ -37,12 +37,8 @@ fn html_update_discards_a_pending_document_intake() {
 }
 
 #[cfg(unix)]
-#[test]
-fn blocked_file_read_does_not_block_ui_and_cancelled_result_cannot_replace_html() {
-    use std::io::Write;
-
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("blocked.pdf");
+fn blocked_pdf(directory: &std::path::Path) -> std::path::PathBuf {
+    let path = directory.join("blocked.pdf");
     assert!(
         std::process::Command::new("mkfifo")
             .arg(&path)
@@ -50,10 +46,11 @@ fn blocked_file_read_does_not_block_ui_and_cancelled_result_cannot_replace_html(
             .unwrap()
             .success()
     );
-    let context = eframe::egui::Context::default();
-    let mut pane = PreviewPane::default();
-    pane.full_render_document_path(&path, false);
-    pane.poll_document_intake(&context);
+    path
+}
+#[cfg(unix)]
+fn assert_pending_frame(pane: &mut PreviewPane, context: &eframe::egui::Context) {
+    pane.poll_document_intake(context);
     assert!(
         pane.document_intake.is_some(),
         "FIFO intake was not pending: document_failure={:?}, idle={:?}",
@@ -67,6 +64,18 @@ fn blocked_file_read_does_not_block_ui_and_cancelled_result_cannot_replace_html(
     frame.textures_delta.clear();
     assert!(pane.document_surface.is_none());
     assert!(pane.document_intake.is_some());
+}
+#[cfg(unix)]
+#[test]
+fn blocked_file_read_does_not_block_ui_and_cancelled_result_cannot_replace_html() {
+    use std::io::Write;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = blocked_pdf(directory.path());
+    let context = eframe::egui::Context::default();
+    let mut pane = PreviewPane::default();
+    pane.full_render_document_path(&path, false);
+    assert_pending_frame(&mut pane, &context);
     let cancelled = pane.document_intake.take().unwrap();
     pane.full_render_html_document(
         "<p>new page</p>",
@@ -99,6 +108,32 @@ fn finish_intake(pane: &mut PreviewPane, context: &eframe::egui::Context) {
     assert!(pane.document_failure.is_none());
 }
 
+fn assert_unchanged(
+    pane: &mut PreviewPane,
+    path: &std::path::Path,
+    context: &eframe::egui::Context,
+    generation: u64,
+) {
+    pane.full_render_document_path(path, false);
+    finish_intake(pane, context);
+    assert_eq!(
+        pane.document_surface.as_ref().unwrap().generation,
+        generation
+    );
+}
+fn verify_force_refresh(
+    pane: &mut PreviewPane,
+    path: &std::path::Path,
+    context: &eframe::egui::Context,
+    changed_generation: u64,
+) {
+    pane.full_render_document_path(path, true);
+    finish_intake(pane, context);
+    assert_ne!(
+        pane.document_surface.as_ref().unwrap().generation,
+        changed_generation
+    );
+}
 #[test]
 fn unchanged_async_refresh_retains_session_but_changed_or_forced_refresh_replaces_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -111,20 +146,10 @@ fn unchanged_async_refresh_retains_session_but_changed_or_forced_refresh_replace
     let mut pane = PreviewPane::default();
     pane.full_render_document_path(&path, false);
     finish_intake(&mut pane, &context);
-    let generation = pane.document_surface.as_ref().unwrap().generation;
-    let revision = pane
-        .document_surface
-        .as_ref()
-        .unwrap()
-        .source
-        .revision
-        .clone();
-    pane.full_render_document_path(&path, false);
-    finish_intake(&mut pane, &context);
-    assert_eq!(
-        pane.document_surface.as_ref().unwrap().generation,
-        generation
-    );
+    let surface = pane.document_surface.as_ref().unwrap();
+    let generation = surface.generation;
+    let revision = surface.source.revision.clone();
+    assert_unchanged(&mut pane, &path, &context, generation);
     let mut changed = original.to_vec();
     changed.extend_from_slice(b"\n");
     std::fs::write(&path, changed).unwrap();
@@ -134,12 +159,7 @@ fn unchanged_async_refresh_retains_session_but_changed_or_forced_refresh_replace
     assert_ne!(changed_surface.generation, generation);
     assert_ne!(changed_surface.source.revision, revision);
     let changed_generation = changed_surface.generation;
-    pane.full_render_document_path(&path, true);
-    finish_intake(&mut pane, &context);
-    assert_ne!(
-        pane.document_surface.as_ref().unwrap().generation,
-        changed_generation
-    );
+    verify_force_refresh(&mut pane, &path, &context, changed_generation);
 }
 
 #[cfg(unix)]

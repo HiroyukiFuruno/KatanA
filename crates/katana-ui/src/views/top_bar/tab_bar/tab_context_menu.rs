@@ -100,12 +100,7 @@ impl<'a> TabContextMenu<'a> {
             .iter()
             .filter(|g| !g.is_demo() && !g.members.contains(&doc_str))
             .collect();
-        let has_any_group = !self
-            .tab_groups
-            .iter()
-            .filter(|g| !g.is_demo())
-            .collect::<Vec<_>>()
-            .is_empty();
+        let has_any_group = self.has_non_demo_group();
         if !has_any_group && !is_in_any {
             /* WHY: No non-demo groups exist and not in any group — just show create button flat */
             self.render_create_group(ui, tab_action, i18n);
@@ -120,6 +115,10 @@ impl<'a> TabContextMenu<'a> {
                 }
             }
         });
+    }
+
+    fn has_non_demo_group(&self) -> bool {
+        self.tab_groups.iter().any(|group| !group.is_demo())
     }
 
     fn render_create_group(

@@ -71,22 +71,19 @@ mod tests {
         assert_eq!(input, None);
     }
 
+    fn key_a(pressed: bool) -> Option<HtmlBrowserInput> {
+        browser_keyboard_input(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        })
+    }
     #[test]
     fn key_events_remain_key_events_and_never_become_text_input() {
-        let down = browser_keyboard_input(egui::Event::Key {
-            key: egui::Key::A,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-        let up = browser_keyboard_input(egui::Event::Key {
-            key: egui::Key::A,
-            physical_key: None,
-            pressed: false,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
+        let down = key_a(true);
+        let up = key_a(false);
         let text = browser_keyboard_input(egui::Event::Text("a".to_owned()));
 
         assert_eq!(

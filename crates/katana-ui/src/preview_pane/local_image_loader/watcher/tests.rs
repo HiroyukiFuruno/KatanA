@@ -88,22 +88,7 @@ fn subscriber_overflow_recovers_watched_and_lost_registered_paths() {
         WatchEvent::Registered(pending_path.clone(), loader.generation()),
     );
     loader.poll(0);
-    assert!(
-        !loader
-            .inner
-            .watch_pending
-            .lock()
-            .expect("watch pending lock")
-            .contains(&pending_path)
-    );
-    for path in [&path, &pending_path] {
-        assert!(matches!(
-            loader.request(path, TEST_BACKGROUND),
-            super::super::LocalImageStatus::Pending
-        ));
-    }
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
-    wait_ready(&loader, &pending_path, TEST_BACKGROUND, BLUE_PIXEL);
+    assert_overflow_recovered(&loader, &path, &pending_path);
 }
 
 #[test]
@@ -126,37 +111,51 @@ fn subscriber_overflow_preserves_dropped_registration_failure() {
             ),
         );
     }
-    send_event(
-        &loader.inner,
-        WatchEvent::Failed(
-            path.clone(),
-            "first registration failure".to_owned(),
-            loader.generation(),
-        ),
-    );
-    send_event(
-        &loader.inner,
-        WatchEvent::Failed(
-            path.clone(),
-            "latest registration failure".to_owned(),
-            loader.generation(),
-        ),
-    );
+
+    for message in ["first registration failure", "latest registration failure"] {
+        send_event(
+            &loader.inner,
+            WatchEvent::Failed(path.clone(), message.to_owned(), loader.generation()),
+        );
+    }
     loader.poll(0);
+    assert_registration_failure_preserved(&loader, &path);
+}
+
+fn assert_overflow_recovered(loader: &LocalImageLoader, path: &Path, pending_path: &Path) {
+    assert!(
+        !loader
+            .inner
+            .watch_pending
+            .lock()
+            .expect("watch pending lock")
+            .contains(pending_path)
+    );
+    for current in [path, pending_path] {
+        assert!(matches!(
+            loader.request(current, TEST_BACKGROUND),
+            super::super::LocalImageStatus::Pending
+        ));
+    }
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
+    wait_ready(loader, pending_path, TEST_BACKGROUND, BLUE_PIXEL);
+}
+
+fn assert_registration_failure_preserved(loader: &LocalImageLoader, path: &Path) {
     assert_eq!(
-        loader.watch_error(&path).as_deref(),
+        loader.watch_error(path).as_deref(),
         Some("latest registration failure")
     );
     assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
+        loader.request(path, TEST_BACKGROUND),
         super::super::LocalImageStatus::Pending | super::super::LocalImageStatus::Ready(_)
     ));
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
     send_event(
         &loader.inner,
-        WatchEvent::Registered(path.clone(), loader.generation()),
+        WatchEvent::Registered(path.to_path_buf(), loader.generation()),
     );
     loader.poll(0);
-    assert!(loader.watch_error(&path).is_none());
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    assert!(loader.watch_error(path).is_none());
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
 }

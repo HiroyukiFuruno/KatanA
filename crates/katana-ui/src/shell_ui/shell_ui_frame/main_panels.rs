@@ -10,17 +10,10 @@ impl KatanaApp {
         theme_colors: &katana_platform::theme::ThemeColors,
     ) -> bool {
         let ctx = ui.ctx().clone();
-        let terms_accepted = self
-            .state
-            .config
-            .settings
-            .settings()
-            .terms_accepted_version
-            .is_some();
-
-        if !terms_accepted {
+        let settings = self.state.config.settings.settings();
+        if settings.terms_accepted_version.is_none() {
             self.show_update_dialog = false;
-            self.needs_changelog_display = false;
+            self.presentation.needs_changelog_display = false;
 
             egui::CentralPanel::default().show(ui, |ui| {
                 crate::views::modals::terms::TermsModal::new(

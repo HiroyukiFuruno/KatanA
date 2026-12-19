@@ -3,7 +3,7 @@ use katana_document_viewer::DocumentViewerCommand;
 
 use super::painter::paint_document_frame;
 use super::render_support::show_failure;
-use super::types::{DocumentFailure, DocumentFailureLayer, DocumentSurface};
+use super::types::DocumentSurface;
 use super::worker::DocumentWorkerCommand;
 
 impl DocumentSurface {
@@ -70,20 +70,9 @@ impl DocumentSurface {
                 for command in commands {
                     self.queue_surface(command);
                 }
-                self.frame = Some(frame);
             }
-            Err(error) => {
-                let failure = DocumentFailure::new(
-                    DocumentFailureLayer::KatanaHost,
-                    "paint slideshow document",
-                    self.source.uri.clone(),
-                    Some(self.source.format),
-                    error.to_string(),
-                );
-                failure.log();
-                self.failure = Some(failure);
-                self.frame = Some(frame);
-            }
+            Err(error) => self.fail_paint("paint slideshow document", error),
         }
+        self.frame = Some(frame);
     }
 }

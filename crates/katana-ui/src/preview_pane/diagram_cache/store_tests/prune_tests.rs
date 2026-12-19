@@ -3,32 +3,33 @@ use super::helpers::{count_files_with_extension, svg_file_names, test_cache};
 use katana_core::markdown::DiagramKind;
 use std::path::Path;
 
-#[test]
-fn prune_removes_deleted_middle_diagram_without_order_key() {
-    let (_tmp, cache) = test_cache();
-    let document_path = Path::new("/tmp/doc.md");
+fn fill_cache(cache: &std::sync::Arc<dyn katana_platform::CacheFacade>, document_path: &Path) {
     let sources = ["A", "B", "C", "D", "E", "F", "G"];
 
     for source in sources {
         DiagramRenderCacheCoordinator::store_svg(
-            &cache,
+            cache,
             document_path,
             &DiagramKind::Mermaid,
             source,
             &format!("<svg><text>{source}</text></svg>"),
         );
     }
-
     let active_sources = ["A", "B", "D", "E", "F", "G"];
     DiagramRenderCacheCoordinator::prune_document(
-        &cache,
+        cache,
         document_path,
         &active_sources
             .iter()
             .map(|source| (DiagramKind::Mermaid, (*source).to_string()))
             .collect::<Vec<_>>(),
     );
-
+}
+#[test]
+fn prune_removes_deleted_middle_diagram_without_order_key() {
+    let (_tmp, cache) = test_cache();
+    let document_path = Path::new("/tmp/doc.md");
+    fill_cache(&cache, document_path);
     assert!(
         DiagramRenderCacheCoordinator::cached_svg(
             &cache,

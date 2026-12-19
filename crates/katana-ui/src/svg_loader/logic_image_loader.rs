@@ -17,74 +17,20 @@ impl ImageLoader for KatanaSvgLoader {
         }
 
         let mut cache = self.cache.lock();
-        let bucket_idx = if let Some(idx) = cache.iter().position(|b| b.uri == uri) {
-            idx
-        } else {
-            cache.push(SvgCacheBucket {
-                uri: uri.to_owned(),
-                entries: Vec::new(),
-            });
-            cache.len() - 1
-        };
-        let bucket = &mut cache[bucket_idx];
-
-        if let Some(entry) = bucket
-            .entries
-            .iter()
-            .find(|e| e.size_hint == size_hint)
-            .map(|e| &e.data)
-        {
+        let bucket = bucket_for(&mut cache, uri);
+        if let Some(entry) = bucket.entries.iter().find(|e| e.size_hint == size_hint) {
             entry
+                .data
                 .last_used
                 .store(self.pass_index.load(Relaxed), Relaxed);
-            match entry.result.clone() {
-                Ok(image) => Ok(ImagePoll::Ready { image }),
-                Err(_) => Err(LoadError::NotSupported),
-            }
-        } else {
-            let bytes_load_result = load_bytes_from_uri(ctx, uri);
-
-            match bytes_load_result {
-                Ok(BytesPoll::Ready { bytes, .. }) => {
-                    let result = Self::preprocess_svg_bytes(&bytes)
-                        .and_then(|svg| {
-                            Self::rasterize_svg_bytes_with_size(
-                                svg.as_bytes(),
-                                size_hint,
-                                &self.options,
-                            )
-                        })
-                        .map(Arc::new);
-
-                    bucket.entries.push(SvgCacheEntry {
-                        size_hint,
-                        data: Entry {
-                            last_used: AtomicU64::new(self.pass_index.load(Relaxed)),
-                            result: result.clone(),
-                        },
-                    });
-
-                    match result {
-                        Ok(image) => Ok(ImagePoll::Ready { image }),
-                        Err(e) => {
-                            tracing::warn!("SVG rasterization failed for {uri}: {e}");
-                            Err(LoadError::NotSupported)
-                        }
-                    }
-                }
-                Ok(BytesPoll::Pending { size }) => Ok(ImagePoll::Pending { size }),
-                Err(err) => {
-                    bucket.entries.push(SvgCacheEntry {
-                        size_hint,
-                        data: Entry {
-                            last_used: AtomicU64::new(self.pass_index.load(Relaxed)),
-                            result: Err(err.to_string()),
-                        },
-                    });
-                    Err(err)
-                }
-            }
+            return entry
+                .data
+                .result
+                .clone()
+                .map(|image| ImagePoll::Ready { image })
+                .map_err(|_| LoadError::NotSupported);
         }
+        self.load_uncached(ctx, bucket, size_hint)
     }
 
     fn forget(&self, uri: &str) {
@@ -121,21 +67,81 @@ impl ImageLoader for KatanaSvgLoader {
     }
 }
 
-fn parse_data_uri_body(meta: &str, content: &str) -> Result<BytesPoll, egui::load::LoadError> {
-    if meta.ends_with(";base64") {
-        use base64::{Engine as _, engine::general_purpose};
-        return match general_purpose::STANDARD.decode(content.trim()) {
-            Ok(bytes) => Ok(BytesPoll::Ready {
-                size: None,
-                bytes: egui::load::Bytes::Shared(std::sync::Arc::from(bytes)),
-                mime: None,
-            }),
-            Err(e) => Err(egui::load::LoadError::Loading(format!(
-                "Base64 decode error: {}",
-                e
-            ))),
+fn bucket_for<'a>(cache: &'a mut Vec<SvgCacheBucket>, uri: &str) -> &'a mut SvgCacheBucket {
+    let index = cache
+        .iter()
+        .position(|bucket| bucket.uri == uri)
+        .unwrap_or_else(|| {
+            cache.push(SvgCacheBucket {
+                uri: uri.to_owned(),
+                entries: Vec::new(),
+            });
+            cache.len() - 1
+        });
+    &mut cache[index]
+}
+
+impl KatanaSvgLoader {
+    fn load_uncached(
+        &self,
+        ctx: &Context,
+        bucket: &mut SvgCacheBucket,
+        size_hint: SizeHint,
+    ) -> ImageLoadResult {
+        let result = match load_bytes_from_uri(ctx, &bucket.uri) {
+            Ok(BytesPoll::Pending { size }) => return Ok(ImagePoll::Pending { size }),
+            Ok(BytesPoll::Ready { bytes, .. }) => Self::preprocess_svg_bytes(&bytes)
+                .and_then(|svg| {
+                    Self::rasterize_svg_bytes_with_size(svg.as_bytes(), size_hint, &self.options)
+                })
+                .map(Arc::new),
+            Err(err) => {
+                self.store_result(bucket, size_hint, Err(err.to_string()));
+                return Err(err);
+            }
         };
+        self.store_result(bucket, size_hint, result.clone());
+        result
+            .map(|image| ImagePoll::Ready { image })
+            .map_err(|error| {
+                tracing::warn!("SVG rasterization failed for {}: {error}", bucket.uri);
+                LoadError::NotSupported
+            })
     }
+
+    fn store_result(
+        &self,
+        bucket: &mut SvgCacheBucket,
+        size_hint: SizeHint,
+        result: Result<Arc<egui::ColorImage>, String>,
+    ) {
+        bucket.entries.push(SvgCacheEntry {
+            size_hint,
+            data: Entry {
+                last_used: AtomicU64::new(self.pass_index.load(Relaxed)),
+                result,
+            },
+        });
+    }
+}
+
+fn parse_data_uri_body(meta: &str, content: &str) -> Result<BytesPoll, LoadError> {
+    let bytes = if meta.ends_with(";base64") {
+        use base64::{Engine as _, engine::general_purpose};
+        general_purpose::STANDARD
+            .decode(content.trim())
+            .map_err(|err| LoadError::Loading(format!("Base64 decode error: {err}")))?
+    } else {
+        decode_svg_text(content)
+    };
+    Ok(BytesPoll::Ready {
+        size: None,
+        bytes: egui::load::Bytes::Shared(Arc::from(bytes)),
+        mime: None,
+    })
+}
+
+fn decode_svg_text(content: &str) -> Vec<u8> {
     let bytes = content.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -152,13 +158,7 @@ fn parse_data_uri_body(meta: &str, content: &str) -> Result<BytesPoll, egui::loa
         decoded.push(bytes[i]);
         i += 1;
     }
-    Ok(BytesPoll::Ready {
-        size: None,
-        bytes: egui::load::Bytes::Shared(std::sync::Arc::from(
-            String::from_utf8_lossy(&decoded).into_owned().into_bytes(),
-        )),
-        mime: None,
-    })
+    String::from_utf8_lossy(&decoded).into_owned().into_bytes()
 }
 
 fn load_bytes_from_uri(ctx: &Context, uri: &str) -> Result<BytesPoll, egui::load::LoadError> {

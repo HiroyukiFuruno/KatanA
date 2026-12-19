@@ -14,27 +14,8 @@ impl ValidatedHttpUrl {
         response: ehttp::Result<ehttp::Response>,
     ) -> Result<FetchedUrlSource, HtmlSourceError> {
         let response = response.map_err(HtmlSourceError::Network)?;
-        let response_url = if response.url.is_empty() {
-            self.as_str().to_string()
-        } else {
-            response.url.clone()
-        };
-        if !response.ok
-            || !(HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX_EXCLUSIVE).contains(&response.status)
-        {
-            return Err(HtmlSourceError::HttpStatus {
-                status: response.status,
-                status_text: response.status_text,
-                url: response_url,
-                server: response
-                    .headers
-                    .get("server")
-                    .map(std::string::ToString::to_string),
-                cloudflare_challenge: has_cloudflare_challenge(&response.headers),
-            });
-        }
 
-        let source_url = self.final_document_url(&response_url)?;
+        let source_url = self.checked_response_url(&response)?;
         let content_type = response.content_type().map(ToOwned::to_owned);
         if is_html_content_type(content_type.as_deref()) {
             if expected_document_format(self.as_str()).is_some()
@@ -53,6 +34,29 @@ impl ValidatedHttpUrl {
         document_source(source_url, content_type, response.bytes)
     }
 
+    fn checked_response_url(&self, response: &ehttp::Response) -> Result<String, HtmlSourceError> {
+        let response_url = if response.url.is_empty() {
+            self.as_str().to_string()
+        } else {
+            response.url.clone()
+        };
+        if !response.ok
+            || !(HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX_EXCLUSIVE).contains(&response.status)
+        {
+            return Err(HtmlSourceError::HttpStatus {
+                status: response.status,
+                status_text: response.status_text.clone(),
+                url: response_url,
+                server: response
+                    .headers
+                    .get("server")
+                    .map(std::string::ToString::to_string),
+                cloudflare_challenge: has_cloudflare_challenge(&response.headers),
+            });
+        }
+
+        self.final_document_url(&response_url)
+    }
     fn final_document_url(&self, response_url: &str) -> Result<String, HtmlSourceError> {
         let response_url =
             ValidatedHttpUrl::parse(response_url).map_err(HtmlSourceError::InvalidRedirectUrl)?;

@@ -40,27 +40,8 @@ impl<'a> MetaInfoModal<'a> {
                 let doc = self.actual_doc.unwrap_or(&mock_doc);
 
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("meta_info_scroll")
-                        .show(ui, |ui| {
-                            ui.vertical(|ui| {
-                                MetaInfoFields::render_general_section(ui, doc, meta);
-                                ui.add_space(SPACING_MEDIUM);
-                                MetaInfoFields::render_filesystem_section(ui, self.path, meta);
-                                ui.add_space(SPACING_MEDIUM);
-                                MetaInfoFields::render_status_section(ui, doc, meta);
-                            });
-                        });
-
-                    ui.add_space(SPACING_LARGE);
-                    ui.separator();
-                    ui.add_space(SPACING_SMALL);
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(&i18n.tab.close).clicked() {
-                            should_close = true;
-                        }
-                    });
+                    Self::render_sections(ui, doc, self.path, meta);
+                    Self::render_close_button(ui, &i18n.tab.close, &mut should_close);
                 });
             });
 
@@ -69,5 +50,35 @@ impl<'a> MetaInfoModal<'a> {
         } else {
             *self.is_open = open;
         }
+    }
+
+    fn render_sections(
+        ui: &mut egui::Ui,
+        doc: &katana_core::Document,
+        path: &Path,
+        meta: &crate::i18n::MetaInfoMessages,
+    ) {
+        egui::ScrollArea::vertical()
+            .id_salt("meta_info_scroll")
+            .show(ui, |ui| {
+                ui.vertical(|ui| {
+                    MetaInfoFields::render_general_section(ui, doc, meta);
+                    ui.add_space(SPACING_MEDIUM);
+                    MetaInfoFields::render_filesystem_section(ui, path, meta);
+                    ui.add_space(SPACING_MEDIUM);
+                    MetaInfoFields::render_status_section(ui, doc, meta);
+                });
+            });
+        ui.add_space(SPACING_LARGE);
+        ui.separator();
+        ui.add_space(SPACING_SMALL);
+    }
+
+    fn render_close_button(ui: &mut egui::Ui, label: &str, should_close: &mut bool) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(label).clicked() {
+                *should_close = true;
+            }
+        });
     }
 }

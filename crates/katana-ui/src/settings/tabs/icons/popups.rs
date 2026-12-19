@@ -16,56 +16,74 @@ impl IconsPopupsOps {
         });
 
         if show_save_dialog {
-            let mut preset_name = ui.data(|d| {
-                d.get_temp::<String>(egui::Id::new("katana_preset_name_input"))
-                    .unwrap_or_default()
-            });
-            let mut close_dialog = false;
+            Self::render_save_dialog(ui, state, i18n);
+        }
+    }
 
-            egui::Window::new(&i18n.settings.icons.save_preset)
-                .collapsible(false)
-                .resizable(false)
-                .min_width(ICON_SAVE_DIALOG_WIDTH)
-                .max_width(ICON_SAVE_DIALOG_WIDTH)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ui.ctx(), |ui| {
-                    crate::widgets::AlignCenter::new()
-                        .shrink_to_fit(true)
-                        .content(|ui| {
-                            ui.label(&i18n.settings.icons.preset_name);
-                            let response = ui.add(
-                                egui::TextEdit::singleline(&mut preset_name)
-                                    .desired_width(ICON_SAVE_INPUT_WIDTH),
-                            );
-                            response.widget_info(|| {
-                                egui::WidgetInfo::text_edit(
-                                    ui.is_enabled(),
-                                    preset_name.clone(),
-                                    preset_name.clone(),
-                                    i18n.settings.icons.preset_name.clone(),
-                                )
-                            });
-                            response.request_focus();
-                        })
-                        .show(ui);
-                    ui.add_space(crate::settings::SUBSECTION_SPACING);
-                    crate::widgets::AlignCenter::new()
-                        .shrink_to_fit(true)
-                        .content(|ui| {
-                            save::render_buttons(ui, state, &preset_name, &mut close_dialog);
-                        })
-                        .show(ui);
+    fn render_save_dialog(
+        ui: &mut egui::Ui,
+        state: &mut crate::app_state::AppState,
+        i18n: &crate::i18n::I18nMessages,
+    ) {
+        let mut preset_name = ui.data(|data| {
+            data.get_temp::<String>(egui::Id::new("katana_preset_name_input"))
+                .unwrap_or_default()
+        });
+        let mut close_dialog = false;
+        egui::Window::new(&i18n.settings.icons.save_preset)
+            .collapsible(false)
+            .resizable(false)
+            .min_width(ICON_SAVE_DIALOG_WIDTH)
+            .max_width(ICON_SAVE_DIALOG_WIDTH)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ui.ctx(), |ui| {
+                Self::render_save_dialog_body(ui, state, i18n, &mut preset_name, &mut close_dialog)
+            });
+        Self::persist_save_dialog(ui, preset_name, close_dialog);
+    }
+
+    fn render_save_dialog_body(
+        ui: &mut egui::Ui,
+        state: &mut crate::app_state::AppState,
+        i18n: &crate::i18n::I18nMessages,
+        preset_name: &mut String,
+        close_dialog: &mut bool,
+    ) {
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                ui.label(&i18n.settings.icons.preset_name);
+                let response = ui.add(
+                    egui::TextEdit::singleline(preset_name).desired_width(ICON_SAVE_INPUT_WIDTH),
+                );
+                response.widget_info(|| {
+                    egui::WidgetInfo::text_edit(
+                        ui.is_enabled(),
+                        preset_name.clone(),
+                        preset_name.clone(),
+                        i18n.settings.icons.preset_name.clone(),
+                    )
                 });
-            if close_dialog {
-                ui.data_mut(|d| d.insert_temp(egui::Id::new("katana_icon_saving_preset"), false));
-                ui.data_mut(|d| {
-                    d.insert_temp(egui::Id::new("katana_preset_name_input"), String::new())
-                });
-            } else {
-                ui.data_mut(|d| {
-                    d.insert_temp(egui::Id::new("katana_preset_name_input"), preset_name)
-                });
-            }
+                response.request_focus();
+            })
+            .show(ui);
+        ui.add_space(crate::settings::SUBSECTION_SPACING);
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| save::render_buttons(ui, state, preset_name, close_dialog))
+            .show(ui);
+    }
+
+    fn persist_save_dialog(ui: &mut egui::Ui, preset_name: String, close_dialog: bool) {
+        if close_dialog {
+            ui.data_mut(|data| data.insert_temp(egui::Id::new("katana_icon_saving_preset"), false));
+            ui.data_mut(|data| {
+                data.insert_temp(egui::Id::new("katana_preset_name_input"), String::new())
+            });
+        } else {
+            ui.data_mut(|data| {
+                data.insert_temp(egui::Id::new("katana_preset_name_input"), preset_name)
+            });
         }
     }
 
@@ -110,48 +128,47 @@ impl IconsPopupsOps {
         icon_settings: &katana_platform::settings::types::icon::IconSettings,
         current_pack: &str,
     ) {
-        use crate::theme_bridge::ThemeBridgeOps;
-
         /* WHY: allow(horizontal_layout) */
         ui.horizontal_wrapped(|ui| {
             const ITEM_SPACING: f32 = 16.0;
             ui.spacing_mut().item_spacing = egui::vec2(ITEM_SPACING, ITEM_SPACING);
             for icon in icons {
-                let image = icon.image(crate::icon::IconSize::Large);
-
-                let mut color = ui.visuals().text_color();
-
-                let current_ov = icon_settings.active_overrides.get(icon.name());
-                let current_color = current_ov.and_then(|o| o.color);
-                let current_frame_color = current_ov.and_then(|o| o.frame_color);
-
-                if icon_settings.colorful_vendor_icons {
-                    if let Some(rgba) = current_color {
-                        color = ThemeBridgeOps::rgba_to_color32(rgba);
-                    } else {
-                        color = icon
-                            .vendor_default_color(current_pack, ui.visuals().dark_mode)
-                            .unwrap_or(color);
-                    }
-                }
-
-                let icon_bg = if ui.visuals().dark_mode {
-                    crate::theme_bridge::TRANSPARENT
-                } else {
-                    ThemeBridgeOps::light_mode_icon_bg()
-                };
-                let mut btn = egui::Button::image(image.tint(color))
-                    .frame(false)
-                    .fill(icon_bg);
-                if let Some(rgba) =
-                    current_frame_color.filter(|_| icon_settings.colorful_vendor_icons)
-                {
-                    btn = btn.frame(true).fill(ThemeBridgeOps::rgba_to_color32(rgba));
-                }
-
-                let response = ui.add(btn);
-                response.on_hover_text(icon.name());
+                Self::render_vendor_icon(ui, icon, icon_settings, current_pack);
             }
         });
+    }
+
+    fn render_vendor_icon(
+        ui: &mut egui::Ui,
+        icon: &crate::icon::Icon,
+        icon_settings: &katana_platform::settings::types::icon::IconSettings,
+        current_pack: &str,
+    ) {
+        use crate::theme_bridge::ThemeBridgeOps;
+        let image = icon.image(crate::icon::IconSize::Large);
+        let current_ov = icon_settings.active_overrides.get(icon.name());
+        let current_color = current_ov.and_then(|override_| override_.color);
+        let current_frame_color = current_ov.and_then(|override_| override_.frame_color);
+        let mut color = ui.visuals().text_color();
+        if icon_settings.colorful_vendor_icons {
+            color = current_color
+                .map(ThemeBridgeOps::rgba_to_color32)
+                .or_else(|| icon.vendor_default_color(current_pack, ui.visuals().dark_mode))
+                .unwrap_or(color);
+        }
+        let icon_bg = if ui.visuals().dark_mode {
+            crate::theme_bridge::TRANSPARENT
+        } else {
+            ThemeBridgeOps::light_mode_icon_bg()
+        };
+        let mut button = egui::Button::image(image.tint(color))
+            .frame(false)
+            .fill(icon_bg);
+        if let Some(rgba) = current_frame_color.filter(|_| icon_settings.colorful_vendor_icons) {
+            button = button
+                .frame(true)
+                .fill(ThemeBridgeOps::rgba_to_color32(rgba));
+        }
+        ui.add(button).on_hover_text(icon.name());
     }
 }

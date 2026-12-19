@@ -61,11 +61,8 @@ fn start_worker() -> (
     (command_tx, event_rx, worker)
 }
 
-#[test]
-fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
-    let (commands, events, worker) = start_worker();
-
-    let (frame, spreadsheet_metadata, filter_event, border_count) = receive_frame(&events);
+fn assert_initial_frame(events: &Receiver<DocumentWorkerEvent>) {
+    let (frame, spreadsheet_metadata, filter_event, border_count) = receive_frame(events);
     let metadata = spreadsheet_metadata.expect("initial spreadsheet metadata");
     assert_eq!(metadata.sheet_index, 0);
     assert!(metadata.auto_filter.is_some());
@@ -74,17 +71,23 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
         border_count,
         frame.surface.grid().expect("grid").cells.len()
     );
+}
 
+const FILTER_LIMIT: usize = 16;
+fn assert_candidates(
+    commands: &Sender<DocumentWorkerCommand>,
+    events: &Receiver<DocumentWorkerEvent>,
+) {
     commands
         .send(DocumentWorkerCommand::SpreadsheetFilter(
             SpreadsheetFilterCommand::Candidates {
                 sheet_index: 0,
                 column: 0,
-                limit: 16,
+                limit: FILTER_LIMIT,
             },
         ))
         .expect("candidate command");
-    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(&events);
+    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(events);
     let SpreadsheetFilterEvent::Candidates { values, .. } = filter_event.expect("candidate event")
     else {
         panic!("expected candidate event");
@@ -95,7 +98,12 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
             .and_then(|metadata| metadata.auto_filter)
             .is_some()
     );
+}
 
+fn assert_applied_values(
+    commands: &Sender<DocumentWorkerCommand>,
+    events: &Receiver<DocumentWorkerEvent>,
+) {
     commands
         .send(DocumentWorkerCommand::SpreadsheetFilter(
             SpreadsheetFilterCommand::ApplyValues {
@@ -105,7 +113,7 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
             },
         ))
         .expect("apply command");
-    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(&events);
+    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(events);
     assert!(matches!(
         filter_event,
         Some(SpreadsheetFilterEvent::VisibilityChanged {
@@ -119,7 +127,12 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
             .visible_row_count,
         4
     );
+}
 
+fn assert_cleared_values(
+    commands: &Sender<DocumentWorkerCommand>,
+    events: &Receiver<DocumentWorkerEvent>,
+) {
     commands
         .send(DocumentWorkerCommand::SpreadsheetFilter(
             SpreadsheetFilterCommand::Clear {
@@ -128,7 +141,7 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
             },
         ))
         .expect("clear command");
-    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(&events);
+    let (_, spreadsheet_metadata, filter_event, _) = receive_frame(events);
     assert!(matches!(
         filter_event,
         Some(SpreadsheetFilterEvent::VisibilityChanged {
@@ -142,6 +155,16 @@ fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
             .visible_row_count,
         7
     );
+}
+
+#[test]
+fn worker_forwards_xlsx_filter_candidates_apply_and_clear() {
+    let (commands, events, worker) = start_worker();
+
+    assert_initial_frame(&events);
+    assert_candidates(&commands, &events);
+    assert_applied_values(&commands, &events);
+    assert_cleared_values(&commands, &events);
 
     drop(commands);
     worker.join().expect("worker thread");

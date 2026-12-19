@@ -1,5 +1,8 @@
 use eframe::egui;
 
+const TRIANGLE_RADIUS_RATIO: f32 = 0.3;
+const TRIANGLE_BACK_RATIO: f32 = 0.6;
+
 pub(crate) struct AccordionRenderer;
 
 impl AccordionRenderer {
@@ -45,42 +48,36 @@ impl AccordionRenderer {
             egui::pos2(rect.min.x, icon_min_y),
             egui::pos2(rect.min.x + icon_size, icon_min_y + icon_size),
         );
-
         let stroke_color = if active || response.hovered() || response.has_focus() {
             ui.style().visuals.widgets.hovered.fg_stroke.color
         } else {
             ui.style().interact(response).fg_stroke.color
         };
+        Self::paint_icon(ui, icon_rect, icon_size, stroke_color, state);
+        icon_rect
+    }
 
-        const TRIANGLE_RADIUS_RATIO: f32 = 0.3;
-        const TRIANGLE_BACK_RATIO: f32 = 0.6;
-        let openness = state.openness(ui.ctx());
-
-        let center = icon_rect.center();
-        let triangle_radius = icon_size * TRIANGLE_RADIUS_RATIO;
-
-        let rot = openness * std::f32::consts::FRAC_PI_2;
-        let rot_mat = egui::emath::Rot2::from_angle(rot);
-        let transform = |p: egui::Pos2| center + rot_mat * p.to_vec2();
-
+    fn paint_icon(
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        size: f32,
+        color: egui::Color32,
+        state: &egui::collapsing_header::CollapsingState,
+    ) {
+        let radius = size * TRIANGLE_RADIUS_RATIO;
+        let center = rect.center();
+        let rot =
+            egui::emath::Rot2::from_angle(state.openness(ui.ctx()) * std::f32::consts::FRAC_PI_2);
+        let transform = |p: egui::Pos2| center + rot * p.to_vec2();
         let points = vec![
-            transform(egui::pos2(triangle_radius, 0.0)),
-            transform(egui::pos2(
-                -triangle_radius * TRIANGLE_BACK_RATIO,
-                -triangle_radius,
-            )),
-            transform(egui::pos2(
-                -triangle_radius * TRIANGLE_BACK_RATIO,
-                triangle_radius,
-            )),
+            transform(egui::pos2(radius, 0.0)),
+            transform(egui::pos2(-radius * TRIANGLE_BACK_RATIO, -radius)),
+            transform(egui::pos2(-radius * TRIANGLE_BACK_RATIO, radius)),
         ];
-
         ui.painter().add(egui::Shape::convex_polygon(
             points,
-            stroke_color,
+            color,
             egui::Stroke::NONE,
         ));
-
-        icon_rect
     }
 }

@@ -21,48 +21,17 @@ impl BehaviorPerformanceOps {
         state: &mut AppState,
         msgs: &crate::i18n::SettingsBehaviorMessages,
     ) {
-        let is_unlimited = state
-            .config
-            .settings
-            .settings()
-            .performance
-            .diagram_concurrency_unlimited;
-        let mut concurrency = state
-            .config
-            .settings
-            .settings()
-            .performance
-            .diagram_concurrency;
-        ui.add_enabled_ui(!is_unlimited, |ui| {
-            crate::widgets::AlignCenter::new()
-                .left(|ui| ui.label(&msgs.diagram_concurrency))
-                .right(|ui| {
-                    let response = ui.add(egui::DragValue::new(&mut concurrency).speed(1.0));
-                    if response.changed() {
-                        state
-                            .config
-                            .settings
-                            .settings_mut()
-                            .performance
-                            .diagram_concurrency = concurrency.max(1);
-                        let _ = state.config.try_save_settings();
-                    }
-                    response
-                })
-                .show(ui);
-        });
+        let settings = &state.config.settings.settings().performance;
+        let is_unlimited = settings.diagram_concurrency_unlimited;
+        Self::concurrency(ui, state, &msgs.diagram_concurrency, is_unlimited);
         ui.add_space(SETTINGS_TOGGLE_SPACING);
 
         let mut unlimited = is_unlimited;
         if ui
-            .add(
-                crate::widgets::LabeledToggle::new(
-                    &msgs.diagram_concurrency_unlimited,
-                    &mut unlimited,
-                )
-                .position(crate::widgets::TogglePosition::Right)
-                .alignment(crate::widgets::ToggleAlignment::SpaceBetween),
-            )
+            .add(crate::widgets::LabeledToggle::new(
+                &msgs.diagram_concurrency_unlimited,
+                &mut unlimited,
+            ))
             .changed()
         {
             if unlimited {
@@ -81,6 +50,48 @@ impl BehaviorPerformanceOps {
         Self::render_unlimited_warning(ui, state);
     }
 
+    fn concurrency(ui: &mut egui::Ui, state: &mut AppState, label: &str, is_unlimited: bool) {
+        let settings = &state.config.settings.settings().performance;
+        let mut concurrency = settings.diagram_concurrency;
+        ui.add_enabled_ui(!is_unlimited, |ui| {
+            crate::widgets::AlignCenter::new()
+                .left(|ui| ui.label(label))
+                .right(|ui| {
+                    let response = ui.add(egui::DragValue::new(&mut concurrency).speed(1.0));
+                    if response.changed() {
+                        state
+                            .config
+                            .settings
+                            .settings_mut()
+                            .performance
+                            .diagram_concurrency = concurrency.max(1);
+                        let _ = state.config.try_save_settings();
+                    }
+                    response
+                })
+                .show(ui);
+        });
+    }
+    fn warning_actions(ui: &mut egui::Ui, close: &mut bool, confirm: &mut bool) {
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                if ui
+                    .button(crate::i18n::I18nOps::get().action.cancel.clone())
+                    .clicked()
+                {
+                    *close = true;
+                }
+                if ui
+                    .button(crate::i18n::I18nOps::get().action.confirm.clone())
+                    .clicked()
+                {
+                    *confirm = true;
+                    *close = true;
+                }
+            })
+            .show(ui);
+    }
     fn open_unlimited_warning(ui: &mut egui::Ui) {
         ui.data_mut(|it| it.insert_temp(Self::unlimited_modal_id(), true));
     }
@@ -113,24 +124,7 @@ impl BehaviorPerformanceOps {
             .show(ui.ctx(), |ui| {
                 ui.label(&msgs.diagram_concurrency_unlimited_warning_message);
                 ui.add_space(SUBSECTION_SPACING);
-                crate::widgets::AlignCenter::new()
-                    .shrink_to_fit(true)
-                    .content(|ui| {
-                        if ui
-                            .button(crate::i18n::I18nOps::get().action.cancel.clone())
-                            .clicked()
-                        {
-                            close = true;
-                        }
-                        if ui
-                            .button(crate::i18n::I18nOps::get().action.confirm.clone())
-                            .clicked()
-                        {
-                            confirm = true;
-                            close = true;
-                        }
-                    })
-                    .show(ui);
+                Self::warning_actions(ui, &mut close, &mut confirm);
             });
 
         if confirm {

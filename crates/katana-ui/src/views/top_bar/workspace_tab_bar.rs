@@ -34,11 +34,26 @@ impl<'a> WorkspaceTabBar<'a> {
 
     pub(crate) fn show(mut self, ui: &mut egui::Ui) -> Option<AppAction> {
         let mut action = None;
-        let available_width = ui.available_width();
-        let plus_button_width = ui.spacing().interact_size.x;
         let mut tab_rects = Vec::new();
         let mut dragged_source = None;
         let mut ghost_info_acc = None;
+        let mut row_state = WorkspaceRowState {
+            action: &mut action,
+            tab_rects: &mut tab_rects,
+            dragged_source: &mut dragged_source,
+            ghost_info_acc: &mut ghost_info_acc,
+        };
+        self.show_workspace_area(ui, &mut row_state);
+        if let Some((from, ghost_center_x)) = dragged_source
+            && let Some(action_from_drag) =
+                Self::resolve_reorder_action(from, ghost_center_x, &tab_rects)
+        {
+            action = Some(action_from_drag);
+        }
+        action
+    }
+
+    fn widths(&self, available_width: f32, plus_button_width: f32) -> (f32, f32) {
         let content_width = WorkspaceTabBarDetail::content_width(
             available_width,
             self.open_workspace_tabs.len(),
@@ -49,15 +64,15 @@ impl<'a> WorkspaceTabBar<'a> {
             self.open_workspace_tabs.len(),
             plus_button_width,
         );
+        (content_width, tab_width)
+    }
+    fn show_workspace_area(&mut self, ui: &mut egui::Ui, row_state: &mut WorkspaceRowState<'_>) {
+        let available_width = ui.available_width();
+        let plus_button_width = ui.spacing().interact_size.x;
+        let (content_width, tab_width) = self.widths(available_width, plus_button_width);
         let row_height = WorkspaceTabBarDetail::row_height(ui);
-        let mut row_state = WorkspaceRowState {
-            action: &mut action,
-            tab_rects: &mut tab_rects,
-            dragged_source: &mut dragged_source,
-            ghost_info_acc: &mut ghost_info_acc,
-        };
         if content_width <= available_width + WIDTH_FIT_TOLERANCE {
-            self.render_workspace_row(ui, tab_width, plus_button_width, row_height, &mut row_state);
+            self.render_workspace_row(ui, tab_width, plus_button_width, row_height, row_state);
         } else {
             egui::ScrollArea::horizontal()
                 .max_height(row_height)
@@ -71,19 +86,11 @@ impl<'a> WorkspaceTabBar<'a> {
                         tab_width,
                         plus_button_width,
                         row_height,
-                        &mut row_state,
+                        row_state,
                     );
                 });
         }
-        if let Some((from, ghost_center_x)) = dragged_source
-            && let Some(action_from_drag) =
-                Self::resolve_reorder_action(from, ghost_center_x, &tab_rects)
-        {
-            action = Some(action_from_drag);
-        }
-        action
     }
-
     fn render_workspace_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -120,10 +127,7 @@ impl<'a> WorkspaceTabBar<'a> {
     ) {
         for (index, path) in self.open_workspace_tabs.iter().enumerate() {
             let is_active = self.active_workspace == Some(path.as_str());
-            let should_scroll = self
-                .scroll_to_workspace_tab
-                .as_ref()
-                .is_some_and(|target| target.to_string_lossy() == path.as_str());
+            let should_scroll = self.should_scroll_to(path);
             let tab_rect = egui::Rect::from_min_size(
                 egui::pos2(row_origin.x + tab_width * index as f32, row_origin.y),
                 egui::vec2(tab_width, row_height),
@@ -152,6 +156,11 @@ impl<'a> WorkspaceTabBar<'a> {
         }
     }
 
+    fn should_scroll_to(&self, path: &str) -> bool {
+        self.scroll_to_workspace_tab
+            .as_ref()
+            .is_some_and(|target| target.to_string_lossy() == path)
+    }
     fn resolve_reorder_action(
         from: usize,
         ghost_center_x: f32,

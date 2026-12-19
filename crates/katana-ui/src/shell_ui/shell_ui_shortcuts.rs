@@ -15,73 +15,54 @@ impl KatanaApp {
             return;
         }
 
-        let os_bindings = self
+        let bindings = self
             .state
             .config
             .settings
             .settings()
             .shortcuts
             .current_os_bindings();
-
-        /* WHY: egui's consume_shortcut uses matches_logically, which ignores extra
-        Shift/Alt modifiers. This means a shortcut like "primary+\" would also match
-        when the user presses "primary+Shift+\". By sorting commands so that shortcuts
-        with more modifiers are evaluated first, we ensure the more-specific shortcut
-        is consumed before the less-specific one can match. */
-        let mut commands = CommandInventory::all();
-        commands.sort_by(|a, b| {
-            let count_mods = |cmd: &CommandInventoryItem| -> usize {
-                let shortcuts: Vec<String> = if let Some(custom) = os_bindings.get(cmd.id) {
-                    vec![custom.clone()]
-                } else {
-                    cmd.default_shortcuts
-                        .iter()
-                        .map(|&s| s.to_string())
-                        .collect()
-                };
-                shortcuts
-                    .iter()
-                    .map(|s| s.split('+').count())
-                    .max()
-                    .unwrap_or(0)
-            };
-            count_mods(b).cmp(&count_mods(a))
-        });
-
-        for cmd in commands {
-            /* WHY: Skip commands whose context does not match the active context.
-            Global commands fire anywhere except Recording/Modal.
-            Editor commands fire only when the text editor has focus. */
-            if !ShortcutContextResolver::context_allows(cmd.context, active_context) {
-                continue;
-            }
-
-            if !(cmd.is_available)(&self.state) {
-                continue;
-            }
-
-            let shortcuts_to_try: Vec<String> = if let Some(custom) = os_bindings.get(cmd.id) {
-                vec![custom.clone()]
-            } else {
-                cmd.default_shortcuts
-                    .iter()
-                    .map(|&s| s.to_string())
-                    .collect()
-            };
-
-            if shortcuts_to_try
-                .iter()
-                .any(|raw_shortcut| command_shortcut_consumed(ctx, active_context, raw_shortcut))
+        for cmd in prioritized_commands(bindings) {
+            if !ShortcutContextResolver::context_allows(cmd.context, active_context)
+                || !(cmd.is_available)(&self.state)
             {
-                self.pending_action = cmd.action.clone();
-                /* WHY: Stop processing after the first match to prevent
-                ambiguous multi-fire within the same frame. */
+                continue;
+            }
+            if shortcuts(&cmd, bindings)
+                .any(|raw| command_shortcut_consumed(ctx, active_context, raw))
+            {
+                self.pending_action = cmd.action;
                 break;
             }
         }
     }
 }
-
+type Bindings = std::collections::HashMap<String, String>;
+fn shortcuts<'a>(
+    cmd: &'a CommandInventoryItem,
+    bindings: &'a Bindings,
+) -> impl Iterator<Item = &'a str> {
+    let custom = bindings.get(cmd.id);
+    custom.into_iter().map(String::as_str).chain(
+        cmd.default_shortcuts
+            .iter()
+            .copied()
+            .filter(move |_| custom.is_none()),
+    )
+}
+fn prioritized_commands(bindings: &Bindings) -> Vec<CommandInventoryItem> {
+    /* WHY: 修飾キーの多い候補を先に判定し、部分一致による誤発火を避ける。 */
+    let mut commands = CommandInventory::all();
+    commands.sort_by_cached_key(|cmd| {
+        std::cmp::Reverse(
+            shortcuts(cmd, bindings)
+                .map(|s| s.split('+').count())
+                .max()
+                .unwrap_or(0),
+        )
+    });
+    commands
+}
 fn command_shortcut_consumed(
     ctx: &egui::Context,
     active_context: ShortcutContext,

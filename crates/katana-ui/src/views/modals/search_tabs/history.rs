@@ -81,34 +81,51 @@ impl SearchHistoryUiOps {
             egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                let remove_width =
-                    crate::icon::IconSize::Small.to_vec2().x + ui.spacing().button_padding.x * 2.0;
-                let term_width =
-                    (ui.available_width() - remove_width - ui.spacing().item_spacing.x)
-                        .max(MIN_TERM_WIDTH);
-
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.set_min_width(term_width);
-                    ui.set_max_width(term_width);
-                    if ui
-                        .add(egui::Button::new(term).frame(false).truncate())
-                        .clicked()
-                    {
-                        action = Some(SearchHistoryAction::Select(term.to_string()));
-                    }
-                });
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(crate::Icon::Remove.button(ui, crate::icon::IconSize::Small))
-                        .on_hover_text(crate::i18n::I18nOps::get().search.clear_history.clone())
-                        .clicked()
-                    {
-                        action = Some(SearchHistoryAction::Remove(term.to_string()));
-                    }
-                });
+                let term_width = Self::term_width(ui);
+                Self::render_term_button(ui, term, term_width, &mut action);
+                Self::render_remove_button(ui, term, &mut action);
             },
         );
         action
+    }
+
+    fn term_width(ui: &egui::Ui) -> f32 {
+        let remove_width =
+            crate::icon::IconSize::Small.to_vec2().x + ui.spacing().button_padding.x * 2.0;
+        (ui.available_width() - remove_width - ui.spacing().item_spacing.x).max(MIN_TERM_WIDTH)
+    }
+
+    fn render_term_button(
+        ui: &mut egui::Ui,
+        term: &str,
+        term_width: f32,
+        action: &mut Option<SearchHistoryAction>,
+    ) {
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(term_width);
+            ui.set_max_width(term_width);
+            if ui
+                .add(egui::Button::new(term).frame(false).truncate())
+                .clicked()
+            {
+                *action = Some(SearchHistoryAction::Select(term.to_string()));
+            }
+        });
+    }
+
+    fn render_remove_button(
+        ui: &mut egui::Ui,
+        term: &str,
+        action: &mut Option<SearchHistoryAction>,
+    ) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(crate::Icon::Remove.button(ui, crate::icon::IconSize::Small))
+                .on_hover_text(crate::i18n::I18nOps::get().search.clear_history.clone())
+                .clicked()
+            {
+                *action = Some(SearchHistoryAction::Remove(term.to_string()));
+            }
+        });
     }
 }

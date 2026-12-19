@@ -44,23 +44,17 @@ impl MetaInfoLogic {
             )
         };
 
-        let Some(r) = (if ret == 0 {
-            unsafe { result.as_ref() }
-        } else {
-            None
-        }) else {
+        if ret != 0 || result.is_null() {
             return uid.to_string();
-        };
-
+        }
+        let r = unsafe { &*result };
         if r.pw_name.is_null() {
             return uid.to_string();
         }
 
-        let Ok(name) = unsafe { CStr::from_ptr(r.pw_name) }.to_str() else {
-            return uid.to_string();
-        };
-
-        format!("{} ({})", name, uid)
+        unsafe { CStr::from_ptr(r.pw_name) }
+            .to_str()
+            .map_or_else(|_| uid.to_string(), |name| format!("{name} ({uid})"))
     }
 
     #[cfg(unix)]

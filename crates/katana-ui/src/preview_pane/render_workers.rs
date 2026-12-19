@@ -61,10 +61,7 @@ pub(super) fn spawn_render_workers(
         let repaint_ctx = repaint_ctx.clone();
         std::thread::spawn(move || {
             loop {
-                let job = {
-                    let mut lock = jobs_rx.lock().unwrap();
-                    lock.next()
-                };
+                let job = jobs_rx.lock().unwrap().next();
                 let Some(job) = job else {
                     break;
                 };
@@ -72,20 +69,7 @@ pub(super) fn spawn_render_workers(
                     break;
                 }
 
-                let result = resolve_diagram_result(&job, &tx);
-
-                let section = RendererLogicOps::map_diagram_result(
-                    &job.kind,
-                    &job.src,
-                    result,
-                    job.source_lines,
-                );
-                let msg = RenderMessage::Section {
-                    generation: job.generation,
-                    ordinal: job.ordinal,
-                    section,
-                };
-                if tx.send(msg).is_err() {
+                if !send_diagram(job, &tx) {
                     break;
                 }
                 if let Some(ctx) = &repaint_ctx {
@@ -94,4 +78,16 @@ pub(super) fn spawn_render_workers(
             }
         });
     }
+}
+fn send_diagram(job: RenderJob, tx: &std::sync::mpsc::Sender<RenderMessage>) -> bool {
+    let result = resolve_diagram_result(&job, tx);
+
+    let section =
+        RendererLogicOps::map_diagram_result(&job.kind, &job.src, result, job.source_lines);
+    let msg = RenderMessage::Section {
+        generation: job.generation,
+        ordinal: job.ordinal,
+        section,
+    };
+    tx.send(msg).is_ok()
 }

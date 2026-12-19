@@ -6,6 +6,22 @@ const SPACING_MEDIUM: f32 = 8.0;
 const SPACING_LARGE: f32 = 12.0;
 const UPDATE_DIALOG_WIDTH: f32 = 600.0;
 
+pub(super) fn render_markdown(
+    ui: &mut egui::Ui,
+    markdown_cache: &mut egui_commonmark::CommonMarkCache,
+    body_text: &str,
+) {
+    egui_commonmark::CommonMarkViewer::new()
+        .custom_task_box_fn(Some(&crate::widgets::MarkdownHooksOps::katana_task_box))
+        .custom_task_context_menu_fn(Some(
+            &crate::widgets::MarkdownHooksOps::katana_task_context_menu,
+        ))
+        .custom_emoji_fn(Some(
+            &katana_core::emoji::EmojiRasterOps::render_apple_color_emoji_png,
+        ))
+        .show(ui, markdown_cache, body_text);
+}
+
 pub(super) fn show_downloading(ctx: &Context, title: &str, progress: f32, label: &str) {
     crate::widgets::Modal::new("katana_update_dialog_v6", title)
         .width(UPDATE_DIALOG_WIDTH)
@@ -47,25 +63,7 @@ pub(super) fn show_ready_to_relaunch(
                 ui.label(egui::RichText::new(confirm_text).heading());
                 ui.add_space(SPACING_LARGE);
             },
-            |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button(
-                            egui::RichText::new(restart_label)
-                                .color(ui.visuals().widgets.active.text_color())
-                                .strong(),
-                        )
-                        .clicked()
-                    {
-                        return Some(AppAction::ConfirmRelaunch);
-                    }
-                    if ui.button(later_label).clicked() {
-                        return Some(AppAction::DismissUpdate);
-                    }
-                    None
-                })
-                .inner
-            },
+            |ui| ready_footer(ui, restart_label, later_label),
         )
 }
 
@@ -132,26 +130,7 @@ pub(super) fn show_available_footer(
     tag: &str,
 ) -> Option<crate::app_state::AppAction> {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        #[cfg(target_os = "macos")]
-        if ui
-            .button(
-                egui::RichText::new(msgs.install_update.clone())
-                    .color(ui.visuals().widgets.active.text_color())
-                    .strong(),
-            )
-            .clicked()
-        {
-            return Some(crate::app_state::AppAction::InstallUpdate);
-        }
-        #[cfg(not(target_os = "macos"))]
-        if ui
-            .button(
-                egui::RichText::new(msgs.download_update.clone())
-                    .color(ui.visuals().widgets.active.text_color())
-                    .strong(),
-            )
-            .clicked()
-        {
+        if install_button(ui, msgs) {
             return Some(crate::app_state::AppAction::InstallUpdate);
         }
         if ui
@@ -169,4 +148,37 @@ pub(super) fn show_available_footer(
         None
     })
     .inner
+}
+
+fn ready_footer(ui: &mut egui::Ui, restart_label: &str, later_label: &str) -> Option<AppAction> {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if ui
+            .button(
+                egui::RichText::new(restart_label)
+                    .color(ui.visuals().widgets.active.text_color())
+                    .strong(),
+            )
+            .clicked()
+        {
+            return Some(AppAction::ConfirmRelaunch);
+        }
+        if ui.button(later_label).clicked() {
+            return Some(AppAction::DismissUpdate);
+        }
+        None
+    })
+    .inner
+}
+
+fn install_button(ui: &mut egui::Ui, msgs: &crate::i18n::UpdateMessages) -> bool {
+    #[cfg(target_os = "macos")]
+    let label = msgs.install_update.clone();
+    #[cfg(not(target_os = "macos"))]
+    let label = msgs.download_update.clone();
+    ui.button(
+        egui::RichText::new(label)
+            .color(ui.visuals().widgets.active.text_color())
+            .strong(),
+    )
+    .clicked()
 }

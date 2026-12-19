@@ -31,21 +31,11 @@ impl SystemFontLoader {
             custom_font_path,
             custom_font_name,
         );
-        let font_count = normalized.fonts.font_data.len();
-        let owned_bytes = normalized
-            .fonts
-            .font_data
-            .values()
-            .map(|font| font.font.as_ref().as_ref().len())
-            .sum::<usize>();
-        crate::debug_log::DebugLog::write(
-            "ui_fonts_loaded",
-            format_args!("font_count={font_count} owned_bytes={owned_bytes}"),
-        );
+        Self::log_font_usage(&normalized);
         let is_loaded = normalized
             .fonts
             .families
-            .contains_key(&egui::FontFamily::Name("MarkdownProportional".into()));
+            .contains_key(&Self::markdown_family());
         office_font_leases::DocumentFontLeaseManager::install_base(
             ctx,
             Arc::new(normalized.into_inner()),
@@ -62,6 +52,20 @@ impl SystemFontLoader {
         });
     }
 
+    fn log_font_usage(normalized: &NormalizeFonts) {
+        let font_count = normalized.fonts.font_data.len();
+        let owned_bytes = normalized
+            .fonts
+            .font_data
+            .values()
+            .map(|font| font.font.as_ref().as_ref().len())
+            .sum::<usize>();
+        crate::debug_log::DebugLog::write(
+            "ui_fonts_loaded",
+            format_args!("font_count={font_count} owned_bytes={owned_bytes}"),
+        );
+    }
+
     pub fn build_font_definitions(
         proportional_candidates: &[&str],
         monospace_candidates: &[&str],
@@ -70,96 +74,8 @@ impl SystemFontLoader {
         custom_font_name: Option<&str>,
     ) -> NormalizeFonts {
         let mut fonts = egui::FontDefinitions::default();
-        let markdown_family = FontFamily::Name("MarkdownProportional".into());
-
-        let prop_tweak = egui::FontTweak {
-            coords: Default::default(),
-            scale: 1.0,
-            y_offset_factor: PROPORTIONAL_Y_OFFSET_FACTOR,
-            y_offset: LINUX_Y_OFFSET,
-            ..Default::default()
-        };
-        let prop_name = Self::load_first_valid(
-            &mut fonts,
-            proportional_candidates,
-            Some(prop_tweak.clone()),
-            "",
-        );
-
-        let markdown_tweak = egui::FontTweak {
-            coords: Default::default(),
-            scale: 1.0,
-            y_offset_factor: MARKDOWN_PROPORTIONAL_Y_OFFSET_FACTOR,
-            y_offset: LINUX_Y_OFFSET,
-            ..Default::default()
-        };
-        let markdown_name = Self::load_first_valid(
-            &mut fonts,
-            proportional_candidates,
-            Some(markdown_tweak),
-            "_markdown",
-        );
-
-        let mono_tweak = egui::FontTweak {
-            coords: Default::default(),
-            scale: 1.0,
-            y_offset_factor: MONO_PRIMARY_Y_OFFSET_FACTOR,
-            y_offset: LINUX_Y_OFFSET,
-            ..Default::default()
-        };
-        let mono_name =
-            Self::load_first_valid(&mut fonts, monospace_candidates, Some(mono_tweak), "");
-
-        if markdown_name.is_some() {
-            let defaults = fonts.families[&FontFamily::Proportional].clone();
-            fonts.families.insert(markdown_family.clone(), defaults);
-        }
-        if let Some(name) = &prop_name {
-            Self::prepend_primary(&mut fonts, FontFamily::Proportional, name);
-        }
-        /* WHY: 先頭のシステムフォントが全言語を網羅するとは限らないため、
-         * 最初に見つかる追加フォントだけをfallbackにして読み込み量を抑える。 */
-        let proportional_fallbacks = Self::load_additional_valid(
-            &mut fonts,
-            proportional_candidates,
-            Some(prop_tweak),
-            "",
-            prop_name.as_deref(),
-        );
-        for name in proportional_fallbacks {
-            Self::append_fallback(&mut fonts, FontFamily::Proportional, &name);
-            Self::append_fallback(&mut fonts, markdown_family.clone(), &name);
-        }
-        if let Some(name) = &mono_name {
-            Self::prepend_primary(&mut fonts, FontFamily::Monospace, name);
-        }
-        if let Some(name) = &markdown_name {
-            Self::prepend_primary(&mut fonts, markdown_family.clone(), name);
-        }
-        if let Some(name) = &mono_name {
-            for family in [FontFamily::Proportional, markdown_family.clone()] {
-                Self::append_fallback(&mut fonts, family, name);
-            }
-        }
-
-        /* WHY: Apple Color Emoji is about 183 MiB and egui duplicates the payload while parsing.
-         * FontDefinitions::default already supplies a compact emoji fallback for the UI. */
-        let emoji_name = Self::load_first_valid_up_to(
-            &mut fonts,
-            emoji_candidates,
-            None,
-            "",
-            MAX_UI_EMOJI_FONT_BYTES,
-        );
-        if let Some(name) = &emoji_name {
-            for family in [
-                FontFamily::Proportional,
-                FontFamily::Monospace,
-                markdown_family,
-            ] {
-                Self::append_fallback(&mut fonts, family, name);
-            }
-        }
+        Self::configure_text_fonts(&mut fonts, proportional_candidates, monospace_candidates);
+        Self::configure_emoji(&mut fonts, emoji_candidates);
 
         if let (Some(path), Some(name)) = (custom_font_path, custom_font_name) {
             Self::inject_custom_font(&mut fonts, path, name);
@@ -168,6 +84,101 @@ impl SystemFontLoader {
         let mut normalized = NormalizeFonts::new(fonts).normalize(proportional_candidates);
         named_families::NamedFontFamiliesOps::register(&mut normalized.fonts);
         normalized
+    }
+
+    fn text_tweak(y_offset_factor: f32) -> egui::FontTweak {
+        egui::FontTweak {
+            coords: Default::default(),
+            scale: 1.0,
+            y_offset_factor,
+            y_offset: LINUX_Y_OFFSET,
+            ..Default::default()
+        }
+    }
+
+    fn configure_text_fonts(
+        fonts: &mut egui::FontDefinitions,
+        proportional: &[&str],
+        monospace: &[&str],
+    ) {
+        let primary = Self::load_first_valid(
+            fonts,
+            proportional,
+            Some(Self::text_tweak(PROPORTIONAL_Y_OFFSET_FACTOR)),
+            "",
+        );
+        let markdown = Self::load_first_valid(
+            fonts,
+            proportional,
+            Some(Self::text_tweak(MARKDOWN_PROPORTIONAL_Y_OFFSET_FACTOR)),
+            "_markdown",
+        );
+        let mono = Self::load_first_valid(
+            fonts,
+            monospace,
+            Some(Self::text_tweak(MONO_PRIMARY_Y_OFFSET_FACTOR)),
+            "",
+        );
+        Self::set_proportional_fonts(fonts, proportional, primary.as_deref(), markdown.is_some());
+        Self::set_text_fallbacks(fonts, markdown.as_deref(), mono.as_deref());
+    }
+
+    fn markdown_family() -> FontFamily {
+        FontFamily::Name("MarkdownProportional".into())
+    }
+
+    fn set_proportional_fonts(
+        fonts: &mut egui::FontDefinitions,
+        candidates: &[&str],
+        primary: Option<&str>,
+        has_markdown: bool,
+    ) {
+        if has_markdown {
+            let defaults = fonts.families[&FontFamily::Proportional].clone();
+            fonts.families.insert(Self::markdown_family(), defaults);
+        }
+        if let Some(name) = primary {
+            Self::prepend_primary(fonts, FontFamily::Proportional, name);
+        }
+        /* WHY: 最初のフォントが全言語を網羅しない場合に備え、追加の読み込みは一つに抑える。 */
+        let tweak = Self::text_tweak(PROPORTIONAL_Y_OFFSET_FACTOR);
+        for name in Self::load_additional_valid(fonts, candidates, Some(tweak), "", primary) {
+            Self::append_fallback(fonts, FontFamily::Proportional, &name);
+            Self::append_fallback(fonts, Self::markdown_family(), &name);
+        }
+    }
+
+    fn set_text_fallbacks(
+        fonts: &mut egui::FontDefinitions,
+        markdown: Option<&str>,
+        mono: Option<&str>,
+    ) {
+        if let Some(name) = mono {
+            Self::prepend_primary(fonts, FontFamily::Monospace, name);
+        }
+        if let Some(name) = markdown {
+            Self::prepend_primary(fonts, Self::markdown_family(), name);
+        }
+        if let Some(name) = mono {
+            for family in [FontFamily::Proportional, Self::markdown_family()] {
+                Self::append_fallback(fonts, family, name);
+            }
+        }
+    }
+
+    fn configure_emoji(fonts: &mut egui::FontDefinitions, candidates: &[&str]) {
+        /* WHY: egui が解析時にデータを複製するので、巨大な絵文字フォントには既定の代替を使う。 */
+        let emoji =
+            Self::load_first_valid_up_to(fonts, candidates, None, "", MAX_UI_EMOJI_FONT_BYTES);
+        if let Some(name) = emoji {
+            for family in [
+                FontFamily::Proportional,
+                FontFamily::Monospace,
+                Self::markdown_family(),
+            ] {
+                Self::append_fallback(fonts, family, &name);
+            }
+        }
     }
 }
 

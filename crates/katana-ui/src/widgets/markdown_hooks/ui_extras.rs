@@ -41,41 +41,13 @@ impl MarkdownHooksOps {
         events: &mut Vec<TaskListAction>,
     ) {
         if response.clicked() {
-            let new_state = match state {
-                ' ' => 'x',
-                '/' | '-' | '~' => 'x',
-                'x' | 'X' => ' ',
-                _ => ' ',
-            };
+            let new_state = super::ui::toggle_task_state(state);
             events.push(TaskListAction {
                 span: span.clone(),
                 new_state,
             });
         }
-        response.context_menu(|ui| {
-            let i18n = crate::i18n::I18nOps::get();
-            if ui.button(i18n.markdown.task_todo.clone()).clicked() {
-                events.push(TaskListAction {
-                    span: span.clone(),
-                    new_state: ' ',
-                });
-                ui.close();
-            }
-            if ui.button(i18n.markdown.task_in_progress.clone()).clicked() {
-                events.push(TaskListAction {
-                    span: span.clone(),
-                    new_state: '/',
-                });
-                ui.close();
-            }
-            if ui.button(i18n.markdown.task_done.clone()).clicked() {
-                events.push(TaskListAction {
-                    span: span.clone(),
-                    new_state: 'x',
-                });
-                ui.close();
-            }
-        });
+        Self::push_context_menu(response, &span, events);
     }
 
     pub fn katana_list_item_highlight(

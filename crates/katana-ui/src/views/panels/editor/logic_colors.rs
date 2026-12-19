@@ -8,25 +8,7 @@ impl EditorLogicOps {
             if let Some(tc) = d.get_temp::<katana_platform::theme::ThemeColors>(egui::Id::new(
                 "katana_theme_colors",
             )) {
-                (
-                    crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(tc.code.background),
-                    crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(tc.code.text),
-                    Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
-                        tc.code.selection,
-                    )),
-                    Some(crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
-                        tc.code.current_line_background,
-                    )),
-                    Some(crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
-                        tc.code.hover_line_background,
-                    )),
-                    Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
-                        tc.code.line_number_text,
-                    )),
-                    Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
-                        tc.code.line_number_active_text,
-                    )),
-                )
+                Self::themed_colors(&tc)
             } else {
                 (
                     ui.visuals().extreme_bg_color,
@@ -39,6 +21,28 @@ impl EditorLogicOps {
                 )
             }
         })
+    }
+
+    fn themed_colors(tc: &katana_platform::theme::ThemeColors) -> EditorColors {
+        (
+            crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(tc.code.background),
+            crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(tc.code.text),
+            Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
+                tc.code.selection,
+            )),
+            Some(crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
+                tc.code.current_line_background,
+            )),
+            Some(crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
+                tc.code.hover_line_background,
+            )),
+            Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
+                tc.code.line_number_text,
+            )),
+            Some(crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
+                tc.code.line_number_active_text,
+            )),
+        )
     }
 
     /// Compute the current line highlight color, falling back to a semi-transparent overlay.

@@ -9,8 +9,15 @@ pub(crate) struct HistoryPopup;
 
 impl HistoryPopup {
     pub(crate) fn render(ui: &mut egui::Ui, app: &mut KatanaApp) {
-        let i18n = crate::i18n::I18nOps::get();
+        Self::render_header(ui, app);
+        ui.separator();
+        Self::render_history_list(ui, app);
+        ui.separator();
+        Self::render_open_workspace(ui, app);
+    }
 
+    fn render_header(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        let i18n = crate::i18n::I18nOps::get();
         crate::widgets::AlignCenter::new()
             .left(|ui| ui.heading(i18n.workspace.workspace_history_title.clone()))
             .right(|ui| {
@@ -21,9 +28,9 @@ impl HistoryPopup {
                 r
             })
             .show(ui);
+    }
 
-        ui.separator();
-
+    fn render_history_list(ui: &mut egui::Ui, app: &mut KatanaApp) {
         /* WHY: Clone to avoid simultaneous borrow. This list has no "active" item. */
         let histories = app.state.global_workspace.state().histories.clone();
         crate::views::panels::explorer::shared::SharedPathListRenderer::render_with_scroll(
@@ -33,8 +40,10 @@ impl HistoryPopup {
             &mut app.pending_action,
             false,
         );
+    }
 
-        ui.separator();
+    fn render_open_workspace(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        let i18n = crate::i18n::I18nOps::get();
         if ui
             .add_sized(
                 [ui.available_width(), 0.0],

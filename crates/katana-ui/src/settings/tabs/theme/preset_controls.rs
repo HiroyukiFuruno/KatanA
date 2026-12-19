@@ -70,13 +70,16 @@ impl ThemePresetControlsOps {
             *is_advanced_open = true;
         }
         if changed {
-            let colors = state.config.settings.settings().effective_theme_colors();
-            ui.ctx()
-                .set_visuals(crate::theme_bridge::ThemeBridgeOps::visuals_from_theme(
-                    &colors,
-                ));
-            let _ = state.config.try_save_settings();
+            Self::persist_theme_change(ui, state);
         }
+    }
+    fn persist_theme_change(ui: &mut egui::Ui, state: &mut crate::app_state::AppState) {
+        let colors = state.config.settings.settings().effective_theme_colors();
+        ui.ctx()
+            .set_visuals(crate::theme_bridge::ThemeBridgeOps::visuals_from_theme(
+                &colors,
+            ));
+        let _ = state.config.try_save_settings();
     }
 
     fn apply_reference(

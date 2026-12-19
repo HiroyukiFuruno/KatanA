@@ -41,14 +41,6 @@ impl KatanaApp {
     }
 
     pub(super) fn handle_action_switch_demo_lang(&mut self, target_lang: &str) {
-        let mut all_assets = super::demo_bundle::resolve_demo_bundle(target_lang);
-        if let Some(asset) = super::demo_bundle::resolve_single_asset(target_lang, "welcome.md") {
-            all_assets.push(asset);
-        }
-        if let Some(asset) = super::demo_bundle::resolve_single_asset(target_lang, "guide.md") {
-            all_assets.push(asset);
-        }
-
         let active_idx = self.state.document.active_doc_idx;
         let concurrency = self
             .state
@@ -57,18 +49,7 @@ impl KatanaApp {
             .settings()
             .performance
             .resolved_diagram_concurrency();
-        let mut refresh_targets = Vec::new();
-        for asset in all_assets {
-            let virtual_path = PathBuf::from(&asset.virtual_path);
-            for doc in self.state.document.open_documents.iter_mut() {
-                if doc.path == virtual_path {
-                    doc.buffer = asset.content.to_string();
-                    /* WHY: Refresh the preview for all open demo documents to keep tabs synchronized. */
-                    refresh_targets.push((doc.path.clone(), doc.buffer.clone()));
-                }
-            }
-        }
-
+        let refresh_targets = self.replace_open_demo_buffers(target_lang);
         for (path, buffer) in refresh_targets {
             self.full_refresh_preview(&path, &buffer, false, concurrency);
         }
@@ -81,5 +62,29 @@ impl KatanaApp {
             let src = doc.buffer.clone();
             self.full_refresh_preview(&path, &src, false, concurrency);
         }
+    }
+
+    fn replace_open_demo_buffers(&mut self, target_lang: &str) -> Vec<(PathBuf, String)> {
+        let mut all_assets = super::demo_bundle::resolve_demo_bundle(target_lang);
+        if let Some(asset) = super::demo_bundle::resolve_single_asset(target_lang, "welcome.md") {
+            all_assets.push(asset);
+        }
+        if let Some(asset) = super::demo_bundle::resolve_single_asset(target_lang, "guide.md") {
+            all_assets.push(asset);
+        }
+
+        let mut refresh_targets = Vec::new();
+        for asset in all_assets {
+            let virtual_path = PathBuf::from(&asset.virtual_path);
+            for doc in self.state.document.open_documents.iter_mut() {
+                if doc.path == virtual_path {
+                    doc.buffer = asset.content.to_string();
+                    /* WHY: Refresh the preview for all open demo documents to keep tabs synchronized. */
+                    refresh_targets.push((doc.path.clone(), doc.buffer.clone()));
+                }
+            }
+        }
+
+        refresh_targets
     }
 }

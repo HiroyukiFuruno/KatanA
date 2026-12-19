@@ -20,6 +20,13 @@ impl KatanaApp {
             return true;
         }
 
+        self.apply_preview_layout(action)
+            || self.apply_preview_search(ctx, action)
+            || self.apply_split_mode(action)
+            || self.apply_code_preview(action)
+    }
+
+    fn apply_preview_layout(&mut self, action: &AppAction) -> bool {
         match action {
             AppAction::SetSplitDirection(direction) => {
                 self.state.set_active_split_direction(*direction);
@@ -43,6 +50,12 @@ impl KatanaApp {
                 self.state.scroll.sync_override = Some(*is_on);
                 true
             }
+            _ => false,
+        }
+    }
+
+    fn apply_preview_search(&mut self, ctx: &egui::Context, action: &AppAction) -> bool {
+        match action {
             AppAction::OpenDocSearch => {
                 self.open_document_search(ctx);
                 true
@@ -56,6 +69,12 @@ impl KatanaApp {
                 }
                 true
             }
+            _ => false,
+        }
+    }
+
+    fn apply_split_mode(&mut self, action: &AppAction) -> bool {
+        match action {
             AppAction::ToggleSplitMode => {
                 self.refresh_document_operation_runtime();
                 if crate::views::panels::preview::PreviewMenuAvailability::for_view_mode(
@@ -67,6 +86,12 @@ impl KatanaApp {
                 }
                 true
             }
+            _ => false,
+        }
+    }
+
+    fn apply_code_preview(&mut self, action: &AppAction) -> bool {
+        match action {
             AppAction::ToggleCodePreview => {
                 self.refresh_document_operation_runtime();
                 let next = match self.state.active_view_mode() {

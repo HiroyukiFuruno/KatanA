@@ -4,6 +4,9 @@ use crate::app_state::AppAction;
 use crate::state::SearchParams;
 use eframe::egui;
 
+#[path = "md_tab_render.rs"]
+mod md_tab_render;
+
 const MD_SEARCH_LIMIT: usize = 50;
 const MD_SEARCH_HISTORY_LIMIT: usize = 10;
 
@@ -16,6 +19,20 @@ impl MdTabOps {
         workspace: Option<&katana_core::workspace::Workspace>,
         action: &mut AppAction,
     ) {
+        let (response, history_changed) = Self::render_search_bar(ui, search);
+        let workspace_root = workspace.map(|workspace| workspace.root.clone());
+        let current_params = (search.md_search.clone(), workspace_root);
+        if Self::should_refresh(search, &response, history_changed, ui, &current_params) {
+            Self::refresh_results(search, workspace, current_params, true);
+        }
+        Self::render_history(ui, search, workspace);
+        Self::render_results(ui, search, workspace, action);
+    }
+
+    fn render_search_bar(
+        ui: &mut egui::Ui,
+        search: &mut crate::app_state::SearchState,
+    ) -> (egui::Response, bool) {
         let response = crate::widgets::SearchBar::new(&mut search.md_search)
             .hint_text(crate::i18n::I18nOps::get().search.md_query_hint.clone())
             .id_source("search_tabs_md_search_bar")
@@ -29,19 +46,29 @@ impl MdTabOps {
             response.request_focus();
             search.focus_requested = true;
         }
+        (response, history_changed)
+    }
 
-        let workspace_root = workspace.map(|workspace| workspace.root.clone());
-        let current_params = (search.md_search.clone(), workspace_root);
-        if (history_changed
+    fn should_refresh(
+        search: &crate::app_state::SearchState,
+        response: &egui::Response,
+        history_changed: bool,
+        ui: &egui::Ui,
+        current_params: &(SearchParams, Option<std::path::PathBuf>),
+    ) -> bool {
+        (history_changed
             || response.changed()
             || response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
             || !search.md_search.query.is_empty()
-                && search.md_last_params.as_ref() != Some(&current_params))
-            && search.md_last_params.as_ref() != Some(&current_params)
-        {
-            Self::refresh_results(search, workspace, current_params, true);
-        }
+                && search.md_last_params.as_ref() != Some(current_params))
+            && search.md_last_params.as_ref() != Some(current_params)
+    }
 
+    fn render_history(
+        ui: &mut egui::Ui,
+        search: &mut crate::app_state::SearchState,
+        workspace: Option<&katana_core::workspace::Workspace>,
+    ) {
         if search.md_search.query.is_empty() && !search.md_history.recent_terms.is_empty() {
             ui.separator();
             crate::widgets::AlignCenter::new()
@@ -62,24 +89,39 @@ impl MdTabOps {
                     }
                 })
                 .show(ui);
-            let terms = search.md_history.recent_terms.clone();
-            for action in super::history::SearchHistoryUiOps::render_recent_terms(ui, &terms) {
-                match action {
-                    super::history::SearchHistoryAction::Select(term) => {
-                        search.md_search.query = term;
-                        super::history::SearchHistoryUiOps::reset_navigation(search);
-                        let workspace_root = workspace.map(|workspace| workspace.root.clone());
-                        let current_params = (search.md_search.clone(), workspace_root);
-                        Self::refresh_results(search, workspace, current_params, true);
-                    }
-                    super::history::SearchHistoryAction::Remove(term) => {
-                        search.md_history.remove_term(&term);
-                        super::history::SearchHistoryUiOps::reset_navigation(search);
-                    }
+            Self::render_recent_terms(ui, search, workspace);
+        }
+    }
+
+    fn render_recent_terms(
+        ui: &mut egui::Ui,
+        search: &mut crate::app_state::SearchState,
+        workspace: Option<&katana_core::workspace::Workspace>,
+    ) {
+        let terms = search.md_history.recent_terms.clone();
+        for action in super::history::SearchHistoryUiOps::render_recent_terms(ui, &terms) {
+            match action {
+                super::history::SearchHistoryAction::Select(term) => {
+                    search.md_search.query = term;
+                    super::history::SearchHistoryUiOps::reset_navigation(search);
+                    let workspace_root = workspace.map(|workspace| workspace.root.clone());
+                    let current_params = (search.md_search.clone(), workspace_root);
+                    Self::refresh_results(search, workspace, current_params, true);
+                }
+                super::history::SearchHistoryAction::Remove(term) => {
+                    search.md_history.remove_term(&term);
+                    super::history::SearchHistoryUiOps::reset_navigation(search);
                 }
             }
         }
+    }
 
+    fn render_results(
+        ui: &mut egui::Ui,
+        search: &crate::app_state::SearchState,
+        workspace: Option<&katana_core::workspace::Workspace>,
+        action: &mut AppAction,
+    ) {
         ui.separator();
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
@@ -89,32 +131,7 @@ impl MdTabOps {
                 } else {
                     let ws_root = workspace.map(|ws| ws.root.clone());
                     for result in &search.md_results {
-                        let rel = crate::shell_logic::ShellLogicOps::relative_full_path(
-                            &result.file_path,
-                            ws_root.as_deref(),
-                        );
-                        ui.group(|ui| {
-                            crate::widgets::AlignCenter::new()
-                                .shrink_to_fit(true)
-                                .content(|ui| {
-                                    ui.label(egui::RichText::new(&rel).strong());
-                                    let ln = crate::i18n::I18nOps::get().search.ln_prefix.clone()
-                                        + &(result.line_number + 1).to_string();
-                                    ui.label(egui::RichText::new(ln).weak());
-                                })
-                                .show(ui);
-                            let job = super::utils::SearchUtilsOps::build_snippet_job(ui, result);
-                            if ui
-                                .add(egui::Button::selectable(false, job).frame_when_inactive(true))
-                                .clicked()
-                            {
-                                *action = AppAction::SelectDocumentAndJump {
-                                    path: result.file_path.clone(),
-                                    line: result.line_number,
-                                    byte_range: result.start_col..result.end_col,
-                                };
-                            }
-                        });
+                        md_tab_render::render_result(ui, result, ws_root.as_deref(), action);
                     }
                 }
             });
@@ -138,18 +155,25 @@ impl MdTabOps {
             return;
         };
         search.md_last_params = Some(current_params);
-        search.md_results = katana_core::search::WorkspaceSearchOps::search_workspace(
+        search.md_results = Self::search_workspace(search, workspace);
+        if remember {
+            search
+                .md_history
+                .push_term(search.md_search.query.clone(), MD_SEARCH_HISTORY_LIMIT);
+        }
+    }
+
+    fn search_workspace(
+        search: &crate::app_state::SearchState,
+        workspace: &katana_core::workspace::Workspace,
+    ) -> Vec<katana_core::search::SearchResult> {
+        katana_core::search::WorkspaceSearchOps::search_workspace(
             workspace,
             &search.md_search.query,
             search.md_search.match_case,
             search.md_search.match_word,
             search.md_search.use_regex,
             MD_SEARCH_LIMIT,
-        );
-        if remember {
-            search
-                .md_history
-                .push_term(search.md_search.query.clone(), MD_SEARCH_HISTORY_LIMIT);
-        }
+        )
     }
 }

@@ -34,70 +34,91 @@ impl<'a> UpdateModal<'a> {
             pending_action,
         }
     }
-
-    pub fn show(self, ctx: &egui::Context) {
-        use crate::app_state::UpdatePhase;
+    pub fn show(mut self, ctx: &egui::Context) {
         let msgs = &crate::i18n::I18nOps::get().update;
-        match &self.state.update.phase {
-            Some(UpdatePhase::Downloading { progress }) => {
-                phases::show_downloading(ctx, &msgs.title, *progress, &msgs.downloading);
-                return;
-            }
-            Some(UpdatePhase::Installing { progress }) => {
-                phases::show_downloading(ctx, &msgs.title, *progress, &msgs.installing);
-                return;
-            }
-            Some(UpdatePhase::ReadyToRelaunch) => {
-                let action = phases::show_ready_to_relaunch(
-                    ctx,
-                    &msgs.title,
-                    &msgs.restart_confirm,
-                    &msgs.action_restart,
-                    &msgs.action_later,
-                );
-                if let Some(action) = action {
-                    *self.pending_action = action;
-                    if matches!(self.pending_action, AppAction::DismissUpdate) {
-                        *self.open = false;
-                    }
-                }
-                return;
-            }
-            None => {}
+        if self.show_active_phase(ctx, msgs) {
+            return;
         }
 
+        self.show_inactive_phase(ctx, msgs);
+    }
+
+    fn show_inactive_phase(mut self, ctx: &egui::Context, msgs: &crate::i18n::UpdateMessages) {
         if self.state.update.checking {
             phases::show_checking(ctx, &msgs.title, &msgs.checking_for_updates);
-        } else if let Some(err) = self.state.update.install_error.as_ref().or(self
+            return;
+        }
+        if let Some(err) = self.state.update.install_error.as_ref().or(self
             .state
             .update
             .check_error
             .as_ref())
         {
-            let color = self.resolve_error_color(ctx);
-            let (message, heading) = error_message::UpdateErrorMessageOps::for_phase(
-                err,
-                msgs,
-                self.state.update.install_error.is_some(),
-            );
-            let close = phases::show_error(
-                ctx,
-                &msgs.title,
-                &message,
-                heading,
-                &msgs.action_close,
-                color,
-            );
-            if close == Some(true) {
-                *self.open = false;
-            }
+            self.show_error_phase(ctx, msgs, err);
         } else if let Some(latest) = &self.state.update.available {
             self.show_available_dialog(ctx, latest);
         } else {
             show_up_to_date_phase(ctx, msgs, self.open);
         }
     }
+    fn show_error_phase(
+        &mut self,
+        ctx: &egui::Context,
+        msgs: &crate::i18n::UpdateMessages,
+        err: &katana_core::update::CheckUpdateError,
+    ) {
+        let color = self.resolve_error_color(ctx);
+        let (message, heading) = error_message::UpdateErrorMessageOps::for_phase(
+            err,
+            msgs,
+            self.state.update.install_error.is_some(),
+        );
+        let close = phases::show_error(
+            ctx,
+            &msgs.title,
+            &message,
+            heading,
+            &msgs.action_close,
+            color,
+        );
+        if close == Some(true) {
+            *self.open = false;
+        }
+    }
+    fn show_active_phase(
+        &mut self,
+        ctx: &egui::Context,
+        msgs: &crate::i18n::UpdateMessages,
+    ) -> bool {
+        use crate::app_state::UpdatePhase;
+        match &self.state.update.phase {
+            Some(UpdatePhase::Downloading { progress }) => {
+                phases::show_downloading(ctx, &msgs.title, *progress, &msgs.downloading);
+            }
+            Some(UpdatePhase::Installing { progress }) => {
+                phases::show_downloading(ctx, &msgs.title, *progress, &msgs.installing);
+            }
+            Some(UpdatePhase::ReadyToRelaunch) => self.show_ready_phase(ctx, msgs),
+            None => return false,
+        }
+        true
+    }
 
+    fn show_ready_phase(&mut self, ctx: &egui::Context, msgs: &crate::i18n::UpdateMessages) {
+        let action = phases::show_ready_to_relaunch(
+            ctx,
+            &msgs.title,
+            &msgs.restart_confirm,
+            &msgs.action_restart,
+            &msgs.action_later,
+        );
+        if let Some(action) = action {
+            *self.pending_action = action;
+            if matches!(self.pending_action, AppAction::DismissUpdate) {
+                *self.open = false;
+            }
+        }
+    }
     fn resolve_error_color(&self, ctx: &egui::Context) -> egui::Color32 {
         ctx.data(|d| {
             d.get_temp::<katana_platform::theme::ThemeColors>(egui::Id::new("katana_theme_colors"))
@@ -124,7 +145,7 @@ impl<'a> UpdateModal<'a> {
             .show(
                 ctx,
                 |ui| Self::render_available_body(ui, &body_text, &desc, markdown_cache),
-                |ui| Self::render_available_footer(ui, msgs, &tag),
+                |ui| phases::show_available_footer(ui, msgs, &tag),
             );
         if let Some(action) = action {
             *self.pending_action = action;
@@ -136,7 +157,6 @@ impl<'a> UpdateModal<'a> {
             }
         }
     }
-
     fn render_available_body(
         ui: &mut egui::Ui,
         body_text: &str,
@@ -157,28 +177,10 @@ impl<'a> UpdateModal<'a> {
                 .max_height(MAX_SCROLL_HEIGHT)
                 .auto_shrink([true, true])
                 .show(ui, |ui| {
-                    egui_commonmark::CommonMarkViewer::new()
-                        .custom_task_box_fn(Some(
-                            &crate::widgets::MarkdownHooksOps::katana_task_box,
-                        ))
-                        .custom_task_context_menu_fn(Some(
-                            &crate::widgets::MarkdownHooksOps::katana_task_context_menu,
-                        ))
-                        .custom_emoji_fn(Some(
-                            &katana_core::emoji::EmojiRasterOps::render_apple_color_emoji_png,
-                        ))
-                        .show(ui, markdown_cache, body_text);
+                    phases::render_markdown(ui, markdown_cache, body_text)
                 });
         });
         ui.add_space(SPACING_LARGE);
-    }
-
-    fn render_available_footer(
-        ui: &mut egui::Ui,
-        msgs: &crate::i18n::UpdateMessages,
-        tag: &str,
-    ) -> Option<AppAction> {
-        phases::show_available_footer(ui, msgs, tag)
     }
 }
 

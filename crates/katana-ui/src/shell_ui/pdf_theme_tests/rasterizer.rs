@@ -22,21 +22,7 @@ impl PdfRasterizer {
     }
 
     pub(super) fn rasterize_first_page(&self, pdf: &Path, output_prefix: &Path) -> PathBuf {
-        let program = self
-            .executable
-            .to_str()
-            .expect("KATANA_PDFTOPPM path must be valid UTF-8");
-        let mut command = ProcessService::create_command(program);
-        command.args([
-            "-f",
-            "1",
-            "-l",
-            "1",
-            "-singlefile",
-            "-r",
-            PDF_RASTER_DPI,
-            "-png",
-        ]);
+        let mut command = self.raster_command();
         command.arg(pdf).arg(output_prefix);
         let output = ProcessService::output(command).expect("start configured pdftoppm process");
         assert!(
@@ -52,5 +38,23 @@ impl PdfRasterizer {
             png_path.display()
         );
         png_path
+    }
+    fn raster_command(&self) -> std::process::Command {
+        let program = self
+            .executable
+            .to_str()
+            .expect("KATANA_PDFTOPPM path must be valid UTF-8");
+        let mut command = ProcessService::create_command(program);
+        command.args([
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-singlefile",
+            "-r",
+            PDF_RASTER_DPI,
+            "-png",
+        ]);
+        command
     }
 }

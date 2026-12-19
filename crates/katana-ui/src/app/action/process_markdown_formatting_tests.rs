@@ -36,6 +36,15 @@ mod tests {
         assert_eq!(undo_text(&ctx, &path, "# Title\n"), "# Title");
     }
 
+    fn ignored_directory(path: PathBuf, child: &std::path::Path) -> TreeEntry {
+        TreeEntry::Directory {
+            path,
+            children: vec![TreeEntry::File {
+                path: child.to_path_buf(),
+            }],
+        }
+    }
+
     #[test]
     fn workspace_formatting_skips_ignored_infrastructure_directories() {
         let mut app = make_app();
@@ -52,12 +61,7 @@ mod tests {
                 TreeEntry::File {
                     path: visible_path.clone(),
                 },
-                TreeEntry::Directory {
-                    path: ignored_dir,
-                    children: vec![TreeEntry::File {
-                        path: ignored_path.clone(),
-                    }],
-                },
+                ignored_directory(ignored_dir, &ignored_path),
             ],
         ));
 
@@ -89,12 +93,7 @@ mod tests {
             .ignored_directories = vec!["generated".to_string()];
         app.state.workspace.data = Some(Workspace::new(
             dir.path(),
-            vec![TreeEntry::Directory {
-                path: ignored_dir,
-                children: vec![TreeEntry::File {
-                    path: ignored_path.clone(),
-                }],
-            }],
+            vec![ignored_directory(ignored_dir, &ignored_path)],
         ));
 
         app.handle_action_format_workspace_markdown(

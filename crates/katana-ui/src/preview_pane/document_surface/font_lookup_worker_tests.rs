@@ -72,13 +72,15 @@ fn font_lookup_worker_lifecycle_child() {
 
     let baseline = DocumentWorkerLifecycle::live_count();
     assert_eq!(baseline, 0);
-    run_barrier_worker();
+    barrier_tests::run_barrier_worker();
     bounded_tests::run_queue_bound();
     bounded_tests::run_panic_recovery();
     assert_eq!(DocumentWorkerLifecycle::live_count(), baseline);
     std::fs::write(receipt, RECEIPT).expect("verified child receipt");
 }
 
+#[path = "font_lookup_worker_barrier_tests.rs"]
+mod barrier_tests;
 struct OwnedWork {
     cancelled: Arc<AtomicBool>,
     bytes: Vec<u8>,
@@ -105,122 +107,6 @@ impl Drop for OwnedWork {
             ))
             .unwrap();
     }
-}
-
-fn run_barrier_worker() {
-    let BarrierWorker {
-        cancelled,
-        first_started,
-        first_dropped,
-        release,
-        second_started,
-        second_dropped,
-        second_started_tx,
-        second_dropped_tx,
-        other_started,
-        other_dropped,
-        other_started_tx,
-        other_dropped_tx,
-    } = spawn_barrier_worker();
-    let started = first_started.recv_timeout(DEADLINE).unwrap();
-    assert_eq!(started, (1, PAYLOAD_BYTES));
-    cancelled.store(true, Ordering::Release);
-    enqueue_payload(other_started_tx, other_dropped_tx);
-    enqueue_payload(second_started_tx, second_dropped_tx);
-    assert_eq!(DocumentWorkerLifecycle::live_count(), 1);
-    release.send(()).unwrap();
-    assert_eq!(
-        first_dropped.recv_timeout(DEADLINE).unwrap(),
-        (1, PAYLOAD_BYTES, true)
-    );
-    assert_eq!(
-        other_started.recv_timeout(DEADLINE).unwrap(),
-        (1, PAYLOAD_BYTES)
-    );
-    assert_eq!(
-        other_dropped.recv_timeout(DEADLINE).unwrap(),
-        (1, PAYLOAD_BYTES, false)
-    );
-    assert_eq!(
-        second_started.recv_timeout(DEADLINE).unwrap(),
-        (1, PAYLOAD_BYTES)
-    );
-    assert_eq!(
-        second_dropped.recv_timeout(DEADLINE).unwrap(),
-        (1, PAYLOAD_BYTES, false)
-    );
-    wait_for_idle();
-}
-
-struct BarrierWorker {
-    cancelled: Arc<AtomicBool>,
-    first_started: mpsc::Receiver<(usize, usize)>,
-    first_dropped: mpsc::Receiver<(usize, usize, bool)>,
-    release: mpsc::Sender<()>,
-    second_started: mpsc::Receiver<(usize, usize)>,
-    second_dropped: mpsc::Receiver<(usize, usize, bool)>,
-    second_started_tx: mpsc::Sender<(usize, usize)>,
-    second_dropped_tx: mpsc::Sender<(usize, usize, bool)>,
-    other_started: mpsc::Receiver<(usize, usize)>,
-    other_dropped: mpsc::Receiver<(usize, usize, bool)>,
-    other_started_tx: mpsc::Sender<(usize, usize)>,
-    other_dropped_tx: mpsc::Sender<(usize, usize, bool)>,
-}
-
-fn spawn_barrier_worker() -> BarrierWorker {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let (first_started_tx, first_started_rx) = mpsc::channel();
-    let (second_started_tx, second_started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    let (first_dropped_tx, first_dropped_rx) = mpsc::channel();
-    let (second_dropped_tx, second_dropped_rx) = mpsc::channel();
-    let (other_started_tx, other_started_rx) = mpsc::channel();
-    let (other_dropped_tx, other_dropped_rx) = mpsc::channel();
-    let worker_cancelled = Arc::clone(&cancelled);
-    FontLookupWorker::enqueue(
-        Arc::clone(&worker_cancelled),
-        Box::new(move || {
-            let work = OwnedWork::new(worker_cancelled, first_dropped_tx);
-            first_started_tx
-                .send((DocumentWorkerLifecycle::live_count(), work.bytes.len()))
-                .unwrap();
-            release_rx.recv_timeout(DEADLINE).unwrap();
-            drop(work);
-        }),
-    )
-    .expect("font worker spawned");
-    BarrierWorker {
-        cancelled,
-        first_started: first_started_rx,
-        first_dropped: first_dropped_rx,
-        release: release_tx,
-        second_started: second_started_rx,
-        second_dropped: second_dropped_rx,
-        second_started_tx,
-        second_dropped_tx,
-        other_started: other_started_rx,
-        other_dropped: other_dropped_rx,
-        other_started_tx,
-        other_dropped_tx,
-    }
-}
-
-fn enqueue_payload(
-    started: mpsc::Sender<(usize, usize)>,
-    dropped: mpsc::Sender<(usize, usize, bool)>,
-) {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    FontLookupWorker::enqueue(
-        Arc::clone(&cancelled),
-        Box::new(move || {
-            let work = OwnedWork::new(cancelled, dropped);
-            started
-                .send((DocumentWorkerLifecycle::live_count(), work.bytes.len()))
-                .unwrap();
-            drop(work);
-        }),
-    )
-    .unwrap();
 }
 
 fn wait_for_idle() {

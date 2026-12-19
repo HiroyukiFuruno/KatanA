@@ -126,6 +126,25 @@ impl KatanaTableRendererParts {
         }
     }
 
+    fn cell_contents<R>(
+        ui: &mut Ui,
+        align: egui::Align,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        ui.with_layout(
+            egui::Layout::left_to_right(egui::Align::Center)
+                .with_main_wrap(true)
+                .with_main_align(align),
+            |ui| {
+                /* WHY: Markdown text already provides spacing (e.g. "✅ 安定").
+                 * Setting item_spacing.x to 0.0 prevents egui from adding its default
+                 * gap between the emoji SVG widget and the following text labels. */
+                ui.spacing_mut().item_spacing.x = 0.0;
+                add_contents(ui)
+            },
+        )
+        .inner
+    }
     pub(crate) fn apply_alignment<R>(
         ui: &mut Ui,
         alignment: Alignment,
@@ -148,20 +167,7 @@ impl KatanaTableRendererParts {
                 ui.set_max_width(width);
             }
             ui.add_space(CELL_PAD_Y);
-            let result = ui
-                .with_layout(
-                    egui::Layout::left_to_right(egui::Align::Center)
-                        .with_main_wrap(true)
-                        .with_main_align(align),
-                    |ui| {
-                        /* WHY: Markdown text already provides spacing (e.g. "✅ 安定").
-                         * Setting item_spacing.x to 0.0 prevents egui from adding its default
-                         * gap between the emoji SVG widget and the following text labels. */
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        add_contents(ui)
-                    },
-                )
-                .inner;
+            let result = Self::cell_contents(ui, align, add_contents);
             ui.add_space(CELL_PAD_Y);
             result
         })

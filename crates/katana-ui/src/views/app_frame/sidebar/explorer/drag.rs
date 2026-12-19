@@ -118,55 +118,79 @@ impl ExplorerSidebarDrag {
         interact_rect: egui::Rect,
     ) {
         if let Some(pointer_pos) = ui.ctx().pointer_interact_pos() {
-            let press_origin = ui
-                .input(|i| i.pointer.press_origin())
-                .unwrap_or(pointer_pos);
-            let drag_offset = pointer_pos - press_origin;
-            let ghost_rect = interact_rect.translate(drag_offset);
-
-            ui.memory_mut(|mem| {
-                mem.data.insert_temp(
-                    egui::Id::new("drag_ghost_y").with(idx),
-                    ghost_rect.center().y,
-                )
-            });
-
-            egui::Area::new(egui::Id::new("rail_ghost").with(idx))
-                .fixed_pos(ghost_rect.min)
-                .order(egui::Order::Tooltip)
-                .show(ui.ctx(), |ui| match item {
-                    katana_platform::settings::ActivityRailItem::AddWorkspace => {
-                        ui.add(crate::Icon::Plus.button(ui, crate::icon::IconSize::Large));
-                    }
-                    katana_platform::settings::ActivityRailItem::WorkspaceToggle => {
-                        ui.add(crate::Icon::FolderClosed.selected_button(
-                            ui,
-                            crate::icon::IconSize::Large,
-                            app.state.layout.show_workspace_panel,
-                        ));
-                    }
-                    katana_platform::settings::ActivityRailItem::ExplorerToggle => {
-                        let icon = crate::Icon::Explorer;
-                        ui.add(icon.selected_button(
-                            ui,
-                            crate::icon::IconSize::Large,
-                            app.state.layout.show_explorer,
-                        ));
-                    }
-                    katana_platform::settings::ActivityRailItem::Search => {
-                        let r = ui.add(crate::Icon::Search.selected_button(
-                            ui,
-                            crate::icon::IconSize::Large,
-                            app.state.layout.show_search_modal,
-                        ));
-                        r.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Search")
-                        });
-                    }
-                    katana_platform::settings::ActivityRailItem::History => {
-                        ui.add(crate::Icon::History.button(ui, crate::icon::IconSize::Large));
-                    }
-                });
+            let ghost_rect = Self::ghost_rect(ui, interact_rect, pointer_pos);
+            Self::store_ghost_y(ui, idx, ghost_rect.center().y);
+            Self::render_ghost_area(ui, app, idx, item, ghost_rect);
         }
+    }
+
+    fn ghost_rect(ui: &egui::Ui, interact_rect: egui::Rect, pointer_pos: egui::Pos2) -> egui::Rect {
+        let press_origin = ui
+            .input(|i| i.pointer.press_origin())
+            .unwrap_or(pointer_pos);
+        interact_rect.translate(pointer_pos - press_origin)
+    }
+
+    fn store_ghost_y(ui: &mut egui::Ui, idx: usize, y: f32) {
+        ui.memory_mut(|mem| {
+            mem.data
+                .insert_temp(egui::Id::new("drag_ghost_y").with(idx), y)
+        });
+    }
+
+    fn render_ghost_area(
+        ui: &mut egui::Ui,
+        app: &mut KatanaApp,
+        idx: usize,
+        item: &katana_platform::settings::ActivityRailItem,
+        ghost_rect: egui::Rect,
+    ) {
+        egui::Area::new(egui::Id::new("rail_ghost").with(idx))
+            .fixed_pos(ghost_rect.min)
+            .order(egui::Order::Tooltip)
+            .show(ui.ctx(), |ui| Self::render_ghost_icon(ui, app, item));
+    }
+
+    fn render_ghost_icon(
+        ui: &mut egui::Ui,
+        app: &KatanaApp,
+        item: &katana_platform::settings::ActivityRailItem,
+    ) {
+        match item {
+            katana_platform::settings::ActivityRailItem::AddWorkspace => {
+                ui.add(crate::Icon::Plus.button(ui, crate::icon::IconSize::Large));
+            }
+            katana_platform::settings::ActivityRailItem::WorkspaceToggle => {
+                ui.add(crate::Icon::FolderClosed.selected_button(
+                    ui,
+                    crate::icon::IconSize::Large,
+                    app.state.layout.show_workspace_panel,
+                ));
+            }
+            katana_platform::settings::ActivityRailItem::ExplorerToggle => {
+                let icon = crate::Icon::Explorer;
+                ui.add(icon.selected_button(
+                    ui,
+                    crate::icon::IconSize::Large,
+                    app.state.layout.show_explorer,
+                ));
+            }
+            katana_platform::settings::ActivityRailItem::Search => {
+                Self::render_search_ghost(ui, app);
+            }
+            katana_platform::settings::ActivityRailItem::History => {
+                ui.add(crate::Icon::History.button(ui, crate::icon::IconSize::Large));
+            }
+        }
+    }
+
+    fn render_search_ghost(ui: &mut egui::Ui, app: &KatanaApp) {
+        let response = ui.add(crate::Icon::Search.selected_button(
+            ui,
+            crate::icon::IconSize::Large,
+            app.state.layout.show_search_modal,
+        ));
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Search"));
     }
 }

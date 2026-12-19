@@ -54,6 +54,14 @@ fn build_detects_removed_and_added_lines_in_split_rows_and_stats() {
     );
 }
 
+fn changed_cell(line_number: usize, text: &str, kind: DiffLineKind) -> DiffCell {
+    DiffCell {
+        line_number,
+        text: text.to_string(),
+        kind,
+        highlight_ranges: vec![TextRange::new(0, 1)],
+    }
+}
 #[test]
 fn build_pairs_multi_line_replacements_in_split_rows() {
     let model = DiffModelOps::build("a\nb\nc\n", "a\nx\ny\nc\n");
@@ -61,30 +69,15 @@ fn build_pairs_multi_line_replacements_in_split_rows() {
     assert_eq!(
         model.split_rows[1],
         SplitDiffRow::Line(super::SplitDiffLine {
-            before: Some(DiffCell {
-                line_number: 2,
-                text: "b".to_string(),
-                kind: DiffLineKind::Removed,
-                highlight_ranges: vec![TextRange::new(0, 1)],
-            }),
-            after: Some(DiffCell {
-                line_number: 2,
-                text: "x".to_string(),
-                kind: DiffLineKind::Added,
-                highlight_ranges: vec![TextRange::new(0, 1)],
-            }),
+            before: Some(changed_cell(2, "b", DiffLineKind::Removed)),
+            after: Some(changed_cell(2, "x", DiffLineKind::Added)),
         })
     );
     assert_eq!(
         model.split_rows[2],
         SplitDiffRow::Line(super::SplitDiffLine {
             before: None,
-            after: Some(DiffCell {
-                line_number: 3,
-                text: "y".to_string(),
-                kind: DiffLineKind::Added,
-                highlight_ranges: vec![TextRange::new(0, 1)],
-            }),
+            after: Some(changed_cell(3, "y", DiffLineKind::Added)),
         })
     );
 }
@@ -192,94 +185,9 @@ fn build_collapses_long_unchanged_runs_with_line_numbers() {
     );
 }
 
-#[test]
-fn compact_inline_rows_short_and_long_runs() {
-    use super::{DiffCompactionOps, DiffLine, InlineDiffRow};
-
-    /* WHY: short run (no collapse) */
-    let short_lines = vec![
-        DiffLine::unchanged(1, 1, "1"),
-        DiffLine::removed(2, "2"),
-        DiffLine::added(2, "2b"),
-        DiffLine::unchanged(3, 3, "3"),
-    ];
-    let compacted_short = DiffCompactionOps::compact_inline_rows(&short_lines);
-    assert!(!compacted_short.is_empty());
-
-    /* WHY: long run (should collapse) */
-    let mut long_lines = Vec::new();
-    for i in 1..15 {
-        long_lines.push(DiffLine::unchanged(i, i, &format!("{}", i)));
-    }
-    let compacted_long = DiffCompactionOps::compact_inline_rows(&long_lines);
-    assert!(
-        compacted_long
-            .iter()
-            .any(|r| matches!(r, InlineDiffRow::Collapsed(_)))
-    );
-}
-
-#[test]
-fn compact_inline_rows_all_unchanged_short_run() {
-    use super::{DiffCompactionOps, DiffLine, InlineDiffRow};
-
-    let mut lines = Vec::new();
-    for i in 1..=3 {
-        lines.push(DiffLine::unchanged(i, i, &format!("{}", i)));
-    }
-    let compacted = DiffCompactionOps::compact_inline_rows(&lines);
-    assert_eq!(compacted.len(), 1);
-    let InlineDiffRow::Collapsed(block) = &compacted[0] else {
-        panic!("expected collapsed block");
-    };
-    assert_eq!(block.line_count, 3);
-    assert_eq!(block.lines, lines);
-}
-
-#[test]
-fn build_handles_trailing_removed_lines() {
-    let model = DiffModelOps::build("a\nb\nc\nd\n", "a\nb\n");
-    assert!(
-        model
-            .inline_rows
-            .iter()
-            .any(|r| matches!(r, InlineDiffRow::Line(l) if l.kind == DiffLineKind::Removed))
-    );
-}
-
-#[test]
-fn compact_inline_rows_middle_long_run_keeps_context() {
-    use super::{DiffCompactionOps, DiffLine, InlineDiffRow};
-
-    let mut lines = Vec::new();
-    lines.push(DiffLine::removed(1, "pre-change"));
-    for i in 0..11 {
-        lines.push(DiffLine::unchanged(2 + i, 2 + i, &format!("L{}", i + 1)));
-    }
-    lines.push(DiffLine::added(200, "post-change"));
-
-    let compacted = DiffCompactionOps::compact_inline_rows(&lines);
-
-    /* WHY: leading changed line preserved */
-    assert!(
-        matches!(compacted.first().unwrap(), InlineDiffRow::Line(l) if l.kind == DiffLineKind::Removed)
-    );
-
-    let collapsed_idx = compacted
-        .iter()
-        .position(|r| matches!(r, InlineDiffRow::Collapsed(_)))
-        .expect("expected a collapsed block");
-
-    assert_eq!(compacted.len(), 3);
-    assert_eq!(collapsed_idx, 1);
-
-    /* WHY: trailing changed line preserved */
-    assert!(
-        matches!(compacted.last().unwrap(), InlineDiffRow::Line(l) if l.kind == DiffLineKind::Added)
-    );
-}
-
 fn line_with_highlight(mut line: DiffLine, ranges: Vec<TextRange>) -> DiffLine {
     line.highlight_ranges = ranges;
     line
 }
+
+mod compaction_tests;

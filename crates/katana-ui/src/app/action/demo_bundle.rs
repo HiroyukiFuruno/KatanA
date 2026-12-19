@@ -40,35 +40,34 @@ const GUIDE_EN: &str = include_str!("../../../resources/guide_en.md");
 const APP_WELCOME_JA: &str = include_str!("../../../resources/welcome_ja.md");
 const APP_WELCOME_EN: &str = include_str!("../../../resources/welcome_en.md");
 
-/// Resolve single embedded demo asset or help asset by name.
+impl DemoAsset {
+    fn reference(virtual_path: &'static str, content: &str) -> Self {
+        Self {
+            virtual_path,
+            content: content.to_owned(),
+            is_reference: true,
+        }
+    }
+}
+
 pub(super) fn resolve_single_asset(lang: &str, filename: &str) -> Option<DemoAsset> {
-    match filename {
-        "welcome.md" => {
-            let content = if lang.starts_with("ja") {
+    let japanese = lang.starts_with("ja");
+    let (path, content) = match filename {
+        "welcome.md" => (
+            "Katana://Welcome.md",
+            if japanese {
                 APP_WELCOME_JA
             } else {
                 APP_WELCOME_EN
-            };
-            Some(DemoAsset {
-                virtual_path: Box::leak("Katana://Welcome.md".to_string().into_boxed_str()),
-                content: content.to_string(),
-                is_reference: true,
-            })
-        }
-        "guide.md" => {
-            let content = if lang.starts_with("ja") {
-                GUIDE_JA
-            } else {
-                GUIDE_EN
-            };
-            Some(DemoAsset {
-                virtual_path: Box::leak("Katana://Guide.md".to_string().into_boxed_str()),
-                content: content.to_string(),
-                is_reference: true,
-            })
-        }
-        _ => None,
-    }
+            },
+        ),
+        "guide.md" => (
+            "Katana://Guide.md",
+            if japanese { GUIDE_JA } else { GUIDE_EN },
+        ),
+        _ => return None,
+    };
+    Some(DemoAsset::reference(path, content))
 }
 
 /// Resolve the embedded demo bundle based on the current language.
@@ -84,44 +83,12 @@ pub(super) fn resolve_demo_bundle(lang: &str) -> Vec<DemoAsset> {
         (WELCOME_EN, RENDERING_FEATURES_EN, LINT_FIX_DEMO_EN)
     };
 
-    let walkthrough_filename = "feature_walkthrough.md";
-    let rendering_filename = "rendering_features.md";
-
     vec![
-        /* WHY: Walkthrough is always first */
-        DemoAsset {
-            virtual_path: demo_virtual_path(walkthrough_filename),
-            content: welcome.to_string(),
-            is_reference: true,
-        },
-        DemoAsset {
-            virtual_path: demo_virtual_path(rendering_filename),
-            content: rendering.to_string(),
-            is_reference: true,
-        },
-        DemoAsset {
-            virtual_path: demo_virtual_path("lint-fix.md"),
-            content: lint_fix.to_string(),
-            is_reference: true,
-        },
-        DemoAsset {
-            virtual_path: demo_virtual_path("katana-architecture.md"),
-            content: DIRECT_AWS_DRAWIO.to_string(),
-            is_reference: true,
-        },
+        DemoAsset::reference("Katana://Demo/feature_walkthrough.md", welcome),
+        DemoAsset::reference("Katana://Demo/rendering_features.md", rendering),
+        DemoAsset::reference("Katana://Demo/lint-fix.md", lint_fix),
+        DemoAsset::reference("Katana://Demo/katana-architecture.md", DIRECT_AWS_DRAWIO),
     ]
-}
-
-/// Generate a `Katana://Demo/<filename>` virtual path string.
-///
-/// The `Katana://` prefix is already used by ChangeLog and ensures:
-/// - auto-refresh skips these paths (see `handle_action_refresh_document`)
-/// - save operations are blocked for reference documents
-fn demo_virtual_path(filename: &str) -> &'static str {
-    /* WHY: We leak the string to get a 'static lifetime.
-    This is acceptable because the demo bundle is a fixed, small set of paths
-    created at most once per app session. */
-    Box::leak(format!("Katana://Demo/{filename}").into_boxed_str())
 }
 
 #[cfg(test)]

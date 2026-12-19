@@ -38,11 +38,7 @@ fn assert_deleted_event_is_scoped(directory_event: bool) {
     let mut targets = Targets::new();
     add_target(&mut targets, &removed, &removed_path);
     add_target(&mut targets, &live, &live_path);
-    let event_path = if directory_event {
-        removed_path.parent().expect("removed parent").to_path_buf()
-    } else {
-        removed_path.clone()
-    };
+    let event_path = removed_event_path(&removed_path, directory_event);
     drop(removed_root);
     notify_targets(
         notify::EventKind::Remove(notify::event::RemoveKind::Any),
@@ -59,4 +55,12 @@ fn assert_deleted_event_is_scoped(directory_event: bool) {
     assert_eq!(live.path_revision(&live_path), 0);
     assert_eq!(removed.path_revision(&removed_path), 1);
     assert!(removed.watch_error(&removed_path).is_none());
+}
+
+fn removed_event_path(path: &Path, directory_event: bool) -> std::path::PathBuf {
+    if directory_event {
+        path.parent().expect("removed parent").to_path_buf()
+    } else {
+        path.to_path_buf()
+    }
 }

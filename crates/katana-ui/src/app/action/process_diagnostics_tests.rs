@@ -16,15 +16,13 @@ mod tests {
         KatanaApp::new(state)
     }
 
-    #[test]
-    fn refresh_diagnostics_reloads_linter_config_when_content_is_unchanged() {
+    fn local_linter_workspace(directory: &std::path::Path) -> KatanaApp {
         let mut app = make_app();
-        let dir = tempfile::tempdir().unwrap();
-        let config_path = dir.path().join(".markdownlint.json");
-        let doc_path = dir.path().join("doc.md");
+        let config_path = directory.join(".markdownlint.json");
+        let doc_path = directory.join("doc.md");
         std::fs::write(&config_path, r#"{"default": false, "MD001": true}"#).unwrap();
         std::fs::write(&doc_path, "# Title\n### Skipped\n").unwrap();
-        app.state.workspace.data = Some(Workspace::new(dir.path(), Vec::new()));
+        app.state.workspace.data = Some(Workspace::new(directory, Vec::new()));
         app.state
             .config
             .settings
@@ -32,6 +30,15 @@ mod tests {
             .linter
             .use_workspace_local_config = true;
 
+        app
+    }
+
+    #[test]
+    fn refresh_diagnostics_reloads_linter_config_when_content_is_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = local_linter_workspace(dir.path());
+        let config_path = dir.path().join(".markdownlint.json");
+        let doc_path = dir.path().join("doc.md");
         app.handle_select_document(doc_path.clone(), true);
         app.handle_action_refresh_diagnostics();
         assert!(

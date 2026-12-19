@@ -48,21 +48,7 @@ impl<'a> PreviewSidePanels<'a> {
         delay: &mut HoverDelay,
         hovered_panel: PendingPanel,
     ) {
-        /* WHY: If mouse is not on any button, reset the delay to cancel any pending activation. */
-        if hovered_panel == PendingPanel::None {
-            *delay = HoverDelay::default();
-            return;
-        }
-
-        let already_showing = match hovered_panel {
-            PendingPanel::Export => self.app.state.layout.show_export_panel,
-            PendingPanel::Story => self.app.state.layout.show_story_panel,
-            PendingPanel::Tools => self.app.state.layout.show_tools_panel,
-            PendingPanel::None => false,
-        };
-
-        /* WHY: If the panel they are hovering is ALREADY showing, nothing to switch to. */
-        if already_showing {
+        if hovered_panel == PendingPanel::None || self.panel_visible(hovered_panel) {
             *delay = HoverDelay::default();
             return;
         }
@@ -70,19 +56,16 @@ impl<'a> PreviewSidePanels<'a> {
         let now = ui.input(|i| i.time);
 
         if delay.pending == hovered_panel {
-            /* WHY: We have been hovering this button. Has enough time passed? */
             if now - delay.start_time >= HOVER_SWITCH_DELAY {
                 self.activate_panel(hovered_panel);
                 *delay = HoverDelay::default();
             } else {
-                /* WHY: Not enough time passed yet, request a repaint for when it will be due. */
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs_f64(
                         HOVER_SWITCH_DELAY - (now - delay.start_time),
                     ));
             }
         } else {
-            /* WHY: Just started hovering a different button. Mark the start time. */
             *delay = HoverDelay {
                 pending: hovered_panel,
                 start_time: now,
@@ -92,6 +75,14 @@ impl<'a> PreviewSidePanels<'a> {
         }
     }
 
+    fn panel_visible(&self, hovered_panel: PendingPanel) -> bool {
+        match hovered_panel {
+            PendingPanel::Export => self.app.state.layout.show_export_panel,
+            PendingPanel::Story => self.app.state.layout.show_story_panel,
+            PendingPanel::Tools => self.app.state.layout.show_tools_panel,
+            PendingPanel::None => false,
+        }
+    }
     /// Activate the given popup panel and deactivate all others.
     fn activate_panel(&mut self, panel: PendingPanel) {
         self.app.state.layout.show_export_panel = panel == PendingPanel::Export;

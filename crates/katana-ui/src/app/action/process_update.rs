@@ -17,26 +17,29 @@ impl KatanaApp {
         self.state.update.install_error = None;
         self.state.update.phase =
             Some(crate::app_state::UpdatePhase::Downloading { progress: 0.0 });
+        self.spawn_update_preparation(release.download_url.clone(), Self::update_target());
+    }
+
+    fn update_target() -> std::path::PathBuf {
         let exe_path = std::env::current_exe().unwrap();
 
         #[cfg(target_os = "macos")]
-        let target_app_path = {
+        if exe_path.to_string_lossy().contains("MacOS") {
             const MACOS_BUNDLE_LEVELS: usize = 3;
-            if exe_path.to_string_lossy().contains("MacOS") {
-                exe_path
-                    .ancestors()
-                    .nth(MACOS_BUNDLE_LEVELS)
-                    .unwrap()
-                    .to_path_buf()
-            } else {
-                exe_path.clone()
-            }
-        };
+            return exe_path
+                .ancestors()
+                .nth(MACOS_BUNDLE_LEVELS)
+                .unwrap()
+                .to_path_buf();
+        }
+        exe_path
+    }
 
-        #[cfg(not(target_os = "macos"))]
-        let target_app_path = exe_path.clone();
-
-        let download_url = release.download_url.clone();
+    fn spawn_update_preparation(
+        &mut self,
+        download_url: String,
+        target_app_path: std::path::PathBuf,
+    ) {
         let (tx, rx) = std::sync::mpsc::channel();
         self.update_install_rx = Some(rx);
         std::thread::spawn(move || {

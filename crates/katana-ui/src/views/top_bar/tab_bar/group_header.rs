@@ -71,32 +71,31 @@ impl<'a> GroupHeader<'a> {
                 GROUP_HEADER_PADDING_X,
                 GROUP_HEADER_PADDING_Y,
             ))
-            .show(ui, |ui| {
-                crate::widgets::AlignCenter::new()
-                    .shrink_to_fit(true)
-                    .content(|ui| {
-                        ui.spacing_mut().item_spacing.x = GROUP_HEADER_ITEM_SPACING;
-                        let (rect, _) = ui.allocate_exact_size(
-                            egui::vec2(GROUP_HEADER_DOT_SIZE, GROUP_HEADER_DOT_SIZE),
-                            egui::Sense::hover(),
-                        );
-                        ui.painter().circle_filled(
-                            rect.center(),
-                            GROUP_HEADER_DOT_RADIUS,
-                            base_color,
-                        );
-                        ui.label(
-                            egui::RichText::new(&self.g.name)
-                                .color(ui.visuals().text_color())
-                                .strong()
-                                .size(GROUP_HEADER_FONT_SIZE),
-                        );
-                    })
-                    .show(ui);
-            })
+            .show(ui, |ui| self.render_header_content(ui, base_color))
             .response
             .interact(egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
+
+    fn render_header_content(&self, ui: &mut egui::Ui, base_color: egui::Color32) {
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                ui.spacing_mut().item_spacing.x = GROUP_HEADER_ITEM_SPACING;
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(GROUP_HEADER_DOT_SIZE, GROUP_HEADER_DOT_SIZE),
+                    egui::Sense::hover(),
+                );
+                ui.painter()
+                    .circle_filled(rect.center(), GROUP_HEADER_DOT_RADIUS, base_color);
+                ui.label(
+                    egui::RichText::new(&self.g.name)
+                        .color(ui.visuals().text_color())
+                        .strong()
+                        .size(GROUP_HEADER_FONT_SIZE),
+                );
+            })
+            .show(ui);
     }
 
     fn handle_popup(

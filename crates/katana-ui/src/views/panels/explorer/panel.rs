@@ -42,45 +42,45 @@ impl<'a> ExplorerPanel<'a> {
     }
 
     pub fn show(self, ui: &mut egui::Ui) {
-        let workspace = self.workspace;
-        let search = self.search;
-        let histories = self.histories;
-        let active_path = self.active_path;
-        let tab_groups = self.tab_groups;
-        let action = self.action;
-        let panel_width = ui.available_width();
-        ui.set_max_width(panel_width);
-        ui.set_min_width(panel_width);
+        Self::lock_width(ui);
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
 
-        let is_loading = workspace.is_loading;
+        let is_loading = self.workspace.is_loading;
 
-        ExplorerHeader::new(workspace, search, action).show(ui);
+        ExplorerHeader::new(self.workspace, self.search, self.action).show(ui);
 
         ui.separator();
 
         if is_loading {
-            ui.add_space(WORKSPACE_SPINNER_OUTER_MARGIN);
-            crate::widgets::AlignCenter::new()
-                .shrink_to_fit(true)
-                .content(|ui| {
-                    ui.add_space(WORKSPACE_SPINNER_INNER_MARGIN);
-                    ui.spinner();
-                    ui.add_space(WORKSPACE_SPINNER_TEXT_MARGIN);
-                    ui.label(crate::i18n::I18nOps::get().action.refresh_explorer.clone());
-                })
-                .show(ui);
+            Self::spinner(ui);
         } else {
             ExplorerContent::new(
-                workspace,
-                search,
-                histories,
-                active_path,
-                tab_groups,
-                action,
+                self.workspace,
+                self.search,
+                self.histories,
+                self.active_path,
+                self.tab_groups,
+                self.action,
                 self.show_vertical_line,
             )
             .show(ui);
         }
+    }
+    fn lock_width(ui: &mut egui::Ui) {
+        let panel_width = ui.available_width();
+        ui.set_max_width(panel_width);
+        ui.set_min_width(panel_width);
+    }
+    fn spinner(ui: &mut egui::Ui) {
+        ui.add_space(WORKSPACE_SPINNER_OUTER_MARGIN);
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                ui.add_space(WORKSPACE_SPINNER_INNER_MARGIN);
+                ui.spinner();
+                ui.add_space(WORKSPACE_SPINNER_TEXT_MARGIN);
+                ui.label(crate::i18n::I18nOps::get().action.refresh_explorer.clone());
+            })
+            .show(ui);
     }
 }

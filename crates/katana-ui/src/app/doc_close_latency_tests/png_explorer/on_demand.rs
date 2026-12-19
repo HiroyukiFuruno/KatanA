@@ -66,27 +66,8 @@ pub(super) fn initialize_preview(harness: &mut Harness<'_, crate::shell::KatanaA
             "preview initialization exceeded 15 seconds: {}",
             path.display()
         );
-        let pane = &harness
-            .state()
-            .tab_previews
-            .iter()
-            .find(|preview| preview.path == path)
-            .expect("opened preview")
-            .pane;
-        assert!(
-            pane.document_failure_for_test().is_none(),
-            "preview initialization failed: {} {:?}",
-            path.display(),
-            pane.document_failure_for_test()
-        );
-        if pane.document_surface.is_some() || pane.html_browser.is_some() {
-            eprintln!(
-                "png_explorer_mixed_initialized path={} elapsed_ms={} document_frame={:?} html_frame={:?}",
-                path.display(),
-                started.elapsed().as_secs_f64() * 1000.0,
-                pane.document_frame_state_for_test(),
-                pane.html_browser_frame_generation()
-            );
+
+        if preview_initialized(harness, path, started) {
             return;
         }
         driver.record_output(harness.output(), started);
@@ -95,6 +76,38 @@ pub(super) fn initialize_preview(harness: &mut Harness<'_, crate::shell::KatanaA
     }
 }
 
+fn preview_initialized(
+    harness: &Harness<'_, crate::shell::KatanaApp>,
+    path: &Path,
+    started: Instant,
+) -> bool {
+    let pane = &harness
+        .state()
+        .tab_previews
+        .iter()
+        .find(|preview| preview.path == path)
+        .expect("opened preview")
+        .pane;
+    assert!(
+        pane.document_failure_for_test().is_none(),
+        "preview initialization failed: {} {:?}",
+        path.display(),
+        pane.document_failure_for_test()
+    );
+    if pane.document_surface.is_some() || pane.html_browser.is_some() {
+        eprintln!(
+            "png_explorer_mixed_initialized path={} elapsed_ms={} document_frame={:?} html_frame={:?}",
+            path.display(),
+            started.elapsed().as_secs_f64() * MILLIS_PER_SECOND,
+            pane.document_frame_state_for_test(),
+            pane.html_browser_frame_generation()
+        );
+
+        return true;
+    }
+    false
+}
+const MILLIS_PER_SECOND: f64 = 1000.;
 fn await_mesh(
     harness: &mut Harness<'_, crate::shell::KatanaApp>,
     driver: &mut RepaintDriver,

@@ -68,7 +68,12 @@ impl DocumentOps for KatanaApp {
         if !self.state.document.open_documents[idx].is_dirty {
             return;
         }
+        self.save_document_at(idx);
+    }
+}
 
+impl KatanaApp {
+    fn save_document_at(&mut self, idx: usize) {
         use crate::state::document::VirtualPathExt as _;
         if self.state.document.open_documents[idx]
             .path
@@ -78,17 +83,11 @@ impl DocumentOps for KatanaApp {
             return;
         }
 
-        if let Err(e) = self
+        if let Err(error) = self
             .fs
             .save_document(&mut self.state.document.open_documents[idx])
         {
-            self.state.layout.status_message = Some((
-                crate::i18n::I18nOps::tf(
-                    &crate::i18n::I18nOps::get().status.save_failed,
-                    &[("error", &e.to_string())],
-                ),
-                crate::app_state::StatusType::Error,
-            ));
+            self.set_save_failed_status(error);
             return;
         }
 
@@ -101,5 +100,15 @@ impl DocumentOps for KatanaApp {
             self.schedule_html_preview_refresh(&path);
         }
         self.pending_action = crate::app_state::AppAction::RefreshDiagnostics; /* WHY: FB32 */
+    }
+
+    fn set_save_failed_status(&mut self, error: impl std::fmt::Display) {
+        self.state.layout.status_message = Some((
+            crate::i18n::I18nOps::tf(
+                &crate::i18n::I18nOps::get().status.save_failed,
+                &[("error", &error.to_string())],
+            ),
+            crate::app_state::StatusType::Error,
+        ));
     }
 }

@@ -10,12 +10,16 @@ fn slideshow_settings_sidebar_is_top_aligned() {
     let mut layout_state = LayoutState::new();
     layout_state.slideshow_settings_open = true;
 
-    let output = ctx.run_ui(
+    let output = render_sidebar_output(&ctx, &mut layout_state);
+    let text_shapes = collect_text_shapes(&output);
+    assert_sidebar_alignment(text_shapes);
+}
+
+const VIEWPORT: egui::Vec2 = egui::vec2(1000.0, 800.0);
+fn render_sidebar_output(ctx: &egui::Context, layout_state: &mut LayoutState) -> egui::FullOutput {
+    ctx.run_ui(
         egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::pos2(0.0, 0.0),
-                egui::vec2(1000.0, 800.0),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), VIEWPORT)),
             ..Default::default()
         },
         |ctx| {
@@ -32,8 +36,10 @@ fn slideshow_settings_sidebar_is_top_aligned() {
                 });
             });
         },
-    );
+    )
+}
 
+fn collect_text_shapes(output: &egui::FullOutput) -> Vec<(&egui::epaint::TextShape, egui::Rect)> {
     let mut all_texts = vec![];
     let text_shapes: Vec<(&egui::epaint::TextShape, egui::Rect)> = output
         .shapes
@@ -46,7 +52,11 @@ fn slideshow_settings_sidebar_is_top_aligned() {
             _ => None,
         })
         .collect();
+    let _ = all_texts;
+    text_shapes
+}
 
+fn assert_sidebar_alignment(text_shapes: Vec<(&egui::epaint::TextShape, egui::Rect)>) {
     let toggle = text_shapes
         .iter()
         .find(|(t, _)| t.galley.job.text.contains("Hover Highlight"))

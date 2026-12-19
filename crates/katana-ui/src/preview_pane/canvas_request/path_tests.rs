@@ -84,8 +84,12 @@ fn directory_path_is_rejected_as_non_regular_file() {
 #[cfg(unix)]
 #[test]
 fn real_socket_path_is_rejected_before_open_read() {
-    let directory = tempfile::tempdir().expect("source directory");
-    let path = directory.path().join("source.canvas");
+    /* WHY: macOS の sockaddr_un には一時領域を含むパス全体を収める。 */
+    let directory = tempfile::Builder::new()
+        .prefix("s")
+        .tempdir()
+        .expect("source directory");
+    let path = directory.path().join("s.canvas");
     let _listener = std::os::unix::net::UnixListener::bind(&path).expect("socket path");
     let request = PathTest::request(path, 6);
     assert!(matches!(

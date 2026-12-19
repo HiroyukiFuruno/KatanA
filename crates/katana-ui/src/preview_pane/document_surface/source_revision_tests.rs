@@ -116,8 +116,6 @@ fn mutation_during_stream_uses_the_actual_reloaded_payload() {
 #[cfg(unix)]
 #[test]
 fn known_revision_fifo_refresh_consumes_only_one_writer() {
-    use std::io::Write;
-
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("single-writer.pdf");
     let bytes = b"%PDF-1.7\nsingle writer";
@@ -125,33 +123,57 @@ fn known_revision_fifo_refresh_consumes_only_one_writer() {
     let source = DocumentSurfaceSource::local(&path).unwrap();
     let known = SourceRevision::from_source(&source, 1);
     std::fs::rename(&path, directory.path().join("original.pdf")).unwrap();
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&path)
-            .status()
-            .unwrap()
-            .success()
-    );
     let (sender, receiver) = std::sync::mpsc::channel();
+    create_fifo(&path);
     let reader_path = path.clone();
     let reader = std::thread::spawn(move || {
         let result = SourceRevisionOps::load(&reader_path, Some(&known), || false);
         sender.send(result).unwrap();
     });
-    let writer = std::thread::spawn(move || {
+    let writer = spawn_fifo_writer(path, bytes);
+    assert_loaded_fifo_payload(receiver, bytes);
+    reader.join().unwrap();
+    writer.join().unwrap();
+}
+
+#[cfg(unix)]
+fn create_fifo(path: &std::path::Path) {
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(path)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[cfg(unix)]
+fn spawn_fifo_writer(
+    path: std::path::PathBuf,
+    bytes: &'static [u8],
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        use std::io::Write;
+
         std::fs::File::create(path)
             .unwrap()
             .write_all(bytes)
             .unwrap();
-    });
+    })
+}
+
+#[cfg(unix)]
+fn assert_loaded_fifo_payload<E: std::fmt::Debug>(
+    receiver: std::sync::mpsc::Receiver<Result<IntakeOutcome, E>>,
+    bytes: &'static [u8],
+) {
+    const FIFO_TIMEOUT_SECS: u64 = 5;
     let IntakeOutcome::Loaded(mut loaded) = receiver
-        .recv_timeout(std::time::Duration::from_secs(5))
+        .recv_timeout(std::time::Duration::from_secs(FIFO_TIMEOUT_SECS))
         .unwrap()
         .unwrap()
     else {
         panic!("special source must use original full reader")
     };
     assert_eq!(loaded.take_bytes().unwrap(), bytes);
-    reader.join().unwrap();
-    writer.join().unwrap();
 }

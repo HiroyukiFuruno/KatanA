@@ -16,14 +16,40 @@ impl<'a> ExplorerSidebar<'a> {
 
         let mut rail_rects = Vec::new();
         let mut responses = Vec::new();
+        Self::render_items(ui, app, &order, &mut rail_rects, &mut responses);
         let mut dragged_source: Option<(usize, f32)> = None;
         let mut current_hovered_drop_y = None;
 
+        ExplorerSidebarDrag::handle_rail_drag_effects(
+            ui,
+            app,
+            responses,
+            &rail_rects,
+            &mut dragged_source,
+            &mut current_hovered_drop_y,
+        );
+
+        Self::render_drop_indicator(ui, current_hovered_drop_y);
+        Self::apply_drop_action(app, dragged_source, &rail_rects);
+    }
+
+    fn render_items<'item>(
+        ui: &mut egui::Ui,
+        app: &mut KatanaApp,
+        order: &'item [katana_platform::settings::ActivityRailItem],
+        rail_rects: &mut Vec<(usize, egui::Rect)>,
+        responses: &mut Vec<(
+            usize,
+            &'item katana_platform::settings::ActivityRailItem,
+            egui::Id,
+            bool,
+            egui::Response,
+        )>,
+    ) {
         for (idx, item) in order.iter().enumerate() {
             let interact_id = egui::Id::new("rail_drag").with(idx);
-            let is_being_dragged = ui.ctx().is_being_dragged(interact_id);
-
-            let act_resp = if is_being_dragged {
+            let dragging = ui.ctx().is_being_dragged(interact_id);
+            let response = if dragging {
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(
                         ui.available_width(),
@@ -36,40 +62,39 @@ impl<'a> ExplorerSidebar<'a> {
             } else {
                 Self::render_single_act_rail_item(ui, app, item, interact_id, idx)
             };
-
-            if let Some(interact_resp) = act_resp {
-                rail_rects.push((idx, interact_resp.rect));
-                responses.push((idx, item, interact_id, is_being_dragged, interact_resp));
+            if let Some(response) = response {
+                rail_rects.push((idx, response.rect));
+                responses.push((idx, item, interact_id, dragging, response));
                 ui.add_space(crate::shell::ACTIVITY_RAIL_PADDING);
             }
         }
+    }
 
-        ExplorerSidebarDrag::handle_rail_drag_effects(
-            ui,
-            app,
-            responses,
-            &rail_rects,
-            &mut dragged_source,
-            &mut current_hovered_drop_y,
-        );
-
-        if let Some((target_y, x_range)) = current_hovered_drop_y {
-            let indicator_id = egui::Id::new("rail_drop_indicator");
+    fn render_drop_indicator(ui: &mut egui::Ui, drop: Option<(f32, egui::Rangef)>) {
+        if let Some((target_y, x_range)) = drop {
             let animated_y = ui.ctx().animate_value_with_time(
-                indicator_id,
+                egui::Id::new("rail_drop_indicator"),
                 target_y,
                 crate::shell::TAB_DROP_ANIMATION_TIME,
             );
-            let stroke = egui::Stroke::new(
-                crate::shell::TAB_DROP_INDICATOR_WIDTH,
-                ui.visuals().selection.bg_fill,
+            ui.painter().hline(
+                x_range,
+                animated_y,
+                egui::Stroke::new(
+                    crate::shell::TAB_DROP_INDICATOR_WIDTH,
+                    ui.visuals().selection.bg_fill,
+                ),
             );
-            ui.painter().hline(x_range, animated_y, stroke);
         }
+    }
 
-        if let Some((src_idx, ghost_center_y)) = dragged_source
-            && let Some(action) =
-                ExplorerSidebarDrag::resolve_drag_drop_y(src_idx, ghost_center_y, &rail_rects)
+    fn apply_drop_action(
+        app: &mut KatanaApp,
+        dragged: Option<(usize, f32)>,
+        rects: &[(usize, egui::Rect)],
+    ) {
+        if let Some((src_idx, ghost_y)) = dragged
+            && let Some(action) = ExplorerSidebarDrag::resolve_drag_drop_y(src_idx, ghost_y, rects)
         {
             app.pending_action = action;
         }

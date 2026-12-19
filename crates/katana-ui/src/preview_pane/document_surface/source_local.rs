@@ -24,22 +24,11 @@ impl SourceLocalOps {
         })?;
         check(cancellation, &canonical, None)?;
         let canonical_ms = started_at.elapsed().as_millis();
-        let format = BinaryDocumentFormat::from_path(&canonical).ok_or_else(|| {
-            DocumentFailure::intake(
-                "classify",
-                &canonical,
-                None,
-                "document extension is not supported",
-            )
-        })?;
+        let format = Self::classify(&canonical)?;
         check(cancellation, &canonical, Some(format))?;
         let bytes = Self::read(&canonical, Some(format), cancellation)?;
         let read_ms = started_at.elapsed().as_millis();
-        check(cancellation, &canonical, Some(format))?;
-        BinaryDocumentFormat::detect(&canonical, Some(format.mime()), &bytes).map_err(|error| {
-            DocumentFailure::intake("validate", &canonical, Some(format), error.to_string())
-        })?;
-        check(cancellation, &canonical, Some(format))?;
+        Self::validate(&canonical, format, &bytes, cancellation)?;
         let validate_ms = started_at.elapsed().as_millis();
         let uri = file_url(&canonical, format)?;
         check(cancellation, &canonical, Some(format))?;
@@ -54,6 +43,39 @@ impl SourceLocalOps {
             bytes,
             _intake_memory: Some(intake_memory),
         };
+        Self::log_intake(&source, started_at, canonical_ms, read_ms, validate_ms);
+        Ok(source)
+    }
+    fn classify(canonical: &Path) -> Result<BinaryDocumentFormat, DocumentFailure> {
+        BinaryDocumentFormat::from_path(canonical).ok_or_else(|| {
+            DocumentFailure::intake(
+                "classify",
+                canonical,
+                None,
+                "document extension is not supported",
+            )
+        })
+    }
+    fn validate<F: Fn() -> bool>(
+        canonical: &Path,
+        format: BinaryDocumentFormat,
+        bytes: &[u8],
+        cancellation: &ReadCancellation<F>,
+    ) -> Result<(), DocumentFailure> {
+        check(cancellation, canonical, Some(format))?;
+        BinaryDocumentFormat::detect(canonical, Some(format.mime()), bytes).map_err(|error| {
+            DocumentFailure::intake("validate", canonical, Some(format), error.to_string())
+        })?;
+        check(cancellation, canonical, Some(format))?;
+        Ok(())
+    }
+    fn log_intake(
+        source: &DocumentSurfaceSource,
+        started_at: std::time::Instant,
+        canonical_ms: u128,
+        read_ms: u128,
+        validate_ms: u128,
+    ) {
         DebugLog::write(
             "document_source_intake",
             format_args!(
@@ -72,7 +94,6 @@ impl SourceLocalOps {
                 source.uri
             ),
         );
-        Ok(source)
     }
 
     fn read<F: Fn() -> bool>(
@@ -101,19 +122,28 @@ impl SourceLocalOps {
             MAX_BINARY_DOCUMENT_BYTES,
             capacity,
         );
+        Self::log_read(canonical, started_at, opened_at, result.is_ok());
+        let bytes = result?;
+        check(cancellation, canonical, format)?;
+        Ok(bytes)
+    }
+
+    fn log_read(
+        canonical: &Path,
+        started_at: std::time::Instant,
+        opened_at: std::time::Instant,
+        success: bool,
+    ) {
         DebugLog::write(
             "document_file_read",
             format_args!(
                 "open_ms={} read_ms={} success={} path={}",
                 opened_at.duration_since(started_at).as_millis(),
                 opened_at.elapsed().as_millis(),
-                result.is_ok(),
+                success,
                 canonical.display()
             ),
         );
-        let bytes = result?;
-        check(cancellation, canonical, format)?;
-        Ok(bytes)
     }
 }
 

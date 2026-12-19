@@ -6,35 +6,52 @@ use std::sync::atomic::Ordering;
 
 impl LocalImageLoader {
     pub(crate) fn reset(&self) {
+        self.reset_generation();
+        if !self.clear_pending_and_cache() || !self.clear_watch_registrations() {
+            return;
+        }
+        self.clear_repaint_and_revisions();
+    }
+
+    fn reset_generation(&self) {
         self.inner.generation.fetch_add(1, Ordering::AcqRel);
         self.inner
             .invalidation_overflow
             .store(false, Ordering::Release);
         watcher::coordinator().clear(Arc::downgrade(&self.inner));
+    }
+
+    fn clear_pending_and_cache(&self) -> bool {
         let Ok(mut pending) = self.inner.pending.lock() else {
-            return;
+            return false;
         };
         pending.clear();
         drop(pending);
         let Ok(mut cache) = self.inner.cache.lock() else {
-            return;
+            return false;
         };
         cache.ready.clear();
         cache.textures.clear();
         cache.active_images.clear();
         cache.active_textures.clear();
         cache.bytes = 0;
-        drop(cache);
+        true
+    }
+
+    fn clear_watch_registrations(&self) -> bool {
         let Ok(mut paths) = self.inner.watched_paths.lock() else {
-            return;
+            return false;
         };
         paths.clear();
         drop(paths);
         let Ok(mut pending) = self.inner.watch_pending.lock() else {
-            return;
+            return false;
         };
         pending.clear();
-        drop(pending);
+        true
+    }
+
+    fn clear_repaint_and_revisions(&self) {
         let Ok(mut deferred_results) = self.inner.deferred_watch_results.lock() else {
             return;
         };
@@ -54,27 +71,6 @@ impl LocalImageLoader {
             return;
         };
         revisions.clear();
-    }
-
-    pub(crate) fn path_revision(&self, path: &Path) -> u64 {
-        self.inner
-            .path_revisions
-            .lock()
-            .ok()
-            .and_then(|revisions| revisions.get(path).copied())
-            .unwrap_or(0)
-    }
-
-    pub(super) fn generation(&self) -> u64 {
-        self.inner.generation.load(Ordering::Acquire)
-    }
-
-    pub(super) fn watch_error(&self, path: &Path) -> Option<String> {
-        self.inner
-            .watch_errors
-            .lock()
-            .ok()
-            .and_then(|errors| errors.get(path).map(|failure| failure.error.clone()))
     }
 
     pub(super) fn ensure_watched(&self, path: &Path) -> Result<bool, String> {

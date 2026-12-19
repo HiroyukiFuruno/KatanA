@@ -71,11 +71,9 @@ pub(crate) const STATUS_BAR_ICON_SPACING: f32 = 4.0;
 pub(crate) const SEARCH_MODAL_WIDTH: f32 = 500.0;
 pub(crate) const SEARCH_MODAL_HEIGHT: f32 = 400.0;
 pub(crate) const TOC_PANEL_DEFAULT_WIDTH: f32 = 200.0;
-pub(crate) const TOC_PANEL_MARGIN: f32 = 8.0;
 pub(crate) const TOC_HEADING_VISIBILITY_THRESHOLD: f32 = 40.0;
 pub(crate) const TOC_INDENT_PER_LEVEL: f32 = 18.0;
 pub(crate) const LIGHT_MODE_ICON_BG: u8 = 235;
-pub(crate) const LIGHT_MODE_ICON_ACTIVE_BG: u8 = 200;
 
 pub(crate) struct TreeRenderContext<'a, 'b> {
     pub action: &'a mut AppAction,
@@ -96,6 +94,28 @@ pub(crate) const SPLIT_HALF_RATIO: f32 = 0.5;
 pub(crate) const SPLIT_PANEL_MAX_RATIO: f32 = 0.7;
 pub(crate) const PREVIEW_CONTENT_PADDING: i8 = 12;
 
+impl KatanaApp {
+    fn finish_panels(&mut self, ctx: &egui::Context) {
+        if self.is_foreground_surface_active(ctx) {
+            egui::Area::new(egui::Id::new("foreground_surface_blocker"))
+                .order(egui::Order::Background)
+                .fixed_pos(egui::pos2(0.0, 0.0))
+                .interactable(true)
+                .show(ctx, |ui| {
+                    ui.allocate_rect(ctx.content_rect(), egui::Sense::all());
+                });
+        }
+
+        self.show_modals(ctx);
+        self.update_file_dialog(ctx);
+
+        self.state.scroll.scroll_to_line = None;
+        self.state.scroll.toc_scroll_to_line = None;
+        crate::views::app_frame::AppFrameOps::intercept_url_commands(ctx, self);
+
+        self.show_splash(ctx);
+    }
+}
 impl eframe::App for KatanaApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -118,24 +138,7 @@ impl eframe::App for KatanaApp {
         }
         crate::startup_heartbeat::StartupHeartbeat::mark_panels(&mut startup_diagnostics);
 
-        if self.is_foreground_surface_active(&ctx) {
-            egui::Area::new(egui::Id::new("foreground_surface_blocker"))
-                .order(egui::Order::Background)
-                .fixed_pos(egui::pos2(0.0, 0.0))
-                .interactable(true)
-                .show(&ctx, |ui| {
-                    ui.allocate_rect(ctx.content_rect(), egui::Sense::all());
-                });
-        }
-
-        self.show_modals(&ctx);
-        self.update_file_dialog(&ctx);
-
-        self.state.scroll.scroll_to_line = None;
-        self.state.scroll.toc_scroll_to_line = None;
-        crate::views::app_frame::AppFrameOps::intercept_url_commands(&ctx, self);
-
-        self.show_splash(&ctx);
+        self.finish_panels(&ctx);
         self.record_completed_frame_resources();
         crate::startup_heartbeat::StartupHeartbeat::record_completed_frame_with_diagnostics(
             startup_diagnostics,
@@ -154,7 +157,8 @@ impl eframe::App for KatanaApp {
 }
 
 #[cfg(test)]
-include!("shell_ui_tests.rs");
+#[path = "frame_tests/mod.rs"]
+mod tests;
 
 #[cfg(all(test, feature = "external-fixture-acceptance"))]
 mod pdf_theme_tests;

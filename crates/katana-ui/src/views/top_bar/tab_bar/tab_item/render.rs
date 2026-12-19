@@ -69,19 +69,41 @@ impl<'a> TabItem<'a> {
             egui::pos2(title_rect.left() + DOCUMENT_TAB_PADDING_X, title_rect.top()),
             title_rect.right_bottom(),
         );
-        let mut label_left = content_rect.left();
-        if is_changelog {
-            let icon_size = crate::icon::IconSize::Small.to_vec2();
-            let icon_rect = egui::Rect::from_center_size(
-                egui::pos2(label_left + icon_size.x / 2.0, content_rect.center().y),
-                icon_size,
-            );
-            ui.put(
-                icon_rect,
-                crate::Icon::Info.ui_image(ui, crate::icon::IconSize::Small),
-            );
-            label_left = icon_rect.right() + DOCUMENT_TAB_ICON_GAP;
+        let label_left = self.render_title_icon(ui, content_rect, is_changelog);
+        self.render_title_label(ui, content_rect, label_left, title)
+    }
+
+    fn render_title_icon(
+        &self,
+        ui: &mut egui::Ui,
+        content_rect: egui::Rect,
+        is_changelog: bool,
+    ) -> f32 {
+        if !is_changelog {
+            return content_rect.left();
         }
+        let icon_size = crate::icon::IconSize::Small.to_vec2();
+        let icon_rect = egui::Rect::from_center_size(
+            egui::pos2(
+                content_rect.left() + icon_size.x / 2.0,
+                content_rect.center().y,
+            ),
+            icon_size,
+        );
+        ui.put(
+            icon_rect,
+            crate::Icon::Info.ui_image(ui, crate::icon::IconSize::Small),
+        );
+        icon_rect.right() + DOCUMENT_TAB_ICON_GAP
+    }
+
+    fn render_title_label(
+        &self,
+        ui: &mut egui::Ui,
+        content_rect: egui::Rect,
+        label_left: f32,
+        title: &str,
+    ) -> egui::Response {
         let measured_text_width = self.title_text_width(ui, title);
         let available_text_width = (content_rect.right() - label_left).max(0.0);
         let text_width = measured_text_width.min(available_text_width);

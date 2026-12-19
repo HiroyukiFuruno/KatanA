@@ -58,14 +58,7 @@ fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() 
         &mut directories,
         &mut targets,
     );
-    first.poll(0);
-    assert!(first.path_revision(&first_path) > revision);
-    assert!(first.watch_error(&first_path).is_none());
-    assert!(matches!(
-        first.request(&first_path, TEST_BACKGROUND),
-        LocalImageStatus::Pending
-    ));
-    wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
+    assert_restarted_subscription(&first, &first_path, revision);
 }
 
 #[test]
@@ -80,20 +73,10 @@ fn removing_a_directory_invalidates_remaining_subscription_after_backend_restart
     let mut watcher = Backend::create(|_| {}).expect("image watcher");
     let mut directories = HashSet::new();
     let mut targets = Targets::new();
-    register(
-        &first,
-        &first_path,
-        &mut watcher,
-        &mut directories,
-        &mut targets,
-    );
-    register(
-        &second,
-        &second_path,
-        &mut watcher,
-        &mut directories,
-        &mut targets,
-    );
+
+    for (loader, path) in [(&first, &first_path), (&second, &second_path)] {
+        register(loader, path, &mut watcher, &mut directories, &mut targets);
+    }
     first.poll(0);
     wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
     let revision = first.path_revision(&first_path);
@@ -104,11 +87,32 @@ fn removing_a_directory_invalidates_remaining_subscription_after_backend_restart
         !owners.is_empty()
     });
     unwatch_unused_dirs(&mut watcher, &mut directories, &targets);
-    first.poll(0);
-    assert!(!directories.contains(&second_parent));
-    assert!(first.path_revision(&first_path) > revision);
-    assert!(first.watch_error(&first_path).is_none());
-    wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
+    assert_removed_subscription(&first, &first_path, revision, &second_parent, &directories);
+}
+
+fn assert_restarted_subscription(loader: &LocalImageLoader, path: &Path, previous: u64) {
+    loader.poll(0);
+    assert!(loader.path_revision(path) > previous);
+    assert!(loader.watch_error(path).is_none());
+    assert!(matches!(
+        loader.request(path, TEST_BACKGROUND),
+        LocalImageStatus::Pending
+    ));
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
+}
+
+fn assert_removed_subscription(
+    loader: &LocalImageLoader,
+    path: &Path,
+    previous: u64,
+    removed_parent: &Path,
+    directories: &HashSet<std::path::PathBuf>,
+) {
+    loader.poll(0);
+    assert!(!directories.contains(removed_parent));
+    assert!(loader.path_revision(path) > previous);
+    assert!(loader.watch_error(path).is_none());
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
 }
 
 #[test]

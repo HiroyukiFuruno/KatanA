@@ -44,26 +44,29 @@ impl KatanaApp {
         if let Some(interval) =
             deferred_refresh_interval(behavior.auto_refresh, behavior.auto_refresh_interval_secs)
         {
-            let now = std::time::Instant::now();
-            match self.state.document.last_auto_refresh {
-                Some(last) if now.duration_since(last) >= interval => {
-                    if self.state.active_document().is_some()
-                        && matches!(self.pending_action, crate::app_state::AppAction::None)
-                    {
-                        self.pending_action =
-                            crate::app_state::AppAction::RefreshDocument { is_manual: false };
-                    }
-                    self.state.document.last_auto_refresh = Some(now);
-                }
-                None => self.state.document.last_auto_refresh = Some(now),
-                _ => {}
-            }
+            self.refresh_if_due(interval);
             ctx.request_repaint_after(interval);
         } else {
             self.state.document.last_auto_refresh = None;
         }
     }
 
+    fn refresh_if_due(&mut self, interval: std::time::Duration) {
+        let now = std::time::Instant::now();
+        match self.state.document.last_auto_refresh {
+            Some(last) if now.duration_since(last) >= interval => {
+                if self.state.active_document().is_some()
+                    && matches!(self.pending_action, crate::app_state::AppAction::None)
+                {
+                    self.pending_action =
+                        crate::app_state::AppAction::RefreshDocument { is_manual: false };
+                }
+                self.state.document.last_auto_refresh = Some(now);
+            }
+            None => self.state.document.last_auto_refresh = Some(now),
+            _ => {}
+        }
+    }
     pub(super) fn tick_pending_html_preview_refresh(&mut self) {
         let Some(pending) = self.pending_html_preview_refresh.take() else {
             return;
@@ -79,13 +82,16 @@ impl KatanaApp {
             return;
         }
         let path = doc.path.clone();
+        self.refresh_html_file(&path);
+    }
+    fn refresh_html_file(&mut self, path: &std::path::Path) {
         let content_result = {
             let _timing = crate::document_ui_perf::DocumentUiPerf::begin(
                 "html_deferred_read",
-                Some(&path),
+                Some(path),
                 true,
             );
-            std::fs::read_to_string(&path)
+            std::fs::read_to_string(path)
         };
         let content = match content_result {
             Ok(content) => content,
@@ -103,10 +109,10 @@ impl KatanaApp {
             .resolved_diagram_concurrency();
         let _timing = crate::document_ui_perf::DocumentUiPerf::begin(
             "html_deferred_refresh",
-            Some(&path),
+            Some(path),
             true,
         );
-        self.full_refresh_preview(&path, &content, true, concurrency);
+        self.full_refresh_preview(path, &content, true, concurrency);
     }
 }
 

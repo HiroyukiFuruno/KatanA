@@ -105,68 +105,58 @@ impl ShellLogicOps {
         use_regex: bool,
         results: &mut Vec<std::path::PathBuf>,
     ) {
-        let (pattern, case_insensitive) = if use_regex {
-            let p = if match_word {
-                format!(r"\b{}\b", query)
-            } else {
-                query.to_string()
-            };
-            (p, !match_case)
+        let mut pattern = if use_regex {
+            query.to_string()
         } else {
-            let p = regex::escape(query);
-            let p = if match_word { format!(r"\b{}\b", p) } else { p };
-            (p, !match_case)
+            regex::escape(query)
         };
-
-        /* WHY: Precompile query regex for efficiency so we don't compile inside the loop */
+        if match_word {
+            pattern = format!(r"\b{}\b", pattern);
+        }
         let query_re = if query.is_empty() {
             None
         } else {
             regex::RegexBuilder::new(&pattern)
-                .case_insensitive(case_insensitive)
+                .case_insensitive(!match_case)
                 .build()
                 .ok()
         };
+        Self::collect_paths(tree, query_re.as_ref(), include, exclude, root, results);
+    }
+    fn collect_paths(
+        tree: &[katana_core::workspace::TreeEntry],
+        query_re: Option<&regex::Regex>,
+        include: &[regex::Regex],
+        exclude: &[regex::Regex],
+        root: &Path,
+        results: &mut Vec<std::path::PathBuf>,
+    ) {
         for entry in tree {
             match entry {
                 katana_core::workspace::TreeEntry::File { path } => {
-                    let rel = path.strip_prefix(root).unwrap_or(path);
-                    let rel_str = rel.to_string_lossy().to_string();
-                    let name = path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
-
-                    let mut is_match = true;
-                    if let Some(ref re) = query_re
-                        && !re.is_match(&name)
-                        && !re.is_match(&rel_str)
-                    {
-                        is_match = false;
-                    }
-
-                    if is_match && !include.is_empty() {
-                        is_match = include.iter().any(|re| re.is_match(&rel_str));
-                    }
-                    if is_match && !exclude.is_empty() {
-                        is_match = !exclude.iter().any(|re| re.is_match(&rel_str));
-                    }
-
-                    if is_match {
+                    if Self::matches(path, root, query_re, include, exclude) {
                         results.push(path.clone());
                     }
                 }
                 katana_core::workspace::TreeEntry::Directory { children, .. } => {
-                    Self::collect_matches(
-                        children, query, include, exclude, root, match_case, match_word, use_regex,
-                        results,
-                    );
+                    Self::collect_paths(children, query_re, include, exclude, root, results)
                 }
             }
         }
     }
-
+    fn matches(
+        path: &Path,
+        root: &Path,
+        query_re: Option<&regex::Regex>,
+        include: &[regex::Regex],
+        exclude: &[regex::Regex],
+    ) -> bool {
+        let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        query_re.is_none_or(|re| re.is_match(&name) || re.is_match(&rel))
+            && (include.is_empty() || include.iter().any(|re| re.is_match(&rel)))
+            && !exclude.iter().any(|re| re.is_match(&rel))
+    }
     pub fn format_tree_tooltip(name: &str, path: &Path) -> String {
         let mut tooltip = format!("{name}\n{}", path.display());
         let Ok(metadata) = path.metadata() else {

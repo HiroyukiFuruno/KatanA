@@ -22,37 +22,44 @@ impl DiffReviewUi {
                 ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover())
             })
             .right(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    /* WHY: Add `next` first so that in a right-to-left layout the
-                    next button appears at the far right and previous to its
-                    left (expected UX). */
-                    let next = ui
-                        .add_enabled(
-                            can_next,
-                            crate::Icon::ChevronRight.button(ui, crate::icon::IconSize::Small),
-                        )
-                        .on_hover_text(&messages.next_file)
-                        .on_disabled_hover_text(&messages.next_file);
-                    if next.clicked() {
-                        move_next = true;
-                    }
-
-                    let previous = ui
-                        .add_enabled(
-                            can_previous,
-                            crate::Icon::ChevronLeft.button(ui, crate::icon::IconSize::Small),
-                        )
-                        .on_hover_text(&messages.previous_file)
-                        .on_disabled_hover_text(&messages.previous_file);
-                    if previous.clicked() {
-                        move_previous = true;
-                    }
-                });
+                let (previous, next) =
+                    Self::render_navigation(ui, can_previous, can_next, messages);
+                move_previous = previous;
+                move_next = next;
                 ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover())
             })
             .show(ui);
 
         (move_previous, move_next)
+    }
+
+    fn render_navigation(
+        ui: &mut egui::Ui,
+        can_previous: bool,
+        can_next: bool,
+        messages: &DiffReviewMessages,
+    ) -> (bool, bool) {
+        let mut previous_clicked = false;
+        let mut next_clicked = false;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let next = ui
+                .add_enabled(
+                    can_next,
+                    crate::Icon::ChevronRight.button(ui, crate::icon::IconSize::Small),
+                )
+                .on_hover_text(&messages.next_file)
+                .on_disabled_hover_text(&messages.next_file);
+            next_clicked = next.clicked();
+            let previous = ui
+                .add_enabled(
+                    can_previous,
+                    crate::Icon::ChevronLeft.button(ui, crate::icon::IconSize::Small),
+                )
+                .on_hover_text(&messages.previous_file)
+                .on_disabled_hover_text(&messages.previous_file);
+            previous_clicked = previous.clicked();
+        });
+        (previous_clicked, next_clicked)
     }
 
     pub(crate) fn show_footer(
@@ -68,24 +75,10 @@ impl DiffReviewUi {
                 crate::widgets::AlignCenter::new()
                     .shrink_to_fit(true)
                     .content(|ui| {
-                        if ui
-                            .add_enabled(can_reject_all, egui::Button::new(&messages.reject_all))
-                            .clicked()
+                        if let Some(next_action) =
+                            Self::render_footer_actions(ui, is_pending, can_reject_all, messages)
                         {
-                            action = Some(crate::app_state::AppAction::RejectAllDiffReviewFiles);
-                        }
-                        if ui
-                            .add_enabled(is_pending, egui::Button::new(&messages.cancel))
-                            .clicked()
-                        {
-                            action = Some(crate::app_state::AppAction::RejectCurrentDiffReviewFile);
-                        }
-                        if ui
-                            .add_enabled(is_pending, egui::Button::new(&messages.apply_fix))
-                            .clicked()
-                        {
-                            action =
-                                Some(crate::app_state::AppAction::ConfirmCurrentDiffReviewFile);
+                            action = Some(next_action);
                         }
                     })
                     .show(ui)
@@ -93,6 +86,33 @@ impl DiffReviewUi {
             .show(ui);
 
         action
+    }
+
+    fn render_footer_actions(
+        ui: &mut egui::Ui,
+        is_pending: bool,
+        can_reject_all: bool,
+        messages: &DiffReviewMessages,
+    ) -> Option<crate::app_state::AppAction> {
+        if ui
+            .add_enabled(can_reject_all, egui::Button::new(&messages.reject_all))
+            .clicked()
+        {
+            return Some(crate::app_state::AppAction::RejectAllDiffReviewFiles);
+        }
+        if ui
+            .add_enabled(is_pending, egui::Button::new(&messages.cancel))
+            .clicked()
+        {
+            return Some(crate::app_state::AppAction::RejectCurrentDiffReviewFile);
+        }
+        if ui
+            .add_enabled(is_pending, egui::Button::new(&messages.apply_fix))
+            .clicked()
+        {
+            return Some(crate::app_state::AppAction::ConfirmCurrentDiffReviewFile);
+        }
+        None
     }
 
     pub(crate) fn counter_text(current_number: usize, file_count: usize) -> String {

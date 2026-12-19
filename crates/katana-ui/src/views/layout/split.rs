@@ -78,6 +78,39 @@ impl<'a> PreviewOnly<'a> {
     pub fn show(self) {
         let ui = self.ui;
         let app = self.app;
+        Self::paint_preview(ui, app);
+        let active_path = app.state.active_document().map(|d| d.path.clone());
+        if let Some(path) = active_path {
+            Self::show_document(ui, app, path);
+        } else {
+            ui.centered_and_justified(|ui| {
+                ui.label(
+                    crate::i18n::I18nOps::get()
+                        .workspace
+                        .no_document_selected
+                        .clone(),
+                );
+            });
+        }
+    }
+    fn show_document(ui: &mut egui::Ui, app: &mut KatanaApp, path: std::path::PathBuf) {
+        let pane = crate::shell::KatanaApp::get_preview_pane(&mut app.tab_previews, path);
+        PreviewContent::new(
+            pane,
+            app.state.document.active_document(),
+            &mut app.state.scroll,
+            &mut app.pending_action,
+            false,
+            Some(app.state.search.doc_search.query.clone()),
+            Some(app.state.search.doc_search_active_index),
+        )
+        .show(ui);
+
+        /* WHY: In PreviewOnly mode, there is no editor to consume the scroll_to_line request. */
+        /* WHY: We consume it here right after PreviewContent has processed it. */
+        app.state.scroll.scroll_to_line = None;
+    }
+    fn paint_preview(ui: &egui::Ui, app: &KatanaApp) {
         ui.painter().rect_filled(
             ui.max_rect(),
             0.0,
@@ -91,100 +124,8 @@ impl<'a> PreviewOnly<'a> {
                     .background,
             ),
         );
-        let active_path = app.state.active_document().map(|d| d.path.clone());
-        if let Some(path) = active_path {
-            let pane = crate::shell::KatanaApp::get_preview_pane(&mut app.tab_previews, path);
-            PreviewContent::new(
-                pane,
-                app.state.document.active_document(),
-                &mut app.state.scroll,
-                &mut app.pending_action,
-                false,
-                Some(app.state.search.doc_search.query.clone()),
-                Some(app.state.search.doc_search_active_index),
-            )
-            .show(ui);
-
-            /* WHY: In PreviewOnly mode, there is no editor to consume the scroll_to_line request. */
-            /* WHY: We consume it here right after PreviewContent has processed it. */
-            app.state.scroll.scroll_to_line = None;
-        } else {
-            ui.centered_and_justified(|ui| {
-                ui.label(
-                    crate::i18n::I18nOps::get()
-                        .workspace
-                        .no_document_selected
-                        .clone(),
-                );
-            });
-        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{is_markdown_path, paint_split_background};
-    use eframe::egui;
-
-    #[test]
-    fn split_background_uses_explorer_window_role_only_for_markdown() {
-        assert!(is_markdown_path(std::path::Path::new("notes.MD")));
-        assert!(is_markdown_path(std::path::Path::new("notes.markdown")));
-        assert!(!is_markdown_path(std::path::Path::new("notes.html")));
-
-        let ctx = egui::Context::default();
-        for preset in katana_platform::theme::ThemePreset::builtins() {
-            let colors = preset.colors();
-            let visuals = crate::theme_bridge::ThemeBridgeOps::visuals_from_theme(&colors);
-            let mut style = (*ctx.global_style()).clone();
-            style.visuals = visuals.clone();
-
-            /* WHY: 実際のExplorerPanelと同じ背景色の役割を全テーマで維持する。 */
-            let explorer_fill =
-                crate::views::panels::explorer::panel::ExplorerPanel::frame(&style).fill;
-            assert_eq!(
-                explorer_fill,
-                visuals.window_fill,
-                "Explorer window role changed for {}",
-                preset.display_name()
-            );
-
-            ctx.set_global_style(style);
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                paint_split_background(ui, true);
-            });
-            assert!(
-                output.shapes.iter().any(|shape| matches!(
-                    &shape.shape,
-                    egui::Shape::Rect(rect) if rect.fill == explorer_fill
-                )),
-                "Markdown split did not paint the Explorer fill for {}",
-                preset.display_name()
-            );
-            if visuals.window_fill != visuals.panel_fill {
-                assert!(
-                    !output.shapes.iter().any(|shape| matches!(
-                        &shape.shape,
-                        egui::Shape::Rect(rect) if rect.fill == visuals.panel_fill
-                    )),
-                    "Markdown split used panel_fill for {}",
-                    preset.display_name()
-                );
-            }
-            output.textures_delta.clear();
-
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                paint_split_background(ui, false);
-            });
-            assert!(
-                !output.shapes.iter().any(|shape| matches!(
-                    &shape.shape,
-                    egui::Shape::Rect(rect) if rect.fill == explorer_fill
-                )),
-                "non-Markdown split unexpectedly painted Explorer fill for {}",
-                preset.display_name()
-            );
-            output.textures_delta.clear();
-        }
-    }
-}
+mod tests;

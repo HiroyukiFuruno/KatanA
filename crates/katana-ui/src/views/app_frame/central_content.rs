@@ -11,57 +11,16 @@ impl<'a> CentralContent<'a> {
 
     pub(crate) fn show(self, ui: &mut egui::Ui) {
         let app = self.app;
-
-        /* WHY: モーダルと背面プレビューから同じ文書面へ競合するサイズ変更を送らない。 */
-        let slideshow_owns_document_surface = app.state.layout.show_slideshow
-            && app
-                .state
-                .active_document()
-                .map(|document| document.path.clone())
-                .and_then(|path| app.tab_previews.iter().find(|preview| preview.path == path))
-                .is_some_and(|preview| preview.pane.is_pptx_document_surface());
-        if slideshow_owns_document_surface {
+        if Self::slideshow_owns_document_surface(app) {
             return;
         }
-
         let current_mode = app.state.active_view_mode();
-        let is_split = current_mode == ViewMode::Split;
-
-        let doc_path_opt = app.state.active_document().map(|d| d.path.clone());
-        if let Some(doc_path) = doc_path_opt {
-            let p = doc_path.to_string_lossy();
-            if p.starts_with("Katana://ChangeLog") {
-                egui::CentralPanel::default().show_inside(ui, |ui| {
-                    crate::changelog::ChangelogOps::render_release_notes_tab(
-                        ui,
-                        &app.changelog_sections,
-                        app.changelog_rx.is_some(),
-                        app.state
-                            .config
-                            .settings
-                            .settings()
-                            .layout
-                            .accordion_vertical_line,
-                    );
-                });
-                return;
-            }
-
-            if Self::handle_lint_fix_review_tab(ui, app, &doc_path) {
-                return;
-            }
-
-            if p.starts_with("Katana://Welcome") || p.starts_with("Katana://Guide") {
-                /* WHY: Welcome / Guide are virtual read-only preview docs — no editor controls */
-                egui::CentralPanel::default().show_inside(ui, |ui| {
-                    crate::views::layout::split::PreviewOnly::new(ui, app).show();
-                });
-                return;
-            }
+        if let Some(path) = app.state.active_document().map(|d| d.path.clone())
+            && Self::render_special_document(ui, app, &path)
+        {
+            return;
         }
-
         Self::render_preview_side_panels(ui, app);
-
         if app.state.active_document().is_none() && current_mode != ViewMode::PreviewOnly {
             egui::CentralPanel::default().show_inside(ui, |ui| {
                 crate::views::panels::dashboard::DashboardView::new(app).show(ui, app);
@@ -69,12 +28,65 @@ impl<'a> CentralContent<'a> {
             return;
         }
 
-        if is_split {
+        if current_mode == ViewMode::Split {
             Self::render_split_mode(ui, app);
             return;
         }
 
         Self::render_single_mode(ui, app, current_mode);
+    }
+
+    fn slideshow_owns_document_surface(app: &KatanaApp) -> bool {
+        app.state.layout.show_slideshow
+            && app
+                .state
+                .active_document()
+                .map(|d| d.path.clone())
+                .and_then(|path| app.tab_previews.iter().find(|preview| preview.path == path))
+                .is_some_and(|preview| preview.pane.is_pptx_document_surface())
+    }
+
+    fn render_special_document(
+        ui: &mut egui::Ui,
+        app: &mut KatanaApp,
+        path: &std::path::Path,
+    ) -> bool {
+        let path_string = path.to_string_lossy();
+        if path_string.starts_with("Katana://ChangeLog") {
+            Self::render_changelog(ui, app);
+            return true;
+        }
+        if Self::handle_lint_fix_review_tab(ui, app, path) {
+            return true;
+        }
+        if path_string.starts_with("Katana://Welcome") || path_string.starts_with("Katana://Guide")
+        {
+            Self::render_welcome(ui, app);
+            return true;
+        }
+        false
+    }
+
+    fn render_changelog(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            crate::changelog::ChangelogOps::render_release_notes_tab(
+                ui,
+                &app.changelog_sections,
+                app.changelog_rx.is_some(),
+                app.state
+                    .config
+                    .settings
+                    .settings()
+                    .layout
+                    .accordion_vertical_line,
+            );
+        });
+    }
+
+    fn render_welcome(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            crate::views::layout::split::PreviewOnly::new(ui, app).show();
+        });
     }
 
     fn render_preview_side_panels(ui: &mut egui::Ui, app: &mut KatanaApp) {
@@ -116,34 +128,36 @@ impl<'a> CentralContent<'a> {
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ui.ctx().global_style()).inner_margin(0.0))
             .show_inside(ui, |ui| match current_mode {
-                ViewMode::CodeOnly => {
-                    crate::views::panels::editor::EditorContent::new(
-                        app.state.document.active_document(),
-                        app.state
-                            .workspace
-                            .data
-                            .as_ref()
-                            .map(|ws| ws.root.as_path()),
-                        &mut app.state.scroll,
-                        &mut app.pending_action,
-                        false,
-                        &app.state.search.doc_search_matches,
-                        app.state.search.doc_search_active_index,
-                        &mut app.editor_cursor_range,
-                        app.pending_editor_cursor.take(),
-                        app.state
-                            .document
-                            .active_document()
-                            .map(|doc| app.state.diagnostics.get_file_diagnostics(&doc.path))
-                            .unwrap_or(&[]),
-                    )
-                    .show(ui);
-                }
+                ViewMode::CodeOnly => Self::render_code_mode(ui, app),
                 ViewMode::PreviewOnly => {
-                    crate::views::layout::split::PreviewOnly::new(ui, app).show();
+                    crate::views::layout::split::PreviewOnly::new(ui, app).show()
                 }
                 ViewMode::Split => {}
             });
+    }
+
+    fn render_code_mode(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        crate::views::panels::editor::EditorContent::new(
+            app.state.document.active_document(),
+            app.state
+                .workspace
+                .data
+                .as_ref()
+                .map(|ws| ws.root.as_path()),
+            &mut app.state.scroll,
+            &mut app.pending_action,
+            false,
+            &app.state.search.doc_search_matches,
+            app.state.search.doc_search_active_index,
+            &mut app.editor_cursor_range,
+            app.pending_editor_cursor.take(),
+            app.state
+                .document
+                .active_document()
+                .map(|doc| app.state.diagnostics.get_file_diagnostics(&doc.path))
+                .unwrap_or(&[]),
+        )
+        .show(ui);
     }
 }
 

@@ -29,26 +29,9 @@ impl DocumentEditOps for KatanaApp {
         span: std::ops::Range<usize>,
         replacement: String,
     ) {
-        let Some(idx) = self.state.document.active_doc_idx else {
+        let Some((before, path, content)) = self.replace_active_document(span, &replacement) else {
             return;
         };
-        let (before, path, content, changed) = {
-            let doc = &mut self.state.document.open_documents[idx];
-            let before = doc.buffer.clone();
-            let mut updated = before.clone();
-            updated.replace_range(span, &replacement);
-            let before_revision = doc.revision;
-            doc.update_buffer(updated);
-            (
-                before,
-                doc.path.clone(),
-                doc.buffer.clone(),
-                doc.revision != before_revision,
-            )
-        };
-        if !changed {
-            return;
-        }
         let workspace_root = self
             .state
             .workspace
@@ -93,6 +76,25 @@ impl DocumentEditOps for KatanaApp {
 }
 
 impl KatanaApp {
+    fn replace_active_document(
+        &mut self,
+        span: std::ops::Range<usize>,
+        replacement: &str,
+    ) -> Option<(String, std::path::PathBuf, String)> {
+        let idx = self.state.document.active_doc_idx?;
+        let doc = &mut self.state.document.open_documents[idx];
+        let before = doc.buffer.clone();
+        let mut updated = before.clone();
+        updated.replace_range(span, replacement);
+        let before_revision = doc.revision;
+        doc.update_buffer(updated);
+        if doc.revision == before_revision {
+            None
+        } else {
+            Some((before, doc.path.clone(), doc.buffer.clone()))
+        }
+    }
+
     pub(super) fn refresh_after_edit(&mut self, path: &std::path::Path, content: &str) {
         DocumentPreviewPolicy::refresh_edited_markdown(self, path, content);
         if self.state.search.doc_search_open {

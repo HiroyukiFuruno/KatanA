@@ -30,15 +30,25 @@ fn full_queue_stays_pending_and_retries_after_slot_is_released() {
         background: BACKGROUND,
     };
     let actual_work = work(&loader, "issue357-retried.png");
+    assert_full_queue_does_not_mark_pending(&loader, &sender, &key, actual_work);
+    receiver.try_recv().expect("release queue slot");
+    retry_after_slot_release(&loader, &sender, &receiver, &key);
+}
+
+fn assert_full_queue_does_not_mark_pending(
+    loader: &LocalImageLoader,
+    sender: &mpsc::SyncSender<Work>,
+    key: &RequestKey,
+    actual_work: Work,
+) {
     loader
         .inner
         .pending
         .lock()
         .expect("pending lock")
         .insert(key.clone());
-
     assert!(matches!(
-        loader.enqueue_to(&sender, &key, actual_work),
+        loader.enqueue_to(sender, key, actual_work),
         LocalImageStatus::Pending
     ));
     assert!(
@@ -47,12 +57,17 @@ fn full_queue_stays_pending_and_retries_after_slot_is_released() {
             .pending
             .lock()
             .expect("pending lock")
-            .contains(&key),
-        "a full queue must not leave a phantom in-flight marker"
+            .contains(key)
     );
-    assert!(loader.cached_status(&key).is_none());
+    assert!(loader.cached_status(key).is_none());
+}
 
-    receiver.try_recv().expect("release queue slot");
+fn retry_after_slot_release(
+    loader: &LocalImageLoader,
+    sender: &mpsc::SyncSender<Work>,
+    receiver: &mpsc::Receiver<Work>,
+    key: &RequestKey,
+) {
     loader
         .inner
         .pending
@@ -60,7 +75,7 @@ fn full_queue_stays_pending_and_retries_after_slot_is_released() {
         .expect("pending lock")
         .insert(key.clone());
     assert!(matches!(
-        loader.enqueue_to(&sender, &key, work(&loader, "issue357-retried.png")),
+        loader.enqueue_to(sender, key, work(loader, "issue357-retried.png")),
         LocalImageStatus::Pending
     ));
     let accepted = receiver.try_recv().expect("retried work accepted");
@@ -72,8 +87,7 @@ fn full_queue_stays_pending_and_retries_after_slot_is_released() {
             .pending
             .lock()
             .expect("pending lock")
-            .contains(&key),
-        "accepted work remains tracked until its result is polled"
+            .contains(key)
     );
 }
 

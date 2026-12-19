@@ -27,7 +27,6 @@ impl PersistentHttpLoader {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn cache_paths(&self, uri: &str) -> (PathBuf, PathBuf) {
         let key = HttpCacheDiskOps::cache_key(uri);
         let body = self
@@ -52,30 +51,42 @@ impl PersistentHttpLoader {
 
     #[cfg(test)]
     pub(crate) fn write_to_disk(&self, uri: &str, file: &CachedFile) -> anyhow::Result<()> {
-        let key = HttpCacheDiskOps::cache_key(uri);
-        let body_path = self
-            .cache_dir
-            .join(format!("{key}.{}", super::disk::CACHE_BODY_EXTENSION));
-        let meta_path = self
-            .cache_dir
-            .join(format!("{key}.{}", super::disk::CACHE_META_EXTENSION));
+        let (body_path, meta_path) = self.cache_paths(uri);
         HttpCacheDiskOps::write_cached_file(&body_path, &meta_path, file)
     }
 
     pub(crate) fn remove_from_disk(&self, uri: &str) {
-        let key = HttpCacheDiskOps::cache_key(uri);
-        let body_path = self
-            .cache_dir
-            .join(format!("{key}.{}", super::disk::CACHE_BODY_EXTENSION));
-        let meta_path = self
-            .cache_dir
-            .join(format!("{key}.{}", super::disk::CACHE_META_EXTENSION));
+        let (body_path, meta_path) = self.cache_paths(uri);
         HttpCacheDiskOps::remove_cache_file(&body_path, &meta_path);
     }
 
     #[cfg(test)]
     pub(crate) fn get_cache_mutex(&self) -> &Arc<Mutex<Vec<HttpCacheEntry>>> {
         &self.cache
+    }
+    fn fetch(&self, ctx: &Context, uri_clone: String) {
+        let cache = Arc::clone(&self.cache);
+        let cache_dir = self.cache_dir.clone();
+        let repaint_ctx = ctx.clone();
+
+        ehttp::fetch(ehttp::Request::get(uri_clone.clone()), move |response| {
+            let result =
+                HttpCacheFetchOps::process_fetch_response(&uri_clone, &cache_dir, response);
+
+            let repaint = {
+                let mut cache = cache.lock();
+                if let Some(entry) = cache.iter_mut().find(|e| e.uri == uri_clone) {
+                    entry.entry = Poll::Ready(result);
+                    true
+                } else {
+                    false
+                }
+            };
+
+            if repaint {
+                repaint_ctx.request_repaint();
+            }
+        });
     }
 }
 
@@ -115,30 +126,7 @@ impl BytesLoader for PersistentHttpLoader {
             entry: Poll::Pending,
         });
         drop(cache);
-
-        let cache = Arc::clone(&self.cache);
-        let cache_dir = self.cache_dir.clone();
-        let repaint_ctx = ctx.clone();
-
-        ehttp::fetch(ehttp::Request::get(uri_clone.clone()), move |response| {
-            let result =
-                HttpCacheFetchOps::process_fetch_response(&uri_clone, &cache_dir, response);
-
-            let repaint = {
-                let mut cache = cache.lock();
-                if let Some(entry) = cache.iter_mut().find(|e| e.uri == uri_clone) {
-                    entry.entry = Poll::Ready(result);
-                    true
-                } else {
-                    false
-                }
-            };
-
-            if repaint {
-                repaint_ctx.request_repaint();
-            }
-        });
-
+        self.fetch(ctx, uri_clone);
         Ok(BytesPoll::Pending { size: None })
     }
 

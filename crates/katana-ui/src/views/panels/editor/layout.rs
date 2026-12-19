@@ -21,9 +21,18 @@ impl EditorLayouter<'_> {
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = wrap_width;
 
-        let theme_name = egui_commonmark_backend::misc::default_theme(ui);
+        self.append_text_with_highlighting(ui, text, font_id, &mut job);
+        ui.fonts_mut(|f| f.layout_job(job))
+    }
 
-        /* WHY: We assume the themes are loaded in CommonMarkCache::default(). */
+    fn append_text_with_highlighting(
+        &mut self,
+        ui: &egui::Ui,
+        text: &str,
+        font_id: &egui::FontId,
+        job: &mut egui::text::LayoutJob,
+    ) {
+        let theme_name = egui_commonmark_backend::misc::default_theme(ui);
         let theme = self
             .cache
             .ts
@@ -31,28 +40,23 @@ impl EditorLayouter<'_> {
             .get(theme_name)
             .or_else(|| self.cache.ts.themes.values().next())
             .expect("No syntect themes available in CommonMarkCache");
-
         let syntax = self
             .extension
             .as_ref()
             .and_then(|ext| self.cache.ps.find_syntax_by_extension(ext))
             .or_else(|| self.cache.ps.find_syntax_by_extension("md"));
-
         if let Some(syntax) = syntax {
-            let mut h = HighlightLines::new(syntax, theme);
+            let mut highlighter = HighlightLines::new(syntax, theme);
             for line in LinesWithEndings::from(text) {
-                self.append_highlighted_line(&mut job, &mut h, line, font_id);
+                self.append_highlighted_line(job, &mut highlighter, line, font_id);
             }
         } else {
-            /* WHY: Fallback to basic text color if syntax is not found. */
             job.append(
                 text,
                 0.0,
                 egui::TextFormat::simple(font_id.clone(), self.colors.1),
             );
         }
-
-        ui.fonts_mut(|f| f.layout_job(job))
     }
 }
 

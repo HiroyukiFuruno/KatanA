@@ -60,23 +60,26 @@ impl ExplorerDragUi {
             .fixed_pos(ghost_rect.min)
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                ui.set_max_width(Self::GHOST_MAX_WIDTH);
-                crate::widgets::AlignCenter::new()
-                    .shrink_to_fit(true)
-                    .content(|ui| {
-                        ui.spacing_mut().item_spacing.x = Self::GHOST_ITEM_SPACING;
-                        ui.add(icon.ui_image(ui, IconSize::Small));
-                        ui.label(
-                            egui::RichText::new(text)
-                                .size(TREE_FONT_SIZE)
-                                .color(ui.visuals().weak_text_color()),
-                        );
-                    })
-                    .show(ui);
+                Self::ghost_content(ui, icon, text);
             });
     }
 
+    fn ghost_content(ui: &mut egui::Ui, icon: crate::Icon, text: String) {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+        ui.set_max_width(Self::GHOST_MAX_WIDTH);
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                ui.spacing_mut().item_spacing.x = Self::GHOST_ITEM_SPACING;
+                ui.add(icon.ui_image(ui, IconSize::Small));
+                ui.label(
+                    egui::RichText::new(text)
+                        .size(TREE_FONT_SIZE)
+                        .color(ui.visuals().weak_text_color()),
+                );
+            })
+            .show(ui);
+    }
     pub(crate) fn render_drop_target_hint(
         ui: &mut egui::Ui,
         target_rect: egui::Rect,
@@ -180,101 +183,4 @@ impl ExplorerDragUi {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    #[test]
-    fn relative_display_path_uses_workspace_relative_form_for_file() {
-        let root = Path::new("workspace_root");
-        let source = root.join("docs").join("readme.md");
-        assert_eq!(
-            super::ExplorerDragUi::relative_display_path(&source, Some(root), false),
-            "docs/readme.md"
-        );
-    }
-
-    #[test]
-    fn relative_display_path_appends_slash_for_directories() {
-        let root = Path::new("workspace_root");
-        let source = root.join("notes");
-        assert_eq!(
-            super::ExplorerDragUi::relative_display_path(&source, Some(root), true),
-            "notes/"
-        );
-    }
-
-    #[test]
-    fn relative_display_path_falls_back_to_workspace_name_when_root_is_target() {
-        let root = Path::new("workspace_root");
-        assert_eq!(
-            super::ExplorerDragUi::relative_display_path(root, Some(root), true),
-            "workspace_root/"
-        );
-    }
-
-    #[test]
-    fn relative_display_path_keeps_absolute_without_root() {
-        let path = Path::new("tmp/file.md");
-        assert_eq!(
-            super::ExplorerDragUi::relative_display_path(path, None, false),
-            "tmp/file.md"
-        );
-    }
-
-    #[test]
-    fn relative_display_path_does_not_generate_dot_prefix() {
-        let root = Path::new("workspace_root");
-        let source = root.join("docs").join("readme.md");
-        let rel = super::ExplorerDragUi::relative_display_path(&source, Some(root), false);
-        assert!(rel == "docs/readme.md");
-    }
-
-    #[test]
-    fn resolve_drop_target_dir_for_file_to_sibling_file_parent() {
-        let source = Path::new("workspace_root").join("notes").join("old.md");
-        let hovered = Path::new("workspace_root").join("notes").join("new.md");
-
-        assert!(super::ExplorerDragUi::resolve_drop_target_dir(&source, &hovered, false).is_none());
-    }
-
-    #[test]
-    fn resolve_drop_target_dir_for_file_to_sibling_directory() {
-        let source = Path::new("workspace_root").join("notes").join("old.md");
-        let hovered = Path::new("workspace_root").join("docs");
-
-        assert_eq!(
-            super::ExplorerDragUi::resolve_drop_target_dir(&source, &hovered, true),
-            Some(hovered)
-        );
-    }
-
-    #[test]
-    fn resolve_drop_target_dir_for_directory_into_its_parent_is_none() {
-        let source = Path::new("workspace_root").join("notes");
-        let hovered = Path::new("workspace_root");
-
-        assert!(super::ExplorerDragUi::resolve_drop_target_dir(&source, hovered, true).is_none());
-    }
-
-    #[test]
-    fn resolve_drop_target_dir_for_empty_tree_area_uses_parent_directory() {
-        let root = Path::new("workspace_root");
-        let source = root.join("docs").join("note.md");
-
-        assert_eq!(
-            super::ExplorerDragUi::resolve_drop_target_dir_for_empty_tree_area(&source, root),
-            Some(root.join("docs"))
-        );
-    }
-
-    #[test]
-    fn resolve_drop_target_dir_for_empty_tree_area_hides_root_level_target() {
-        let root = Path::new("workspace_root");
-        let source = root.join("notes.md");
-
-        assert!(
-            super::ExplorerDragUi::resolve_drop_target_dir_for_empty_tree_area(&source, root)
-                .is_none()
-        );
-    }
-}
+mod tests;

@@ -14,6 +14,23 @@ impl LinterAdvancedSettingsOps {
         is_advanced_open: &mut bool,
     ) {
         let config_path_id = egui::Id::new("linter_advanced_config_path");
+        Self::header(ui, is_advanced_open, config_path_id);
+        let mut search_query = ui.memory(|mem| {
+            mem.data
+                .get_temp::<String>(egui::Id::new("linter_advanced_search_filter"))
+                .unwrap_or_default()
+        });
+
+        let force_open = Self::expansion(ui);
+        Self::search(ui, msgs, &mut search_query);
+        let target_path = ui
+            .data(|data| data.get_temp::<PathBuf>(config_path_id))
+            .unwrap_or_else(|| {
+                crate::linter_config_bridge::MarkdownLinterConfigOps::target_config_path(state)
+            });
+        Self::rules(ui, &target_path, &search_query, force_open);
+    }
+    fn header(ui: &mut egui::Ui, is_advanced_open: &mut bool, config_path_id: egui::Id) {
         let i18n_common = &crate::i18n::I18nOps::get().common;
         crate::widgets::AlignCenter::new()
             .left(|ui| ui.heading(&i18n_common.advanced_settings))
@@ -34,13 +51,9 @@ impl LinterAdvancedSettingsOps {
 
         ui.separator();
         ui.add_space(SETTINGS_TOGGLE_SPACING);
-
-        let mut search_query = ui.memory(|mem| {
-            mem.data
-                .get_temp::<String>(egui::Id::new("linter_advanced_search_filter"))
-                .unwrap_or_default()
-        });
-
+    }
+    fn expansion(ui: &mut egui::Ui) -> Option<bool> {
+        let i18n_common = &crate::i18n::I18nOps::get().common;
         let mut force_open: Option<bool> = None;
         crate::widgets::AlignCenter::new()
             .left(|ui| {
@@ -56,7 +69,10 @@ impl LinterAdvancedSettingsOps {
 
         ui.add_space(SETTINGS_TOGGLE_SPACING);
 
-        let search_response = crate::widgets::SearchBar::simple(&mut search_query)
+        force_open
+    }
+    fn search(ui: &mut egui::Ui, msgs: &LinterTranslations, search_query: &mut String) {
+        let search_response = crate::widgets::SearchBar::simple(search_query)
             .hint_text(&msgs.search_placeholder)
             .show_search_icon(true)
             .id_source("linter_advanced_search_filter")
@@ -71,17 +87,17 @@ impl LinterAdvancedSettingsOps {
         }
 
         ui.add_space(SETTINGS_TOGGLE_SPACING);
-
-        let target_path = ui
-            .data(|data| data.get_temp::<PathBuf>(config_path_id))
-            .unwrap_or_else(|| {
-                crate::linter_config_bridge::MarkdownLinterConfigOps::target_config_path(state)
-            });
-
+    }
+    fn rules(
+        ui: &mut egui::Ui,
+        target_path: &std::path::Path,
+        search_query: &str,
+        force_open: Option<bool>,
+    ) {
         /* WHY: Load the current configuration to populate the UI and save updates */
         let mut config =
             crate::linter_config_bridge::MarkdownLinterConfigOps::load_config_or_katana_default(
-                &target_path,
+                target_path,
             );
 
         egui::ScrollArea::vertical()
@@ -95,8 +111,8 @@ impl LinterAdvancedSettingsOps {
                         ui,
                         rule.as_ref(),
                         &mut config,
-                        &target_path,
-                        &search_query,
+                        target_path,
+                        search_query,
                         force_open,
                     );
                 }

@@ -18,9 +18,27 @@ pub(super) fn render(
     layout.slideshow_page = active;
     let key_navigation = dispatch_key_navigation(ui, pane, item_count);
 
-    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-        pane.show_document_slideshow(ui);
-    });
+    render_document_surface(ui, pane, content_rect);
+    render_document_controls(
+        ctx,
+        ui,
+        layout,
+        pane,
+        blocker_rect,
+        item_count,
+        key_navigation,
+    );
+}
+
+fn render_document_controls(
+    ctx: &egui::Context,
+    ui: &mut egui::Ui,
+    layout: &mut crate::state::layout::LayoutState,
+    pane: &mut crate::preview_pane::PreviewPane,
+    blocker_rect: egui::Rect,
+    item_count: usize,
+    key_navigation: bool,
+) {
     let opacity = control_opacity(ctx, layout, ctx.input(|i| i.time));
     let page_delta = SlideshowControlsOps::render_slideshow_controls(
         ctx,
@@ -35,16 +53,31 @@ pub(super) fn render(
     } else if !key_navigation && page_delta > 0 {
         pane.document_slideshow_step(true);
     }
-    if opacity > SLIDESHOW_OPACITY_MIN {
-        SlideshowControlsOps::render_slideshow_close_button(ctx, ui, layout, blocker_rect, opacity);
-        SlideshowSettingsOps::render_slideshow_settings_sidebar(
-            ctx,
-            ui,
-            layout,
-            blocker_rect,
-            opacity,
-        );
+    render_document_overlays(ctx, ui, layout, blocker_rect, opacity);
+}
+
+fn render_document_overlays(
+    ctx: &egui::Context,
+    ui: &mut egui::Ui,
+    layout: &mut crate::state::layout::LayoutState,
+    blocker_rect: egui::Rect,
+    opacity: f32,
+) {
+    if opacity <= SLIDESHOW_OPACITY_MIN {
+        return;
     }
+    SlideshowControlsOps::render_slideshow_close_button(ctx, ui, layout, blocker_rect, opacity);
+    SlideshowSettingsOps::render_slideshow_settings_sidebar(ctx, ui, layout, blocker_rect, opacity);
+}
+
+fn render_document_surface(
+    ui: &mut egui::Ui,
+    pane: &mut crate::preview_pane::PreviewPane,
+    content_rect: egui::Rect,
+) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+        pane.show_document_slideshow(ui);
+    });
 }
 
 fn dispatch_key_navigation(

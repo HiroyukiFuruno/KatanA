@@ -111,35 +111,52 @@ mod tests {
     use super::ImageBackgroundRegionOps;
     use super::RGBA_CHANNELS;
 
-    #[test]
-    fn replaces_large_light_region_but_keeps_small_enclosed_region() {
-        let white = [255, 255, 255, 255];
-        let black = [0, 0, 0, 255];
+    const GRID_WIDTH: usize = 10;
+    const GRID_HEIGHT: usize = 10;
+    const ENCLOSED_X: usize = 7;
+    const ENCLOSED_Y: usize = 7;
+    const LIGHT_REGION_WIDTH: usize = 6;
+    const OPAQUE: u8 = 255;
+    const BLACK: u8 = 0;
+
+    fn test_pixels() -> (Vec<u8>, [u8; 4]) {
+        let white = [OPAQUE, OPAQUE, OPAQUE, OPAQUE];
+        let black = [BLACK, BLACK, BLACK, OPAQUE];
         let mut rgba = Vec::new();
-        let background = crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
-            katana_platform::theme::ThemePreset::SolarizedLight
-                .colors()
-                .preview
-                .background,
-        );
-        for index in 0..100 {
-            let x = index % 10;
-            let y = index / 10;
-            let pixel = if (x == 7 && y == 7) || x < 6 {
+        for index in 0..GRID_WIDTH * GRID_HEIGHT {
+            let x = index % GRID_WIDTH;
+            let y = index / GRID_WIDTH;
+            let pixel = if (x == ENCLOSED_X && y == ENCLOSED_Y) || x < LIGHT_REGION_WIDTH {
                 white
             } else {
                 black
             };
             rgba.extend_from_slice(&pixel);
         }
+        (rgba, white)
+    }
 
-        ImageBackgroundRegionOps::replace_large_light_regions(&mut rgba, 10, 10, background);
+    #[test]
+    fn replaces_large_light_region_but_keeps_small_enclosed_region() {
+        let (mut rgba, white) = test_pixels();
+        let background = crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(
+            katana_platform::theme::ThemePreset::SolarizedLight
+                .colors()
+                .preview
+                .background,
+        );
+        ImageBackgroundRegionOps::replace_large_light_regions(
+            &mut rgba,
+            GRID_WIDTH,
+            GRID_HEIGHT,
+            background,
+        );
 
         assert_eq!(
             &rgba[0..RGBA_CHANNELS],
-            &[background.r(), background.g(), background.b(), 255]
+            &[background.r(), background.g(), background.b(), OPAQUE]
         );
-        let enclosed_start = (7 * 10 + 7) * RGBA_CHANNELS;
+        let enclosed_start = (ENCLOSED_Y * GRID_WIDTH + ENCLOSED_X) * RGBA_CHANNELS;
         assert_eq!(
             &rgba[enclosed_start..enclosed_start + RGBA_CHANNELS],
             &white

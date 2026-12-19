@@ -29,7 +29,26 @@ fn resolve_alias(bytes: &[u8], family: &str) -> FontFaceResolution {
 #[test]
 fn resolver_accepts_legacy_family_alias_from_real_font_metadata() {
     let bytes = with_distinct_family_aliases(embedded_font());
-    let font = FontRef::new(&bytes).expect("modified embedded font is valid");
+    let (canonical, alias) = localized_names(&bytes);
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let path = temporary.path().join("localized-alias.ttf");
+    fs::write(&path, bytes).expect("write real font fixture");
+    let candidates = [(
+        "unrelated filename stem".into(),
+        path.to_string_lossy().into_owned(),
+    )];
+    let requests = [alias.clone(), canonical.clone()].map(|family| FontFaceRequest {
+        family,
+        bold: false,
+        italic: false,
+    });
+    let report = FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false));
+
+    assert_alias_payload(&report, &alias, &canonical);
+}
+
+fn localized_names(bytes: &[u8]) -> (String, String) {
+    let font = FontRef::new(bytes).expect("modified embedded font is valid");
     let canonical = preferred_family_name(&font).expect("font has canonical family name");
     let legacy_names = family_names_for_id(&font, StringId::FAMILY_NAME);
     let alias = legacy_names
@@ -43,28 +62,10 @@ fn resolver_accepts_legacy_family_alias_from_real_font_metadata() {
     );
     assert!(alias.contains('日'));
     assert!(canonical.starts_with('T'));
-    let temporary = tempfile::tempdir().expect("temporary directory");
-    let path = temporary.path().join("localized-alias.ttf");
-    fs::write(&path, bytes).expect("write real font fixture");
-    let candidates = [(
-        "unrelated filename stem".into(),
-        path.to_string_lossy().into_owned(),
-    )];
-    let requests = [
-        FontFaceRequest {
-            family: alias.clone(),
-            bold: false,
-            italic: false,
-        },
-        FontFaceRequest {
-            family: canonical.clone(),
-            bold: false,
-            italic: false,
-        },
-    ];
+    (canonical, alias)
+}
 
-    let report = FontFaceResolver::resolve(&candidates, &requests, &AtomicBool::new(false));
-
+fn assert_alias_payload(report: &FontFaceResolution, alias: &str, canonical: &str) {
     assert!(
         report.diagnostics.is_empty(),
         "resolver diagnostics: {:?}",

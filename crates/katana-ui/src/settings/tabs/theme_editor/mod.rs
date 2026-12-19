@@ -8,6 +8,53 @@ pub mod operations;
 
 const ADVANCED_ACCORDION_BODY_INDENT: f32 = 10.0;
 
+struct ColorEditor {
+    colors: katana_platform::theme::ThemeColors,
+    changed: bool,
+    show_vertical_line: bool,
+    force_open: Option<bool>,
+}
+impl ColorEditor {
+    fn section(
+        &mut self,
+        ui: &mut egui::Ui,
+        section_name: String,
+        visible_groups: Vec<ThemeEditorColorGroup>,
+    ) {
+        let force_open = self.force_open;
+        let show_vertical_line = self.show_vertical_line;
+        crate::widgets::Accordion::new(
+            section_name.clone(),
+            egui::RichText::new(section_name.clone())
+                .strong()
+                .size(SECTION_HEADER_SIZE),
+            |ui| {
+                self.groups(ui, visible_groups);
+            },
+        )
+        .default_open(true)
+        .force_open(force_open)
+        .indent(ADVANCED_ACCORDION_BODY_INDENT)
+        .show_vertical_line(show_vertical_line)
+        .show(ui);
+        ui.add_space(SECTION_SPACING);
+    }
+    fn groups(&mut self, ui: &mut egui::Ui, visible_groups: Vec<ThemeEditorColorGroup>) {
+        ui.add_space(SUBSECTION_SPACING);
+        for (group_opt, settings_list) in visible_groups {
+            ui.add_space(SUBSECTION_SPACING);
+            groups::ThemeEditorGroupsOps::render_color_group(
+                ui,
+                group_opt,
+                settings_list,
+                &mut self.colors,
+                &mut self.changed,
+                self.show_vertical_line,
+                self.force_open,
+            );
+        }
+    }
+}
 pub struct ThemeEditorOps;
 
 impl ThemeEditorOps {
@@ -17,21 +64,16 @@ impl ThemeEditorOps {
         search_query: &str,
         force_open: Option<bool>,
     ) {
-        let current_colors = state.config.settings.settings().effective_theme_colors();
+        let settings = state.config.settings.settings();
+        let mut editor = ColorEditor {
+            colors: settings.effective_theme_colors(),
+            changed: false,
+            show_vertical_line: settings.layout.accordion_vertical_line,
+            force_open,
+        };
         let color_i18n = crate::i18n::I18nOps::get().settings.color.clone();
-        let mut changed = false;
-        let mut new_colors = current_colors.clone();
-
         let sections = super::theme_color_data::build_color_sections(&color_i18n);
         let search_lower = search_query.to_lowercase();
-
-        let show_vertical_line = state
-            .config
-            .settings
-            .settings()
-            .layout
-            .accordion_vertical_line;
-
         for (section_name, grouped_settings) in sections {
             let section_matches = label_matches(&section_name, &search_lower);
             let visible_groups =
@@ -39,48 +81,26 @@ impl ThemeEditorOps {
             if visible_groups.is_empty() {
                 continue;
             }
-
-            crate::widgets::Accordion::new(
-                section_name.clone(),
-                egui::RichText::new(section_name.clone())
-                    .strong()
-                    .size(SECTION_HEADER_SIZE),
-                |ui| {
-                    ui.add_space(SUBSECTION_SPACING);
-                    for (group_opt, settings_list) in visible_groups {
-                        ui.add_space(SUBSECTION_SPACING);
-                        groups::ThemeEditorGroupsOps::render_color_group(
-                            ui,
-                            group_opt,
-                            settings_list,
-                            &mut new_colors,
-                            &mut changed,
-                            show_vertical_line,
-                            force_open,
-                        );
-                    }
-                },
-            )
-            .default_open(true)
-            .force_open(force_open)
-            .indent(ADVANCED_ACCORDION_BODY_INDENT)
-            .show_vertical_line(show_vertical_line)
-            .show(ui);
-            ui.add_space(SECTION_SPACING);
+            editor.section(ui, section_name, visible_groups);
         }
-
-        if changed {
-            let theme = &mut state.config.settings.settings_mut().theme;
-            theme.custom_color_overrides = Some(new_colors);
-            theme.preset_state.mark_modified();
-            theme
-                .preset_state
-                .sync_user_preset_names(theme.custom_themes.iter().map(|preset| &preset.name));
-            let _ = state.config.try_save_settings();
+        if editor.changed {
+            Self::save_colors(state, editor.colors);
         }
         ui.add_space(SUBSECTION_SPACING);
         operations::ThemeEditorOperationsOps::render_save_reset_buttons(ui, state);
         modal::ThemeEditorModalOps::render_save_modal(ui, state);
+    }
+    fn save_colors(
+        state: &mut crate::app_state::AppState,
+        new_colors: katana_platform::theme::ThemeColors,
+    ) {
+        let theme = &mut state.config.settings.settings_mut().theme;
+        theme.custom_color_overrides = Some(new_colors);
+        theme.preset_state.mark_modified();
+        theme
+            .preset_state
+            .sync_user_preset_names(theme.custom_themes.iter().map(|preset| &preset.name));
+        let _ = state.config.try_save_settings();
     }
 }
 

@@ -22,23 +22,7 @@ impl BehaviorGeneralOps {
                         .selected_text(selected)
                         .width(LANGUAGE_SELECTOR_WIDTH)
                         .show_ui(ui, |ui| {
-                            for option in
-                                crate::language_options::LanguageOptionOps::menu_options(i18n)
-                            {
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(
-                                            current == option.code,
-                                            option.label,
-                                        )
-                                        .frame_when_inactive(true),
-                                    )
-                                    .clicked()
-                                {
-                                    action =
-                                        Some(AppAction::ChangeLanguage(option.code.to_string()));
-                                }
-                            }
+                            action = Self::language_options(ui, &current);
                         })
                         .response
                 })
@@ -47,6 +31,22 @@ impl BehaviorGeneralOps {
 
         action
     }
-}
+    fn language_options(ui: &mut egui::Ui, current: &str) -> Option<AppAction> {
+        let i18n = crate::i18n::I18nOps::get();
+        let mut action = None;
+        for option in crate::language_options::LanguageOptionOps::menu_options(i18n) {
+            if ui
+                .add(
+                    egui::Button::selectable(current == option.code, option.label)
+                        .frame_when_inactive(true),
+                )
+                .clicked()
+            {
+                action = Some(AppAction::ChangeLanguage(option.code.to_string()));
+            }
+        }
 
+        action
+    }
+}
 const LANGUAGE_SELECTOR_WIDTH: f32 = 240.0;

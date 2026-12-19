@@ -87,51 +87,49 @@ impl ShortcutFacade {
             return false;
         }
 
-        let mut remaining = text;
-        let dictionary = Self::get_dictionary();
-        let mut handled = false;
-
         /* WHY: Use a scope to allow local spacing adjustments without affecting the rest of the UI.
         We want the text surrounding the badges to be tight (0 spacing), while badges themselves
         maintain their internal KEY_CAP_SEP. */
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
+            Self::render_placeholders(ui, text)
+        })
+        .inner
+    }
+    fn render_placeholders(ui: &mut egui::Ui, mut remaining: &str) -> bool {
+        let dictionary = Self::get_dictionary();
+        let mut handled = false;
+        const OS_CMD_PREFIX: &str = "{{os_cmd:";
+        while let Some(start_idx) = remaining.find(OS_CMD_PREFIX) {
+            Self::render_plain_text(ui, &remaining[..start_idx]);
+            let after_prefix = &remaining[start_idx + OS_CMD_PREFIX.len()..];
+            if let Some(end_idx) = after_prefix.find("}}") {
+                let key = &after_prefix[..end_idx];
+                let raw_shortcut = Self::resolve_display(&dictionary, key);
 
-            const OS_CMD_PREFIX: &str = "{{os_cmd:";
-            while let Some(start_idx) = remaining.find(OS_CMD_PREFIX) {
-                let prefix = &remaining[..start_idx];
-                if !prefix.is_empty() {
-                    ui.label(prefix);
-                }
+                /* WHY: ShortcutWidget handles its own internal item_spacing.
+                We use a nested scope/ui so it doesn't permanently change our 0.0 spacing. */
+                render_shortcut_value(ui, &raw_shortcut);
 
-                let after_prefix = &remaining[start_idx + OS_CMD_PREFIX.len()..];
-                if let Some(end_idx) = after_prefix.find("}}") {
-                    let key = &after_prefix[..end_idx];
-                    let raw_shortcut = Self::resolve_display(&dictionary, key);
-
-                    /* WHY: ShortcutWidget handles its own internal item_spacing.
-                    We use a nested scope/ui so it doesn't permanently change our 0.0 spacing. */
-                    render_shortcut_value(ui, &raw_shortcut);
-
-                    remaining = &after_prefix[end_idx + 2..];
-                    handled = true;
-                } else {
-                    ui.label(OS_CMD_PREFIX);
-                    remaining = after_prefix;
-                }
+                remaining = &after_prefix[end_idx + 2..];
+                handled = true;
+            } else {
+                ui.label(OS_CMD_PREFIX);
+                remaining = after_prefix;
             }
+        }
 
-            if !remaining.is_empty() {
-                ui.label(remaining);
-            }
-        });
-
+        Self::render_plain_text(ui, remaining);
         handled
     }
 
-    /* WHY: Renders a shortcut string in a fixed-width row layout, with the label on the left
-    and the shortcut badge right-aligned, mirroring the appearance in the Shortcut Settings panel. */
-    pub fn render_shortcut_row(ui: &mut egui::Ui, text: &str) {
+    fn render_plain_text(ui: &mut egui::Ui, text: &str) {
+        if !text.is_empty() {
+            ui.label(text);
+        }
+    }
+
+    fn shortcut_row_parts(text: &str) -> (String, String) {
         let regex = regex::Regex::new(r"\{\{os_cmd:([^}]+)\}\}").unwrap();
 
         let mut key = String::new();
@@ -156,7 +154,12 @@ impl ShortcutFacade {
         } else {
             String::new()
         };
-
+        (label_text, raw_shortcut)
+    }
+    /* WHY: Renders a shortcut string in a fixed-width row layout, with the label on the left
+    and the shortcut badge right-aligned, mirroring the appearance in the Shortcut Settings panel. */
+    pub fn render_shortcut_row(ui: &mut egui::Ui, text: &str) {
+        let (label_text, raw_shortcut) = Self::shortcut_row_parts(text);
         const MIN_ROW_WIDTH: f32 = 200.0;
         let available_w = ui.available_width().max(MIN_ROW_WIDTH);
 
@@ -174,65 +177,4 @@ impl ShortcutFacade {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui_kittest::kittest::Queryable;
-
-    #[test]
-    fn test_os_command_ops_get() {
-        /* WHY: verify it doesn't return the raw key for a known command */
-        let result = OsCommandOps::get("save_document");
-        assert_ne!(result, "save_document");
-
-        /* WHY: Unkown key returns the key itself */
-        let missing = OsCommandOps::get("missing_key_123");
-        assert_eq!(missing, "missing_key_123");
-    }
-
-    #[test]
-    fn test_replace_in_text() {
-        let result = OsCommandOps::replace_in_text("Press {{os_cmd:save_document}} to save.");
-        assert!(!result.contains("{{os_cmd:save_document}}"));
-        assert!(result.starts_with("Press "));
-        assert!(result.ends_with(" to save."));
-    }
-
-    #[test]
-    fn test_render_shortcut_row() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(eframe::egui::vec2(400.0, 300.0))
-            .build_ui(|ui| {
-                OsCommandOps::render_shortcut_row(ui, "Label: {{os_cmd:save_document}}");
-                OsCommandOps::render_shortcut_row(ui, "Missing {{os_cmd:unknown_123}}");
-                OsCommandOps::render_shortcut_row(ui, "No OS Cmd");
-                OsCommandOps::render_shortcut_row(ui, "Empty shortcut: {{os_cmd:}}");
-            });
-        harness.run();
-    }
-
-    #[test]
-    fn shortcut_row_places_key_after_label() {
-        let mut harness = egui_kittest::Harness::builder().build_ui(|ui| {
-            OsCommandOps::render_shortcut_row(ui, "Label {{os_cmd:unknown_123}}");
-        });
-        harness.run();
-        let label = harness.get_by_label("Label").rect();
-        let key = harness.get_by_label("UNKNOWN_123").rect();
-        assert!(key.left() > label.right());
-    }
-
-    #[test]
-    fn test_render() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(eframe::egui::vec2(400.0, 300.0))
-            .build_ui(|ui| {
-                OsCommandOps::render_mixed(ui, "Press {{os_cmd:save_document}} to save.");
-                OsCommandOps::render_mixed(ui, "Missing {{os_cmd:unknown}}.");
-                OsCommandOps::render_mixed(ui, "No shortcut here.");
-                OsCommandOps::render_mixed(ui, "Empty {{os_cmd:}}");
-                OsCommandOps::render_mixed(ui, "{{os_cmd:just_shortcut}}");
-                OsCommandOps::render_mixed(ui, "Unclosed {{os_cmd:unclosed_template");
-            });
-        harness.run();
-    }
-}
+mod tests;

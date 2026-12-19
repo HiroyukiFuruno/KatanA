@@ -46,22 +46,39 @@ impl LocalImageTexture {
         let source_size = image.source_size();
         let limit = context.input(|input| input.max_texture_side);
         let fitted = fit_image(image, limit);
-        let perf_enabled = crate::preview_pane::image_perf::ImagePerf::enabled();
-        let upload_started = perf_enabled.then(std::time::Instant::now);
-        if perf_enabled {
+        let upload_started = Self::log_upload_start(&name, &fitted);
+        let handle = context.load_texture(name.clone(), fitted, egui::TextureOptions::LINEAR);
+        Self::log_upload_end(&name, upload_started, &handle);
+        Self {
+            handle,
+            source_size,
+        }
+    }
+
+    fn log_upload_start(name: &str, image: &egui::ColorImage) -> Option<std::time::Instant> {
+        let enabled = crate::preview_pane::image_perf::ImagePerf::enabled();
+        let started = enabled.then(std::time::Instant::now);
+        if enabled {
             crate::debug_log::DebugLog::write(
                 "image_perf",
                 format_args!(
                     "stage=texture_upload_cpu_begin monotonic_us={} texture_name={name:?} width={} height={} bytes={} gpu_complete=false",
                     crate::debug_log::DebugLog::monotonic_us(),
-                    fitted.width(),
-                    fitted.height(),
-                    fitted.width() * fitted.height() * std::mem::size_of::<egui::Color32>(),
+                    image.width(),
+                    image.height(),
+                    image.width() * image.height() * std::mem::size_of::<egui::Color32>(),
                 ),
             );
         }
-        let handle = context.load_texture(name.clone(), fitted, egui::TextureOptions::LINEAR);
-        if let Some(started) = upload_started {
+        started
+    }
+
+    fn log_upload_end(
+        name: &str,
+        started: Option<std::time::Instant>,
+        handle: &egui::TextureHandle,
+    ) {
+        if let Some(started) = started {
             crate::debug_log::DebugLog::write(
                 "image_perf",
                 format_args!(
@@ -71,10 +88,6 @@ impl LocalImageTexture {
                     handle.id(),
                 ),
             );
-        }
-        Self {
-            handle,
-            source_size,
         }
     }
 }

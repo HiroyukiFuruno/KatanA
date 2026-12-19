@@ -73,7 +73,6 @@ impl WorkspaceTabBarDetail {
         })
         .inner
     }
-
     pub(crate) fn render_plus_button(
         ui: &mut egui::Ui,
         plus_rect: egui::Rect,
@@ -93,7 +92,6 @@ impl WorkspaceTabBarDetail {
             *action = Some(AppAction::PickOpenWorkspace);
         }
     }
-
     pub(super) fn render_title(
         ui: &mut egui::Ui,
         title_rect: egui::Rect,
@@ -118,7 +116,22 @@ impl WorkspaceTabBarDetail {
             icon_rect,
             crate::Icon::FolderOpen.ui_image(ui, crate::icon::IconSize::Small),
         );
-        let available_label_width = (group_width - icon_width - gap).max(0.0);
+        Self::render_title_label(
+            ui, title_rect, group_rect, title, is_active, icon_width, text_width,
+        );
+        response
+    }
+    fn render_title_label(
+        ui: &mut egui::Ui,
+        title_rect: egui::Rect,
+        group_rect: egui::Rect,
+        title: String,
+        is_active: bool,
+        icon_width: f32,
+        text_width: f32,
+    ) {
+        let gap = WorkspaceTabBarDetailLayout::icon_gap();
+        let available_label_width = (group_rect.width() - icon_width - gap).max(0.0);
         let label_width = available_label_width.min(text_width);
         let label_rect = egui::Rect::from_center_size(
             egui::pos2(
@@ -137,9 +150,7 @@ impl WorkspaceTabBarDetail {
             label
         };
         ui.put(label_rect, label);
-        response
     }
-
     fn title_text_width(ui: &egui::Ui, title: &str) -> f32 {
         let font_id = egui::TextStyle::Button.resolve(ui.style());
         ui.painter()
@@ -147,7 +158,6 @@ impl WorkspaceTabBarDetail {
             .size()
             .x
     }
-
     fn title_color(ui: &egui::Ui, is_active: bool) -> egui::Color32 {
         if is_active {
             ui.visuals().selection.stroke.color
@@ -155,7 +165,6 @@ impl WorkspaceTabBarDetail {
             ui.visuals().widgets.inactive.fg_stroke.color
         }
     }
-
     pub(crate) fn workspace_name(path: &str) -> String {
         std::path::Path::new(path)
             .file_name()
@@ -164,7 +173,6 @@ impl WorkspaceTabBarDetail {
             .map(ToString::to_string)
             .unwrap_or_else(|| path.to_string())
     }
-
     pub(crate) fn tab_width(content_width: f32, tab_count: usize, plus_button_width: f32) -> f32 {
         if tab_count == 0 {
             return 0.0;

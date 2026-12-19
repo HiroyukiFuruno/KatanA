@@ -29,35 +29,11 @@ impl DiffViewerSplitOps {
         let layout = SplitLayout::new(ui.available_width(), ui.available_height(), ratio);
 
         suppress_diagonal_horizontal_scroll(ui, &ctx);
-        let mut left_x = offsets.left;
-        let mut right_x = offsets.right;
-
         ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui_h| {
-            left_x = Self::show_column(
-                ui_h,
-                ShowColumnArgs {
-                    ctx: &ctx,
-                    file,
-                    palette: &palette,
-                    width: layout.left_width,
-                    previous_offset: offsets.left,
-                    side: SplitSide::Before,
-                },
-                &mut pending_toggles,
-            );
+            let mut column = Self::column_renderer(&ctx, file, &palette, &mut pending_toggles);
+            let left_x = column(ui_h, SplitSide::Before, layout.left_width, offsets.left);
             ratio = DiffViewerSplitHandleOps::show(ui_h, file, layout, ratio);
-            right_x = Self::show_column(
-                ui_h,
-                ShowColumnArgs {
-                    ctx: &ctx,
-                    file,
-                    palette: &palette,
-                    width: layout.right_width,
-                    previous_offset: offsets.right,
-                    side: SplitSide::After,
-                },
-                &mut pending_toggles,
-            );
+            let right_x = column(ui_h, SplitSide::After, layout.right_width, offsets.right);
             sync_offsets(&ctx, keys, offsets, left_x, right_x);
         });
 
@@ -66,7 +42,27 @@ impl DiffViewerSplitOps {
         }
         store_split_ratio(&ctx, file, ratio);
     }
-
+    fn column_renderer<'a>(
+        ctx: &'a egui::Context,
+        file: &'a crate::diff_review::DiffReviewFile,
+        palette: &'a DiffViewerPalette,
+        pending_toggles: &'a mut Vec<egui::Id>,
+    ) -> impl FnMut(&mut egui::Ui, SplitSide, f32, f32) -> f32 + 'a {
+        move |ui, side, width, previous_offset| {
+            Self::show_column(
+                ui,
+                ShowColumnArgs {
+                    ctx,
+                    file,
+                    palette,
+                    width,
+                    previous_offset,
+                    side,
+                },
+                pending_toggles,
+            )
+        }
+    }
     fn show_column(
         ui: &mut egui::Ui,
         args: ShowColumnArgs<'_>,

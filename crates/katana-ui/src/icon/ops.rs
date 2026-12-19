@@ -12,16 +12,7 @@ impl IconOps {
             let text_color = color.unwrap_or_else(|| ui.visuals().text_color());
             let mut last_end = 0;
             let mut response: Option<egui::Response> = None;
-            let mut acc = |r: egui::Response| {
-                response = Some(match response.take() {
-                    Some(mut e) => {
-                        e |= r;
-                        e
-                    }
-                    None => r,
-                });
-            };
-
+            let mut acc = |r: egui::Response| Self::add_response(&mut response, r);
             for (idx, ch) in text.char_indices() {
                 let Some(icon) = Icon::try_from_emoji(ch) else {
                     continue;
@@ -29,22 +20,7 @@ impl IconOps {
                 if last_end < idx {
                     acc(ui.label(egui::RichText::new(&text[last_end..idx]).color(text_color)));
                 }
-                let image = icon.image(IconSize::Medium);
-                let image = if IconRegistry::get_render_policy(ui.ctx())
-                    == pack::RenderPolicy::TintedMonochrome
-                {
-                    let mut color = text_color;
-                    if IconRegistry::is_colorful_vendor_icons(ui.ctx()) {
-                        let vendor = IconRegistry::get_default_pack_id(ui.ctx());
-                        color = icon
-                            .vendor_default_color(&vendor, ui.visuals().dark_mode)
-                            .unwrap_or(color);
-                    }
-                    image.tint(color)
-                } else {
-                    image
-                };
-                acc(ui.add(image));
+                acc(Self::inline_icon(ui, icon, text_color));
                 last_end = idx + ch.len_utf8();
             }
 
@@ -55,6 +31,32 @@ impl IconOps {
             response.unwrap_or_else(|| ui.label(""))
         })
         .inner
+    }
+    fn add_response(response: &mut Option<egui::Response>, r: egui::Response) {
+        *response = Some(match response.take() {
+            Some(mut e) => {
+                e |= r;
+                e
+            }
+            None => r,
+        });
+    }
+    fn inline_icon(ui: &mut egui::Ui, icon: Icon, text_color: egui::Color32) -> egui::Response {
+        let image = icon.image(IconSize::Medium);
+        let image =
+            if IconRegistry::get_render_policy(ui.ctx()) == pack::RenderPolicy::TintedMonochrome {
+                let mut color = text_color;
+                if IconRegistry::is_colorful_vendor_icons(ui.ctx()) {
+                    let vendor = IconRegistry::get_default_pack_id(ui.ctx());
+                    color = icon
+                        .vendor_default_color(&vendor, ui.visuals().dark_mode)
+                        .unwrap_or(color);
+                }
+                image.tint(color)
+            } else {
+                image
+            };
+        ui.add(image)
     }
 
     pub fn button_with_icon_str(ui: &mut egui::Ui, text: &str) -> egui::Response {

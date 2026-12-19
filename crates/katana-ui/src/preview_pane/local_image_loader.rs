@@ -11,11 +11,13 @@ mod decode_retry;
 mod decode_retry_boundary_tests;
 mod overflow;
 mod perf;
+mod poll;
 mod pool;
 mod queue;
 mod retry;
 mod revision;
 mod revision_cache;
+mod revision_queries;
 mod texture;
 mod texture_image;
 #[cfg(test)]
@@ -84,35 +86,6 @@ pub(crate) enum LocalTextureStatus {
 }
 
 impl LocalImageLoader {
-    pub(crate) fn poll(&self, frame: u64) -> bool {
-        self.advance_active_frame(frame);
-        let mut changed = self.poll_invalidations();
-        let Ok(rx) = self.inner.result_rx.lock() else {
-            return false;
-        };
-        while let Ok(result) = rx.try_recv() {
-            crate::preview_pane::image_perf::ImagePerf::emit(
-                crate::preview_pane::image_perf::ImagePerf::request(
-                    Arc::as_ptr(&self.inner) as usize,
-                    result.generation,
-                    result.revision,
-                ),
-                "result_collected",
-                &result.key.path,
-                format_args!("success={}", result.image.is_ok()),
-            );
-            if result.generation != self.generation()
-                || result.revision != self.path_revision(&result.key.path)
-            {
-                continue;
-            }
-            changed = true;
-            self.remove_pending(&result.key);
-            self.store_result_with_source_bytes(result.key, result.image, result.source_bytes);
-        }
-        changed
-    }
-
     #[cfg(test)]
     pub(crate) fn request(&self, path: &Path, background: egui::Color32) -> LocalImageStatus {
         self.request_with_limit(path, background, usize::MAX)

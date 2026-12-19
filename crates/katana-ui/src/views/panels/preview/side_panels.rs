@@ -21,58 +21,29 @@ pub(super) const HOVER_SWITCH_DELAY: f64 = 0.25;
 
 impl<'a> PreviewSidePanels<'a> {
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        let (
-            toc_available,
-            export_available,
-            story_available,
-            tools_available,
-            slideshow_available,
-        ) = {
-            let settings = super::PreviewMenuAvailability::settings_for_app(self.app);
-            (
-                settings.allows(super::DocumentOperation::PreviewMenu(
-                    super::PreviewMenu::Toc,
-                )),
-                settings.allows(super::DocumentOperation::PreviewMenu(
-                    super::PreviewMenu::Export,
-                )),
-                settings.allows(super::DocumentOperation::PreviewMenu(
-                    super::PreviewMenu::Story,
-                )),
-                settings.allows(super::DocumentOperation::PreviewMenu(
-                    super::PreviewMenu::Tools,
-                )),
-                settings.allows(super::DocumentOperation::PreviewMenu(
-                    super::PreviewMenu::Slideshow,
-                )),
-            )
-        };
-        if !toc_available {
-            self.app.state.layout.show_toc = false;
-        }
-        if !export_available {
-            self.app.state.layout.show_export_panel = false;
-        }
-        if !story_available {
-            self.app.state.layout.show_story_panel = false;
-        }
-        if !tools_available {
-            self.app.state.layout.show_tools_panel = false;
-        }
-        if !slideshow_available {
-            if self.app.state.layout.show_slideshow
-                && !self.app.state.layout.was_os_fullscreen_before_slideshow
-            {
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-            }
-            self.app.state.layout.show_slideshow = false;
-        }
+        self.close_unavailable(ui);
         self.render_sidebar(ui);
         self.render_export(ui);
         self.render_story(ui);
         self.render_tools(ui);
         self.render_toc(ui);
+    }
+    fn close_unavailable(&mut self, ui: &egui::Ui) {
+        use super::{DocumentOperation, PreviewMenu};
+        let settings = super::PreviewMenuAvailability::settings_for_app(self.app);
+        let allows = |menu| settings.allows(DocumentOperation::PreviewMenu(menu));
+        let layout = &mut self.app.state.layout;
+        layout.show_toc &= allows(PreviewMenu::Toc);
+        layout.show_export_panel &= allows(PreviewMenu::Export);
+        layout.show_story_panel &= allows(PreviewMenu::Story);
+        layout.show_tools_panel &= allows(PreviewMenu::Tools);
+        if !allows(PreviewMenu::Slideshow) {
+            if layout.show_slideshow && !layout.was_os_fullscreen_before_slideshow {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            }
+            layout.show_slideshow = false;
+        }
     }
 }
 

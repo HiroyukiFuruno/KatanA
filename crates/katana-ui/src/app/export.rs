@@ -118,16 +118,11 @@ impl ExportOps for KatanaApp {
         ext: &str,
         doc_path: &std::path::Path,
     ) {
-        let (is_available, tool_name) = {
-            let (exporter, _) = KatanaApp::tool_export_spec(ext);
-            (exporter.is_available(), "native export runtime")
-        };
-
-        if !is_available {
-            set_export_tool_missing(self, tool_name, ext);
+        let (exporter, _) = KatanaApp::tool_export_spec(ext);
+        if !exporter.is_available() {
+            set_export_tool_missing(self, "native export runtime", ext);
             return;
         }
-
         let default_name = self.export_filename(doc_path, ext);
 
         if crate::shell_ui::ShellUiOps::is_headless() {
@@ -137,13 +132,7 @@ impl ExportOps for KatanaApp {
 
         match pick_export_path(&default_name, ext) {
             Ok(Some(output_path)) => {
-                crate::app::export_poll::ExportPoll::perform_tool_export(
-                    self,
-                    source,
-                    ext,
-                    output_path,
-                    doc_path,
-                );
+                ExportPoll::perform_tool_export(self, source, ext, output_path, doc_path);
             }
             Ok(None) => {}
             Err(_) => {

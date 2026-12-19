@@ -31,12 +31,22 @@ fn missing_parent_recovers_after_directory_and_png_are_created() {
     let root = tempfile::tempdir().expect("fixture directory");
     let path = root.path().join("created/image.png");
     let loader = LocalImageLoader::default();
+    assert_initial_failure(&loader, &path);
+    std::fs::create_dir_all(path.parent().expect("parent directory")).expect("create parent");
+    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
+        .save(&path)
+        .expect("created PNG");
+    wait_ready_and_registered(&loader, &path);
+    assert!(loader.watch_error(&path).is_none());
+}
+
+fn assert_initial_failure(loader: &LocalImageLoader, path: &Path) {
     let deadline = Instant::now() + Duration::from_secs(WAIT_SECONDS);
     let mut frame = 0;
     while Instant::now() < deadline {
         loader.poll(frame);
         if matches!(
-            loader.request(&path, TEST_BACKGROUND),
+            loader.request(path, TEST_BACKGROUND),
             LocalImageStatus::Failed(_)
         ) {
             break;
@@ -45,24 +55,18 @@ fn missing_parent_recovers_after_directory_and_png_are_created() {
         std::thread::yield_now();
     }
     assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
+        loader.request(path, TEST_BACKGROUND),
         LocalImageStatus::Failed(_)
     ));
-    assert!(loader.watch_error(&path).is_some());
+    assert!(loader.watch_error(path).is_some());
     assert!(
         loader
             .inner
             .watch_errors
             .lock()
             .expect("watch failures lock")
-            .contains_key(&path)
+            .contains_key(path)
     );
-    std::fs::create_dir_all(path.parent().expect("parent directory")).expect("create parent");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
-        .save(&path)
-        .expect("created PNG");
-    wait_ready_and_registered(&loader, &path);
-    assert!(loader.watch_error(&path).is_none());
 }
 
 #[test]
@@ -72,30 +76,7 @@ fn retry_keeps_failure_visible_and_schedules_repaint() {
     let path = root.path().join("missing/image.png");
     let loader = LocalImageLoader::default();
     let context = egui::Context::default();
-    let deadline = Instant::now() + Duration::from_secs(WAIT_SECONDS);
-    let mut frame = 0;
-    while Instant::now() < deadline {
-        loader.poll(frame);
-        if matches!(
-            loader.request(&path, TEST_BACKGROUND),
-            LocalImageStatus::Failed(_)
-        ) {
-            break;
-        }
-        frame += 1;
-        std::thread::yield_now();
-    }
-    let status = loader.request(&path, TEST_BACKGROUND);
-    assert!(matches!(status, LocalImageStatus::Failed(_)));
-    let (deadline, attempts) = {
-        let errors = loader
-            .inner
-            .watch_errors
-            .lock()
-            .expect("watch failures lock");
-        let failure = errors.get(&path).expect("watch failure");
-        (failure.deadline, failure.attempts)
-    };
+    let (deadline, attempts) = failed_watch_state(&loader, &path);
     context.request_repaint_after(Duration::from_secs(WAIT_SECONDS));
     let callback_delay = Arc::new(Mutex::new(None));
     let callback_delay_clone = Arc::clone(&callback_delay);
@@ -111,18 +92,15 @@ fn retry_keeps_failure_visible_and_schedules_repaint() {
             LocalImageStatus::Failed(_)
         ));
     }
-    let failures = loader
-        .inner
-        .watch_errors
-        .lock()
-        .expect("watch failures lock");
-    assert!(failures[&path].deadline >= deadline);
-    assert!(failures[&path].attempts >= attempts);
-    drop(failures);
+    assert_retry_progress(&loader, &path, deadline, attempts);
     let delay = callback_delay
         .lock()
         .expect("callback delay lock")
         .expect("delayed repaint callback");
+    assert_repaint_retry_state(&loader, delay);
+}
+
+fn assert_repaint_retry_state(loader: &LocalImageLoader, delay: Duration) {
     assert!(delay > Duration::ZERO && delay <= RETRY_REPAINT_LIMIT);
     assert!(
         loader
@@ -133,4 +111,41 @@ fn retry_keeps_failure_visible_and_schedules_repaint() {
             .len()
             <= 1
     );
+}
+
+fn failed_watch_state(loader: &LocalImageLoader, path: &Path) -> (Instant, u32) {
+    let deadline = Instant::now() + Duration::from_secs(WAIT_SECONDS);
+    let mut frame = 0;
+    while Instant::now() < deadline {
+        loader.poll(frame);
+        if matches!(
+            loader.request(path, TEST_BACKGROUND),
+            LocalImageStatus::Failed(_)
+        ) {
+            break;
+        }
+        frame += 1;
+        std::thread::yield_now();
+    }
+    assert!(matches!(
+        loader.request(path, TEST_BACKGROUND),
+        LocalImageStatus::Failed(_)
+    ));
+    let errors = loader
+        .inner
+        .watch_errors
+        .lock()
+        .expect("watch failures lock");
+    let failure = errors.get(path).expect("watch failure");
+    (failure.deadline, failure.attempts)
+}
+
+fn assert_retry_progress(loader: &LocalImageLoader, path: &Path, deadline: Instant, attempts: u32) {
+    let failures = loader
+        .inner
+        .watch_errors
+        .lock()
+        .expect("watch failures lock");
+    assert!(failures[path].deadline >= deadline);
+    assert!(failures[path].attempts >= attempts);
 }

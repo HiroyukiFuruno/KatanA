@@ -152,24 +152,29 @@ impl KatanaApp {
         }
         #[cfg(target_os = "linux")]
         {
-            let dir = if path.is_file() {
-                path.parent().unwrap_or(&path)
-            } else {
-                &path
-            };
+            Self::reveal_in_linux(&path);
+        }
+    }
 
-            /* WHY: In some Linux environments (e.g. minimal WSL, custom DEs), xdg-open might be missing
-             * or fail to find a registered explorer. Fallback to common explorers directly.
-             * User explicitly confirmed 'thunar' works in their environment. */
-            let explorers = ["xdg-open", "thunar", "nautilus", "dolphin"];
-            for explorer in explorers {
-                if katana_core::system::ProcessService::create_command(explorer)
-                    .arg(dir)
-                    .spawn()
-                    .is_ok()
-                {
-                    return;
-                }
+    #[cfg(target_os = "linux")]
+    fn reveal_in_linux(path: &std::path::Path) {
+        let dir = if path.is_file() {
+            path.parent().unwrap_or(path)
+        } else {
+            path
+        };
+
+        /* WHY: In some Linux environments (e.g. minimal WSL, custom DEs), xdg-open might be missing
+         * or fail to find a registered explorer. Fallback to common explorers directly.
+         * User explicitly confirmed 'thunar' works in their environment. */
+        let explorers = ["xdg-open", "thunar", "nautilus", "dolphin"];
+        for explorer in explorers {
+            if katana_core::system::ProcessService::create_command(explorer)
+                .arg(dir)
+                .spawn()
+                .is_ok()
+            {
+                return;
             }
         }
     }

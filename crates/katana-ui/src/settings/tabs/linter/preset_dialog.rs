@@ -61,20 +61,7 @@ impl LinterPresetDialogOps {
                 crate::widgets::AlignCenter::new()
                     .shrink_to_fit(true)
                     .content(|ui| {
-                        ui.label(&i18n.settings.icons.preset_name);
-                        let response = ui.add(
-                            egui::TextEdit::singleline(preset_name)
-                                .desired_width(LINTER_SAVE_INPUT_WIDTH),
-                        );
-                        response.widget_info(|| {
-                            egui::WidgetInfo::text_edit(
-                                ui.is_enabled(),
-                                preset_name.clone(),
-                                preset_name.clone(),
-                                i18n.settings.icons.preset_name.clone(),
-                            )
-                        });
-                        response.request_focus();
+                        Self::name_input(ui, preset_name);
                     })
                     .show(ui);
                 ui.add_space(crate::settings::SUBSECTION_SPACING);
@@ -119,5 +106,21 @@ impl LinterPresetDialogOps {
                 String::new(),
             );
         });
+    }
+
+    fn name_input(ui: &mut egui::Ui, preset_name: &mut String) {
+        let i18n = crate::i18n::I18nOps::get();
+        ui.label(&i18n.settings.icons.preset_name);
+        let response =
+            ui.add(egui::TextEdit::singleline(preset_name).desired_width(LINTER_SAVE_INPUT_WIDTH));
+        response.widget_info(|| {
+            egui::WidgetInfo::text_edit(
+                ui.is_enabled(),
+                preset_name.clone(),
+                preset_name.clone(),
+                i18n.settings.icons.preset_name.clone(),
+            )
+        });
+        response.request_focus();
     }
 }

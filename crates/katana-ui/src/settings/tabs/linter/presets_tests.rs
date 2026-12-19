@@ -29,7 +29,10 @@ fn strict_builtin_preset_sets_all_rules_to_error() {
             .id,
         "strict"
     );
-    let saved = katana_markdown_linter::MarkdownLintConfig::load(&target_path)
+    assert_default_rules(&target_path);
+}
+fn assert_default_rules(target_path: &std::path::Path) {
+    let saved = katana_markdown_linter::MarkdownLintConfig::load(target_path)
         .expect("saved config must load");
     assert_eq!(
         saved.raw,

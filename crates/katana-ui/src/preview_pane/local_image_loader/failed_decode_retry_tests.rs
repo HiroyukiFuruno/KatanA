@@ -57,18 +57,30 @@ fn failed_decode_retries_at_watch_deadline_without_watch_success() {
     image::RgbaImage::from_pixel(1, 1, image::Rgba(RED_PIXEL))
         .save(&path)
         .expect("created PNG");
+    assert_failed(&loader, &path);
+    due_retry(&loader, &path);
+    assert_pending(&loader, &path);
+    super::watcher_tests::wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    assert_watch_remains_unavailable(&loader, &path);
+}
+
+fn assert_failed(loader: &LocalImageLoader, path: &Path) {
     assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
+        loader.request(path, TEST_BACKGROUND),
         LocalImageStatus::Failed(_)
     ));
-    due_retry(&loader, &path);
+}
+
+fn assert_pending(loader: &LocalImageLoader, path: &Path) {
     assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
+        loader.request(path, TEST_BACKGROUND),
         LocalImageStatus::Pending
     ));
-    super::watcher_tests::wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+}
+
+fn assert_watch_remains_unavailable(loader: &LocalImageLoader, path: &Path) {
     assert_eq!(
-        loader.watch_error(&path).as_deref(),
+        loader.watch_error(path).as_deref(),
         Some("watch unavailable")
     );
     assert!(
@@ -77,7 +89,7 @@ fn failed_decode_retries_at_watch_deadline_without_watch_success() {
             .watched_paths
             .lock()
             .expect("watched paths")
-            .contains(&path)
+            .contains(path)
     );
 }
 
@@ -85,6 +97,32 @@ fn failed_decode_retries_at_watch_deadline_without_watch_success() {
 fn watch_retry_retains_ready_images_and_unrelated_failures() {
     let loader = LocalImageLoader::default();
     let path = Path::new("unit-unavailable-watch.png");
+    let (failed_key, same_path_failure, initial_bytes, initial) = seed_retry_state(&loader, path);
+    due_retry(&loader, path);
+    let LocalImageStatus::Ready(retained) = loader.request(path, TEST_BACKGROUND) else {
+        panic!("ready image retained");
+    };
+    assert_retained_state(
+        &loader,
+        &initial,
+        &retained,
+        &same_path_failure,
+        initial_bytes,
+    );
+    assert!(matches!(
+        loader.cached_status(&failed_key),
+        Some(LocalImageStatus::Failed(_))
+    ));
+    assert_eq!(
+        loader.watch_error(path).as_deref(),
+        Some("watch unavailable")
+    );
+}
+
+fn seed_retry_state(
+    loader: &LocalImageLoader,
+    path: &Path,
+) -> (RequestKey, RequestKey, usize, Arc<egui::ColorImage>) {
     let ready_key = RequestKey {
         path: path.to_path_buf(),
         background: TEST_BACKGROUND,
@@ -97,7 +135,7 @@ fn watch_retry_retains_ready_images_and_unrelated_failures() {
         path: path.to_path_buf(),
         background: crate::theme_bridge::BLACK,
     };
-    unavailable_watch(&loader, path);
+    unavailable_watch(loader, path);
     loader.store_result(
         ready_key.clone(),
         Ok(egui::ColorImage::new([1, 1], vec![egui::Color32::RED])),
@@ -107,27 +145,32 @@ fn watch_retry_retains_ready_images_and_unrelated_failures() {
         same_path_failure.clone(),
         Err("same path failure".to_owned()),
     );
+    let (initial_bytes, initial) = ready_cache_state(loader, &ready_key);
+    (failed_key, same_path_failure, initial_bytes, initial)
+}
+
+fn ready_cache_state(
+    loader: &LocalImageLoader,
+    key: &RequestKey,
+) -> (usize, Arc<egui::ColorImage>) {
     let initial_bytes = loader.inner.cache.lock().expect("cache").bytes;
-    let LocalImageStatus::Ready(initial) = loader.cached_status(&ready_key).expect("ready cache")
-    else {
+    let LocalImageStatus::Ready(initial) = loader.cached_status(key).expect("ready cache") else {
         panic!("ready image");
     };
-    due_retry(&loader, path);
-    let LocalImageStatus::Ready(retained) = loader.request(path, TEST_BACKGROUND) else {
-        panic!("ready image retained");
-    };
-    assert!(Arc::ptr_eq(&initial, &retained));
-    assert!(loader.cached_status(&same_path_failure).is_none());
+    (initial_bytes, initial)
+}
+
+fn assert_retained_state(
+    loader: &LocalImageLoader,
+    initial: &Arc<egui::ColorImage>,
+    retained: &Arc<egui::ColorImage>,
+    same_path_failure: &RequestKey,
+    initial_bytes: usize,
+) {
+    assert!(Arc::ptr_eq(initial, retained));
+    assert!(loader.cached_status(same_path_failure).is_none());
     assert_eq!(
         loader.inner.cache.lock().expect("cache").bytes,
         initial_bytes
-    );
-    assert!(matches!(
-        loader.cached_status(&failed_key),
-        Some(LocalImageStatus::Failed(_))
-    ));
-    assert_eq!(
-        loader.watch_error(path).as_deref(),
-        Some("watch unavailable")
     );
 }

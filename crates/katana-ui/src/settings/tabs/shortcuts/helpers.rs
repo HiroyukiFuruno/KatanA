@@ -16,51 +16,31 @@ impl ShortcutsHelpersOps {
         recording_id_salt: egui::Id,
         os_bindings: &HashMap<String, String>,
     ) {
-        let mut conflict_id = None;
-        for other_cmd in CommandInventory::all() {
-            if other_cmd.id == cmd.id {
-                continue;
-            }
-
-            let other_shortcuts: Vec<String> = if let Some(custom) = os_bindings.get(other_cmd.id) {
-                vec![custom.clone()]
-            } else {
-                other_cmd
-                    .default_shortcuts
-                    .iter()
-                    .map(|&s| s.to_string())
-                    .collect()
-            };
-
-            let new_shortcut_lower = new_shortcut.to_lowercase();
-            if other_shortcuts
-                .iter()
-                .any(|s| s.to_lowercase() == new_shortcut_lower)
-            {
-                conflict_id = Some(other_cmd);
-                break;
-            }
-        }
-
-        if let Some(conflict_cmd) = conflict_id {
-            let conflict_name = (conflict_cmd.label)();
+        if let Some(other) = Self::conflict(cmd, new_shortcut, os_bindings) {
             let msg = I18nOps::get()
                 .settings
                 .shortcuts
                 .conflict_warning
-                .replace("{command}", &conflict_name);
+                .replace("{command}", &(other.label)());
             ui.memory_mut(|mem| {
                 mem.data
                     .insert_temp(egui::Id::new("shortcut_conflict"), msg)
             });
-            return; // EXIT EARLY: DO NOT OVERWRITE, KEEP MODAL OPEN
-        } else {
-            ui.memory_mut(|mem| {
-                mem.data
-                    .remove::<String>(egui::Id::new("shortcut_conflict"))
-            });
+            return;
         }
+        ui.memory_mut(|mem| {
+            mem.data
+                .remove::<String>(egui::Id::new("shortcut_conflict"))
+        });
+        Self::save_binding(state, cmd, new_shortcut);
+        ui.memory_mut(|mem| {
+            mem.data.remove::<String>(recording_id_salt);
+            mem.data
+                .remove::<String>(egui::Id::new("shortcut_temp").with(recording_id_salt));
+        });
+    }
 
+    fn save_binding(state: &mut AppState, cmd: &CommandInventoryItem, new_shortcut: &str) {
         let s = state.config.settings.settings_mut();
         let map = match std::env::consts::OS {
             "macos" => &mut s.shortcuts.macos,
@@ -69,14 +49,26 @@ impl ShortcutsHelpersOps {
         };
         map.insert(cmd.id.to_string(), new_shortcut.to_string());
         state.config.try_save_settings();
-
-        ui.memory_mut(|mem| {
-            mem.data.remove::<String>(recording_id_salt);
-            mem.data
-                .remove::<String>(egui::Id::new("shortcut_temp").with(recording_id_salt));
-        });
     }
-
+    fn conflict(
+        cmd: &CommandInventoryItem,
+        shortcut: &str,
+        bindings: &HashMap<String, String>,
+    ) -> Option<CommandInventoryItem> {
+        let target = shortcut.to_lowercase();
+        CommandInventory::all().into_iter().find(|other| {
+            if other.id == cmd.id {
+                return false;
+            }
+            if let Some(custom) = bindings.get(other.id) {
+                return custom.to_lowercase() == target;
+            }
+            other
+                .default_shortcuts
+                .iter()
+                .any(|binding| binding.to_lowercase() == target)
+        })
+    }
     /* WHY: Maps an egui key enum to its string representation used in shortcut storage */
     pub(crate) fn key_to_string(key: egui::Key) -> &'static str {
         match key {
@@ -90,6 +82,21 @@ impl ShortcutsHelpersOps {
             egui::Key::Enter => "enter",
             egui::Key::Space => "space",
             egui::Key::Delete => "delete",
+            egui::Key::Num0 => "0",
+            egui::Key::Num1 => "1",
+            egui::Key::Num2 => "2",
+            egui::Key::Num3 => "3",
+            egui::Key::Num4 => "4",
+            egui::Key::Num5 => "5",
+            egui::Key::Num6 => "6",
+            egui::Key::Num7 => "7",
+            egui::Key::Num8 => "8",
+            egui::Key::Num9 => "9",
+            _ => Self::symbol(key),
+        }
+    }
+    fn symbol(key: egui::Key) -> &'static str {
+        match key {
             egui::Key::Comma => ",",
             egui::Key::Period => ".",
             egui::Key::Colon => ":",
@@ -109,16 +116,11 @@ impl ShortcutsHelpersOps {
             egui::Key::Backslash => "\\",
             egui::Key::Minus => "-",
             egui::Key::Equals => "=",
-            egui::Key::Num0 => "0",
-            egui::Key::Num1 => "1",
-            egui::Key::Num2 => "2",
-            egui::Key::Num3 => "3",
-            egui::Key::Num4 => "4",
-            egui::Key::Num5 => "5",
-            egui::Key::Num6 => "6",
-            egui::Key::Num7 => "7",
-            egui::Key::Num8 => "8",
-            egui::Key::Num9 => "9",
+            _ => Self::letter(key),
+        }
+    }
+    fn letter(key: egui::Key) -> &'static str {
+        match key {
             egui::Key::A => "a",
             egui::Key::B => "b",
             egui::Key::C => "c",

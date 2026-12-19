@@ -71,9 +71,9 @@ fn pptx_slideshow_requires_ready_runtime_but_static_query_reports_format_support
     ));
 }
 
-#[test]
-fn stale_same_path_reopen_identity_cannot_reuse_pptx_readiness() {
-    let path = Path::new("deck.pptx");
+const REOPENED_REVISION: u64 = 4;
+const STALE_REVISION: u64 = 3;
+fn reopened_state(path: &Path) -> AppState {
     let mut state = AppState::new(
         AiProviderRegistry::new(),
         PluginRegistry::new(),
@@ -81,7 +81,7 @@ fn stale_same_path_reopen_identity_cannot_reuse_pptx_readiness() {
         std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
     );
     let mut reopened = katana_core::document::Document::new_empty(path);
-    reopened.revision = 4;
+    reopened.revision = REOPENED_REVISION;
     state.document.open_documents.push(reopened);
     state.document.active_doc_idx = Some(0);
 
@@ -92,40 +92,34 @@ fn stale_same_path_reopen_identity_cannot_reuse_pptx_readiness() {
     /* WHY: 同じパスとタブを開き直したとき、旧リビジョンの準備完了状態を引き継がない。 */
     state.document_operation_runtime = DocumentOperationRuntimeSnapshot {
         active_document_path: Some(PathBuf::from(path)),
-        active_document_revision: Some(3),
+        active_document_revision: Some(STALE_REVISION),
         active_doc_idx: Some(0),
         preview_generation: Some(current_preview_generation),
         pptx_slideshow_ready: true,
         ..Default::default()
     };
-    assert!(
-        !PreviewMenuAvailability::settings_for_state(&state)
-            .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
-    );
-
+    state
+}
+fn slideshow_ready(state: &AppState) -> bool {
+    PreviewMenuAvailability::settings_for_state(state)
+        .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
+}
+#[test]
+fn stale_same_path_reopen_identity_cannot_reuse_pptx_readiness() {
+    let path = Path::new("deck.pptx");
+    let mut state = reopened_state(path);
+    assert!(!slideshow_ready(&state));
     /* WHY: 現在の識別情報なら本番の共有ポリシーが準備完了状態を許可する。 */
-    state.document_operation_runtime.active_document_revision = Some(4);
-    assert!(
-        PreviewMenuAvailability::settings_for_state(&state)
-            .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
-    );
+    state.document_operation_runtime.active_document_revision = Some(REOPENED_REVISION);
+    assert!(slideshow_ready(&state));
     state.document_operation_runtime.active_document_path = Some(PathBuf::from("other.pptx"));
-    assert!(
-        !PreviewMenuAvailability::settings_for_state(&state)
-            .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
-    );
+    assert!(!slideshow_ready(&state));
     state.document_operation_runtime.active_document_path = Some(PathBuf::from(path));
     state.document_operation_runtime.active_doc_idx = Some(1);
-    assert!(
-        !PreviewMenuAvailability::settings_for_state(&state)
-            .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
-    );
+    assert!(!slideshow_ready(&state));
     state.document_operation_runtime.active_doc_idx = Some(0);
     state.document_operation_runtime.preview_generation = None;
-    assert!(
-        !PreviewMenuAvailability::settings_for_state(&state)
-            .allows(DocumentOperation::PreviewMenu(PreviewMenu::Slideshow))
-    );
+    assert!(!slideshow_ready(&state));
 }
 
 #[test]

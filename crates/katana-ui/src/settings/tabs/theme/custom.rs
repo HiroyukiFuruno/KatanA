@@ -17,6 +17,13 @@ impl CustomThemeOps {
             return;
         }
 
+        Self::render_custom_theme_header(ui);
+        for (idx, custom_theme) in custom_themes.iter().enumerate() {
+            Self::render_custom_theme_row(ui, state, idx, custom_theme);
+        }
+    }
+
+    fn render_custom_theme_header(ui: &mut egui::Ui) {
         ui.add_space(SECTION_SPACING);
         ui.label(
             egui::RichText::new(
@@ -28,37 +35,41 @@ impl CustomThemeOps {
             )
             .weak(),
         );
-        for (idx, custom_theme) in custom_themes.iter().enumerate() {
-            let is_selected = state
-                .config
-                .settings
-                .settings()
-                .theme
-                .active_custom_theme
-                .as_deref()
-                == Some(custom_theme.name.as_str());
-            let bg_color =
-                theme_bridge::ThemeBridgeOps::rgb_to_color32(custom_theme.colors.system.background);
-            let accent_color =
-                theme_bridge::ThemeBridgeOps::rgb_to_color32(custom_theme.colors.system.accent);
-            let row_width = ui.available_width();
-            let row_height = ui.spacing().interact_size.y;
-            ui.allocate_ui_with_layout(
-                egui::vec2(row_width, row_height),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = CustomThemeRowOps::ROW_SPACING;
-                    CustomThemeRowOps::render_swatch(ui, bg_color, accent_color);
-                    let response =
-                        CustomThemeRowOps::render_name_button(ui, custom_theme, is_selected);
-                    if response.clicked() && !is_selected {
-                        Self::apply_theme_selection(state, custom_theme);
-                    }
-                    Self::render_duplicate_menu(response, custom_theme);
-                    Self::render_delete_button(ui, state, idx, is_selected);
-                },
-            );
-        }
+    }
+
+    fn render_custom_theme_row(
+        ui: &mut egui::Ui,
+        state: &mut crate::app_state::AppState,
+        idx: usize,
+        custom_theme: &CustomTheme,
+    ) {
+        let is_selected = state
+            .config
+            .settings
+            .settings()
+            .theme
+            .active_custom_theme
+            .as_deref()
+            == Some(custom_theme.name.as_str());
+        let bg_color =
+            theme_bridge::ThemeBridgeOps::rgb_to_color32(custom_theme.colors.system.background);
+        let accent_color =
+            theme_bridge::ThemeBridgeOps::rgb_to_color32(custom_theme.colors.system.accent);
+        let row_size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(
+            row_size,
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = CustomThemeRowOps::ROW_SPACING;
+                CustomThemeRowOps::render_swatch(ui, bg_color, accent_color);
+                let response = CustomThemeRowOps::render_name_button(ui, custom_theme, is_selected);
+                if response.clicked() && !is_selected {
+                    Self::apply_theme_selection(state, custom_theme);
+                }
+                Self::render_duplicate_menu(response, custom_theme);
+                Self::render_delete_button(ui, state, idx, is_selected);
+            },
+        );
     }
 
     fn apply_theme_selection(state: &mut crate::app_state::AppState, custom_theme: &CustomTheme) {

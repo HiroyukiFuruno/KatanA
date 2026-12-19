@@ -1,4 +1,4 @@
-use crate::preview_pane::types::{SectionImageOps, SectionLogicOps};
+use crate::preview_pane::types::SectionImageOps;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LocalImageLoadingContext {
@@ -48,93 +48,33 @@ impl SectionImageOps {
         hovered_lines: Option<&mut Vec<std::ops::Range<usize>>>,
         is_slideshow: bool,
     ) {
-        let allow_controls =
-            crate::preview_pane::types::SectionImageOps::interaction_controls_enabled(
-                ui,
-                is_slideshow,
-            );
-        let allow_hover = !is_slideshow
-            || ui.ctx().data(|d| {
-                d.get_temp(egui::Id::new("katana_slideshow_hover_highlight"))
-                    .unwrap_or(false)
-            });
-
-        /* WHY: Controls and hover hidden in slideshow by default */
-        let state = if !allow_controls {
-            None
-        } else {
-            viewer_states.map(|vs| {
-                if vs.len() <= i {
-                    vs.resize_with(i + 1, crate::preview_pane::ViewerState::default);
-                }
-                &mut vs[i]
-            })
-        };
-
-        let is_active = !is_slideshow
-            && active_editor_line.is_some_and(|line| {
-                line >= global_line_offset && line < global_line_offset + lines_in_section
-            });
-
+        let display = super::section_images::ImageSection::new(
+            ui,
+            i,
+            global_line_offset,
+            lines_in_section,
+            active_editor_line,
+            is_slideshow,
+        );
         let mut inner_req = None;
-        if let Some(rect) = crate::preview_pane::ImageLogicOps::show_local_image_with_context(
+        let options = super::images::LocalImageDisplayOptions {
+            loading_context,
+            viewer_state: display.state(viewer_states.filter(|_| display.controls)),
+            fullscreen_request: display.controls.then_some(&mut inner_req),
+        };
+        let rect = crate::preview_pane::ImageLogicOps::show_local_image_with_context(
             ui,
             path,
             i,
             loader,
-            super::images::LocalImageDisplayOptions {
-                loading_context,
-                viewer_state: state,
-                fullscreen_request: if !allow_controls {
-                    None
-                } else {
-                    Some(&mut inner_req)
-                },
-            },
-            |ui, rect, is_hovered| {
-                if allow_hover
-                    && (is_hovered || is_active)
-                    && let Some(tc) = ui.ctx().data(|d| {
-                        d.get_temp::<katana_platform::theme::ThemeColors>(egui::Id::new(
-                            "katana_theme_colors",
-                        ))
-                    })
-                {
-                    let color = crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
-                        tc.preview.hover_line_background,
-                    );
-                    let mut highlight_rect = rect;
-                    highlight_rect.min.x = ui.max_rect().min.x;
-                    highlight_rect.max.x = ui.max_rect().max.x;
-                    ui.painter().rect_filled(highlight_rect, 0.0, color);
-                    #[cfg(feature = "screenshot-test-hooks")]
-                    crate::preview_pane::overlay_inspection::PreviewOverlayInspectionOps::increment(
-                        ui.ctx(),
-                        |inspection| {
-                            inspection.local_image_hover_background_renders += 1;
-                        },
-                    );
-                }
-            },
-        ) {
-            if let Some(req) = inner_req
-                && let Some(outer) = fullscreen_request
-            {
+            options,
+            |ui, rect, hovered| display.highlight(ui, rect, hovered, true),
+        );
+        if let Some(rect) = rect {
+            if let (Some(req), Some(outer)) = (inner_req, fullscreen_request) {
                 *outer = Some(req);
             }
-            SectionLogicOps::mark_drawn_and_anchor(
-                rect,
-                i,
-                lines_in_section,
-                global_line_offset,
-                section_lifecycle,
-                block_anchors,
-            );
-            if ui.rect_contains_pointer(rect)
-                && let Some(hovered) = hovered_lines
-            {
-                hovered.push(global_line_offset..global_line_offset + lines_in_section);
-            }
+            display.record(ui, rect, section_lifecycle, block_anchors, hovered_lines);
         }
     }
 }

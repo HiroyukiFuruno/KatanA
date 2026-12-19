@@ -34,13 +34,16 @@ pub(crate) struct TabBar<'a> {
     pub scroll_to_active_tab: &'a mut bool,
 }
 
+#[derive(Default)]
+struct StripState {
+    close_idx: Option<usize>,
+    tab_action: Option<AppAction>,
+    dragged_source: Option<(usize, f32)>,
+    tab_rects: Vec<(usize, egui::Rect)>,
+}
 impl<'a> TabBar<'a> {
-    pub fn show(self, ui: &mut egui::Ui) -> Option<AppAction> {
-        let mut close_idx: Option<usize> = None;
-        let mut tab_action: Option<AppAction> = None;
-        let mut dragged_source: Option<(usize, f32)> = None;
-        let mut tab_rects: Vec<(usize, egui::Rect)> = Vec::new();
-
+    pub fn show(mut self, ui: &mut egui::Ui) -> Option<AppAction> {
+        let mut state = StripState::default();
         ui.style_mut().interaction.tooltip_delay = TAB_TOOLTIP_SHOW_DELAY_SECS;
         let icon_bg = self.resolve_icon_bg(ui);
 
@@ -49,52 +52,19 @@ impl<'a> TabBar<'a> {
         crate::widgets::AlignCenter::new()
             .width(available_panel_width)
             .content(|ui| {
-                ui.spacing_mut().item_spacing.x = TAB_BAR_ITEM_SPACING;
-                let should_scroll = self.check_scroll_request(ui);
-                let scroll_width = available_panel_width - TAB_NAV_BUTTONS_AREA_WIDTH;
-                if self.tab_strip_may_overflow(scroll_width) {
-                    egui::ScrollArea::horizontal()
-                        .max_width(scroll_width)
-                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                        .id_salt("tab_scroll")
-                        .show(ui, |ui| {
-                            self.render_tab_strip(
-                                ui,
-                                should_scroll,
-                                &mut tab_action,
-                                &mut close_idx,
-                                &mut dragged_source,
-                                &mut tab_rects,
-                            );
-                        });
-                } else {
-                    self.render_tab_strip(
-                        ui,
-                        should_scroll,
-                        &mut tab_action,
-                        &mut close_idx,
-                        &mut dragged_source,
-                        &mut tab_rects,
-                    );
-                }
-                if should_scroll {
-                    ui.memory_mut(|mem| {
-                        mem.data
-                            .remove_temp::<bool>(egui::Id::new("scroll_tab_req"));
-                    });
-                    *self.scroll_to_active_tab = false;
-                }
-                ui.separator();
-                nav::TabNavButtons {
-                    icon_bg,
-                    doc_count: self.open_documents.len(),
-                    active_doc_idx: self.active_doc_idx,
-                    open_documents: self.open_documents,
-                }
-                .show(ui, &mut tab_action);
+                self.strip_content(ui, available_panel_width, icon_bg, &mut state);
             })
             .show(ui);
 
+        self.resolve_action(state)
+    }
+    fn resolve_action(&self, state: StripState) -> Option<AppAction> {
+        let StripState {
+            close_idx,
+            mut tab_action,
+            dragged_source,
+            tab_rects,
+        } = state;
         if let Some((src_idx, ghost_x)) = dragged_source {
             let handler = drag::TabDragHandler {
                 src_idx,
@@ -113,6 +83,43 @@ impl<'a> TabBar<'a> {
         tab_action
     }
 
+    fn strip_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        available_panel_width: f32,
+        icon_bg: egui::Color32,
+        state: &mut StripState,
+    ) {
+        ui.spacing_mut().item_spacing.x = TAB_BAR_ITEM_SPACING;
+        let should_scroll = self.check_scroll_request(ui);
+        let scroll_width = available_panel_width - TAB_NAV_BUTTONS_AREA_WIDTH;
+        if self.tab_strip_may_overflow(scroll_width) {
+            egui::ScrollArea::horizontal()
+                .max_width(scroll_width)
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .id_salt("tab_scroll")
+                .show(ui, |ui| {
+                    self.render_tab_strip(ui, should_scroll, state);
+                });
+        } else {
+            self.render_tab_strip(ui, should_scroll, state);
+        }
+        if should_scroll {
+            ui.memory_mut(|mem| {
+                mem.data
+                    .remove_temp::<bool>(egui::Id::new("scroll_tab_req"));
+            });
+            *self.scroll_to_active_tab = false;
+        }
+        ui.separator();
+        nav::TabNavButtons {
+            icon_bg,
+            doc_count: self.open_documents.len(),
+            active_doc_idx: self.active_doc_idx,
+            open_documents: self.open_documents,
+        }
+        .show(ui, &mut state.tab_action);
+    }
     fn resolve_icon_bg(&self, ui: &egui::Ui) -> egui::Color32 {
         if ui.visuals().dark_mode {
             crate::theme_bridge::TRANSPARENT
@@ -130,16 +137,8 @@ impl<'a> TabBar<'a> {
             })
     }
 
-    fn render_tab_strip(
-        &self,
-        ui: &mut egui::Ui,
-        should_scroll: bool,
-        tab_action: &mut Option<AppAction>,
-        close_idx: &mut Option<usize>,
-        dragged_source: &mut Option<(usize, f32)>,
-        tab_rects: &mut Vec<(usize, egui::Rect)>,
-    ) {
-        let renderer = strip_renderer::DrawItemRenderer {
+    fn renderer(&self) -> strip_renderer::DrawItemRenderer<'_> {
+        strip_renderer::DrawItemRenderer {
             open_documents: self.open_documents,
             active_doc_idx: self.active_doc_idx,
             workspace_root: self.workspace_root,
@@ -147,16 +146,26 @@ impl<'a> TabBar<'a> {
             recently_closed_tabs_empty: self.recently_closed_tabs.is_empty(),
             inline_rename_group: self.inline_rename_group,
             show_dirty_indicator: self.show_dirty_indicator,
-        };
-        let draw_items = items::DrawItemCollector {
+        }
+    }
+    fn draw_items(&self) -> Vec<items::DrawItem<'_>> {
+        items::DrawItemCollector {
             open_documents: self.open_documents,
             tab_groups: self.tab_groups,
         }
-        .collect();
-
+        .collect()
+    }
+    fn render_tab_strip(&self, ui: &mut egui::Ui, should_scroll: bool, state: &mut StripState) {
+        let StripState {
+            tab_action,
+            close_idx,
+            dragged_source,
+            tab_rects,
+        } = state;
+        let renderer = self.renderer();
         let mut ghost_info_acc = None;
         ui.spacing_mut().item_spacing.x = 0.0;
-        for item in draw_items {
+        for item in self.draw_items() {
             renderer.render(
                 ui,
                 item,

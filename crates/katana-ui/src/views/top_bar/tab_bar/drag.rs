@@ -72,12 +72,7 @@ impl<'a> TabDragHandler<'a> {
         let path_str = self.open_documents[src].path.display().to_string();
         match &new_group_id {
             Some(Some(g_id)) => {
-                let in_group = self
-                    .tab_groups
-                    .iter()
-                    .find(|g| g.id == *g_id)
-                    .is_some_and(|g| g.members.contains(&path_str));
-                if !in_group {
+                if !self.is_member_of_group(g_id, &path_str) {
                     Some(AppAction::ReorderDocument {
                         from: src,
                         to: src,
@@ -88,11 +83,7 @@ impl<'a> TabDragHandler<'a> {
                 }
             }
             Some(None) => {
-                let in_any = self
-                    .tab_groups
-                    .iter()
-                    .any(|g| g.members.contains(&path_str));
-                if in_any {
+                if self.is_member_of_any_group(&path_str) {
                     Some(AppAction::ReorderDocument {
                         from: src,
                         to: src,
@@ -104,5 +95,18 @@ impl<'a> TabDragHandler<'a> {
             }
             None => None,
         }
+    }
+
+    fn is_member_of_group(&self, group_id: &str, path: &str) -> bool {
+        self.tab_groups
+            .iter()
+            .find(|group| group.id == group_id)
+            .is_some_and(|group| group.members.iter().any(|member| member == path))
+    }
+
+    fn is_member_of_any_group(&self, path: &str) -> bool {
+        self.tab_groups
+            .iter()
+            .any(|group| group.members.iter().any(|member| member == path))
     }
 }

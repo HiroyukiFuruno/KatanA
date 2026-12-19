@@ -13,6 +13,11 @@ fn group(id: &str, name: &str, color: &str) -> TabGroup {
 #[test]
 fn name_and_color_pair_controls_conflicts() {
     let groups = [group("one", "", "#4A90D9"), group("two", "Work", "#D94A4A")];
+    assert_conflict_pairs(&groups);
+    assert_identity_pairs(&groups);
+}
+
+fn assert_conflict_pairs(groups: &[TabGroup; 2]) {
     for (name, color, expected) in [
         ("", "#4a90d9", true),
         ("  ", "#4A90D9", true),
@@ -24,13 +29,16 @@ fn name_and_color_pair_controls_conflicts() {
         (" Work", "#D94A4A", false),
     ] {
         assert_eq!(
-            GroupIdentity::conflicts(&groups, None, name, color),
+            GroupIdentity::conflicts(groups, None, name, color),
             expected,
             "{name:?} {color}"
         );
     }
+}
+
+fn assert_identity_pairs(groups: &[TabGroup; 2]) {
     assert!(!GroupIdentity::conflicts(
-        &groups,
+        groups,
         Some("two"),
         "Work",
         "#D94A4A"

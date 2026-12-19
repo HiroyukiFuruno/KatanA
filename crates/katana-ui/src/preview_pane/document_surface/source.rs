@@ -70,17 +70,20 @@ impl DocumentSurfaceSource {
             bytes,
             _intake_memory: None,
         };
+        source.log_remote_intake(started_at);
+        Ok(source)
+    }
+    fn log_remote_intake(&self, started_at: std::time::Instant) {
         super::debug_log::DebugLog::write(
             "document_source_intake",
             format_args!(
                 "kind=remote format={} bytes={} elapsed_ms={} uri={}",
-                source.format.extension(),
-                source.bytes.len(),
+                self.format.extension(),
+                self.bytes.len(),
                 started_at.elapsed().as_millis(),
-                source.uri
+                self.uri
             ),
         );
-        Ok(source)
     }
 
     pub(super) fn descriptor(&self) -> Self {

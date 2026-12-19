@@ -1,6 +1,7 @@
 use super::*;
 
 const TEST_BACKGROUND: egui::Color32 = crate::theme_bridge::WHITE;
+const EXPIRY_FRAME: u64 = 3;
 
 #[test]
 fn local_textures_fit_the_active_device_limit_on_both_axes() {
@@ -37,6 +38,15 @@ fn local_textures_fit_the_active_device_limit_on_both_axes() {
 fn small_displayed_textures_survive_reuse_cache_eviction() {
     let loader = LocalImageLoader::default();
     let context = egui::Context::default();
+    let displayed = display_small_textures(&loader, &context);
+    assert_reused_textures(&loader, &context, &displayed);
+    assert_active_textures_expire(&loader, displayed.len());
+}
+
+fn display_small_textures(
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+) -> Vec<(RequestKey, egui::TextureId)> {
     let mut displayed = Vec::new();
     for index in 0..=CACHE_ENTRY_LIMIT {
         let key = RequestKey {
@@ -48,16 +58,24 @@ fn small_displayed_textures_survive_reuse_cache_eviction() {
             Ok(egui::ColorImage::new([1, 1], vec![TEST_BACKGROUND])),
         );
         let LocalTextureStatus::Ready(texture) =
-            loader.texture(&context, &key.path, key.background, index)
+            loader.texture(context, &key.path, key.background, index)
         else {
             panic!("first display must produce a texture")
         };
         displayed.push((key, texture.id()));
     }
+    displayed
+}
+
+fn assert_reused_textures(
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+    displayed: &[(RequestKey, egui::TextureId)],
+) {
     loader.poll(1);
     for (index, (key, expected)) in displayed.iter().enumerate() {
         let LocalTextureStatus::Ready(texture) =
-            loader.texture(&context, &key.path, key.background, index)
+            loader.texture(context, &key.path, key.background, index)
         else {
             panic!("visible small texture must survive reusable-cache eviction")
         };
@@ -70,6 +88,9 @@ fn small_displayed_textures_survive_reuse_cache_eviction() {
         assert!(cache.bytes <= IMAGE_CACHE_LIMIT);
         assert_eq!(cache.active_textures.len(), displayed.len());
     }
+}
+
+fn assert_active_textures_expire(loader: &LocalImageLoader, displayed_len: usize) {
     loader.poll(2);
     assert_eq!(
         loader
@@ -79,9 +100,9 @@ fn small_displayed_textures_survive_reuse_cache_eviction() {
             .expect("cache lock")
             .active_textures
             .len(),
-        displayed.len()
+        displayed_len
     );
-    loader.poll(3);
+    loader.poll(EXPIRY_FRAME);
     assert!(
         loader
             .inner
