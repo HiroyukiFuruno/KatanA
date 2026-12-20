@@ -19,9 +19,7 @@ impl SourceLocalOps {
         check(cancellation, path, None)?;
         let intake_memory = std::sync::Arc::new(DOCUMENT_WORKER_MEMORY.retain_intake());
         let started_at = std::time::Instant::now();
-        let canonical = path.canonicalize().map_err(|error| {
-            DocumentFailure::intake("canonicalize", path, None, error.to_string())
-        })?;
+        let canonical = Self::canonical_path(path)?;
         check(cancellation, &canonical, None)?;
         let canonical_ms = started_at.elapsed().as_millis();
         let format = Self::classify(&canonical)?;
@@ -42,10 +40,16 @@ impl SourceLocalOps {
             revision,
             bytes,
             _intake_memory: Some(intake_memory),
+            conversion_cache: None,
         };
         Self::log_intake(&source, started_at, canonical_ms, read_ms, validate_ms);
         Ok(source)
     }
+    fn canonical_path(path: &Path) -> Result<std::path::PathBuf, DocumentFailure> {
+        path.canonicalize()
+            .map_err(|error| DocumentFailure::intake("canonicalize", path, None, error.to_string()))
+    }
+
     fn classify(canonical: &Path) -> Result<BinaryDocumentFormat, DocumentFailure> {
         BinaryDocumentFormat::from_path(canonical).ok_or_else(|| {
             DocumentFailure::intake(

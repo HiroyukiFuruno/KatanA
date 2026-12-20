@@ -28,6 +28,7 @@ impl KatanaApp {
         }
         if katana_core::workspace::TreeEntry::path_is_document(path) {
             let pane = Self::get_preview_pane(&mut self.tab_previews, path.to_path_buf());
+            pane.office_cache = Some(self.presentation.office_cache.clone());
             pane.full_render_document_path(path, force);
             update_preview_hash(&mut self.tab_previews, path, 0);
             return true;

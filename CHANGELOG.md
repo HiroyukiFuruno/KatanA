@@ -2,7 +2,11 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
-## [0.22.51] - 2026-12-20 02:01:27 (UTC)
+## [0.22.51] - 2026-12-20 02:01:06 (UTC)
+
+### ✨ Improvements
+
+- Reuse the converted PDF when reopening an unchanged local DOCX or PPTX file. KatanA deletes these temporary files on normal exit.
 
 ### 🐛 Bug Fixes
 

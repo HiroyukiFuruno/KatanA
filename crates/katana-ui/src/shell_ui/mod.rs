@@ -147,6 +147,8 @@ impl eframe::App for KatanaApp {
 
     fn on_exit(&mut self) {
         self.save_workspace_state();
+        self.tab_previews.clear();
+        self.presentation.office_cache.shutdown();
         if let Err(error) = self.state.config.settings.flush_pending() {
             tracing::error!("Failed to flush queued settings: {error}");
         }

@@ -42,6 +42,30 @@ fn actual_html_and_office_close_paths_record_frame_drop_and_worker_idle_timings(
         measure_close(&mut harness, &fixture, baseline_workers);
     }
 }
+#[test]
+fn office_reopen_uses_only_app_scoped_local_conversions() {
+    let _render_lock = crate::test_render_env::RenderEnvLock::lock();
+    let temporary = tempfile::tempdir().expect("isolated workspace");
+    let mut harness = make_harness(&temporary);
+    for _ in 0..INITIAL_HARNESS_FRAME_STEPS {
+        harness.step();
+    }
+    let mut used = 0;
+    for fixture in fixtures(temporary.path()) {
+        measure_close(&mut harness, &fixture, 0);
+        let bytes = harness.state().presentation.office_cache.usage_for_test();
+        if matches!(fixture.kind, "docx" | "pptx") {
+            assert!(bytes > used);
+            used = bytes;
+            measure_close(&mut harness, &fixture, 0);
+        }
+        assert_eq!(
+            harness.state().presentation.office_cache.usage_for_test(),
+            used
+        );
+    }
+}
+
 fn open_fixture(harness: &mut CloseHarness, fixture: &Fixture) -> String {
     assert!(
         fixture.path.is_file(),
@@ -128,7 +152,13 @@ fn assert_closed(harness: &mut CloseHarness, fixture: &Fixture, after_resources:
     );
 }
 fn measure_close(harness: &mut CloseHarness, fixture: &Fixture, baseline_workers: usize) {
+    let started = Instant::now();
     let loaded = open_fixture(harness, fixture);
+    eprintln!(
+        "OFFICE_HOST_FRAME {} elapsed_us={}",
+        fixture.kind,
+        started.elapsed().as_micros()
+    );
     let before_resources = harness.state_mut().preview_resource_counts_for_test();
     assert_loaded(fixture, baseline_workers, before_resources);
     let (workers_before, kdv_before) = harness.state_mut().document_lifecycle_resources_for_test();

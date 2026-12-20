@@ -103,6 +103,10 @@ test-docker-volume-lifecycle:
 test-docker-cache-contract:
     {{RTK_CMD}}python3 -B scripts/ci/docker_cache_contract.py -v
 
+# 通常の push と同じ環境で実ワーカーを一度だけ準備し、表示・終了・再表示をまとめて検査する。
+test-office-reopen: check-native-office-worker-contract
+    {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "{{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib -- office_cache_tests office_cancel_tests doc_close_latency_tests --nocapture --test-threads=1"
+
 # Use real Docker containers, including stopped-volume references, without project images.
 check-docker-volume-lifecycle:
     {{RTK_CMD}}python3 -B scripts/docker/test-volume-lifecycle-real.py -v

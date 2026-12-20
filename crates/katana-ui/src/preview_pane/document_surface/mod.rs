@@ -6,6 +6,11 @@ mod font_lookup_types;
 mod font_lookup_worker;
 mod font_requests;
 mod local_intake;
+mod office_cache;
+mod office_open;
+pub(crate) use office_cache::OfficeCache;
+#[cfg(test)]
+mod office_cache_tests;
 mod page_navigation;
 mod painter;
 mod painter_grid;

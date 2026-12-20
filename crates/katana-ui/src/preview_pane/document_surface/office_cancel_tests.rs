@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 const OPEN_LIMIT: Duration = Duration::from_secs(15);
 const CLOSE_LIMIT: Duration = Duration::from_secs(5);
@@ -14,7 +14,9 @@ const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 fn presentation() -> DocumentSurfaceSource {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../scripts/screenshot/fixtures/v0-22-38-multi-format/representative.pptx");
-    DocumentSurfaceSource::local(&fixture).expect("representative PPTX")
+    let mut source = DocumentSurfaceSource::local(&fixture).expect("representative PPTX");
+    source.conversion_cache = Some(Default::default());
+    source
 }
 
 fn workers(system: &mut System) -> HashSet<Pid> {
@@ -24,14 +26,32 @@ fn workers(system: &mut System) -> HashSet<Pid> {
         ProcessRefreshKind::nothing().without_tasks(),
     );
     let parent = Some(Pid::from_u32(std::process::id()));
-    system
+    let children: Vec<_> = system
         .processes()
         .iter()
-        .filter(|(_, p)| {
-            p.parent() == parent && p.name().to_string_lossy().starts_with("kdv-office")
-        })
+        .filter(|(_, p)| p.parent() == parent)
         .map(|(&pid, _)| pid)
+        .collect();
+    /* WHY: fork 直後のプロセス名は exec 後も残り得るので、子の実行ファイルを再取得する。 */
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&children),
+        true,
+        ProcessRefreshKind::nothing()
+            .without_tasks()
+            .with_exe(UpdateKind::Always),
+    );
+    children
+        .into_iter()
+        .filter(|&pid| system.process(pid).is_some_and(is_worker))
         .collect()
+}
+
+fn is_worker(process: &sysinfo::Process) -> bool {
+    let name = process
+        .exe()
+        .and_then(Path::file_name)
+        .unwrap_or_else(|| process.name());
+    name.to_string_lossy().starts_with("kdv-office")
 }
 
 fn cancel_after_spawn(
@@ -65,6 +85,9 @@ fn cancelling_pptx_during_open_reaps_worker_and_allows_reopen() {
             scope.spawn(|| cancel_after_spawn(&mut system, &baseline, &cancellation, &finished));
         let result = open_session(&mut source, &cancellation);
         finished.store(true, Ordering::Release);
+        if let Err(error) = &result {
+            eprintln!("PPTX open failed before cancellation: {error:?}");
+        }
         let timing = monitor
             .join()
             .expect("monitor")
@@ -78,6 +101,10 @@ fn cancelling_pptx_during_open_reaps_worker_and_allows_reopen() {
         "ISSUE386_OPEN_CANCEL worker_reaped=true elapsed_ms={}",
         started.elapsed().as_millis()
     );
+    assert_reopens();
+}
+
+fn assert_reopens() {
     let mut reopened = open_session(&mut presentation(), &DocumentWorkerCancellation::default())
         .expect("PPTX reopened")
         .expect("new open must not be cancelled");

@@ -49,3 +49,19 @@ The application SHALL cancel an in-progress Office open when its surface closes.
 
 - **WHEN** 初回変換プロセスの起動後、表示前に文書を閉じる
 - **THEN** 5秒以内に変換プロセスが終了し、同じ文書を再度開いて表示できる
+
+### Requirement: ローカル文書の再表示
+
+The application SHALL reuse validated DOCX and PPTX conversions only within the current application session.
+
+#### Scenario: 同じ文書を開き直す場合
+
+- **WHEN** ローカルの DOCX または PPTX を同じ起動中に再び開く
+- **THEN** 原本と変換条件が一致すれば、非公開の一時領域に保存した変換結果を再利用できる
+- **AND** 原本の更新時は再変換し、アプリの通常終了時には一時領域を削除する
+
+#### Scenario: 一時保存が利用できない場合
+
+- **WHEN** 保存先の初期化や容量確保に失敗した場合、または保存内容が破損している場合
+- **THEN** 変換元の一致を維持したまま通常の変換を行い、取消やワーカーの異常を成功扱いしない
+- **AND** リモートの文書、PDF、XLSX にはこの一時保存を使用しない

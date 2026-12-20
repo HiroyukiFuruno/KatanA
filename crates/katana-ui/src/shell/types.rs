@@ -45,6 +45,7 @@ pub(crate) struct ShellPresentation {
     pub(crate) cached_font_size: Option<f32>,
     pub(crate) cached_font_family: Option<String>,
     pub(crate) settings_preview: PreviewPane,
+    pub(crate) office_cache: crate::preview_pane::OfficeCache,
     pub(crate) needs_splash: bool,
     pub(crate) splash_start: Option<std::time::Instant>,
     pub(crate) show_meta_info_for: Option<std::path::PathBuf>,

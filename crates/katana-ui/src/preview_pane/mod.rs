@@ -65,7 +65,7 @@ pub use types::*;
 pub(crate) mod section_images;
 mod section_local_images;
 pub(crate) use document_surface::{
-    DocumentFailure, DocumentSurfaceSource, DocumentWorkerLifecycle,
+    DocumentFailure, DocumentSurfaceSource, DocumentWorkerLifecycle, OfficeCache,
 };
 
 #[cfg(test)]

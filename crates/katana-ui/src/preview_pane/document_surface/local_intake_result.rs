@@ -9,7 +9,8 @@ impl PreviewPane {
     ) {
         self.is_loading = false;
         match result {
-            Ok(IntakeOutcome::Loaded(source)) => {
+            Ok(IntakeOutcome::Loaded(mut source)) => {
+                source.conversion_cache = self.office_cache.clone();
                 self.full_render_document_source(source, pending.force)
             }
             Ok(IntakeOutcome::Unchanged(known)) => {
