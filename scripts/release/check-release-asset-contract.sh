@@ -75,20 +75,13 @@ check_linux() {
 check_windows() {
     local path="${ASSET_PATH:-KatanA-windows-x86_64.zip}"
     [[ -f "$path" ]] || fail "Windows artifact not found at: $path"
-    if ! command -v unzip >/dev/null 2>&1; then
-        fail "unzip command required but not available"
+    # Windows ランナーでは後続の配布物記録と同じ Python を使う。
+    local interpreter=python3
+    if [[ "${OS:-}" == Windows_NT ]] && command -v python >/dev/null 2>&1; then
+        interpreter=python
     fi
-    local names
-    names=$(unzip -Z1 "$path")
-    if ! echo "$names" | grep -qxF "KatanA.exe"; then
-        echo "Actual entries:" >&2
-        echo "$names" >&2
-        fail "Windows zip must contain top-level file 'KatanA.exe'"
-    fi
-    if ! echo "$names" | grep -qxF "kdv-office-worker.exe"; then
-        fail "Windows zip must contain top-level file 'kdv-office-worker.exe'"
-    fi
-    python3 "$ARCHITECTURE_VERIFIER" windows "$path" || fail "Windows binary architecture mismatch"
+    # 検査器が ZIP 直下の両ファイルを完全一致の名前で開き、各 CPU 種別を検証する。
+    "$interpreter" "$ARCHITECTURE_VERIFIER" windows "$path" || fail "Windows ZIP entry or architecture mismatch"
     ok "Windows zip contract satisfied ($path)"
 }
 
