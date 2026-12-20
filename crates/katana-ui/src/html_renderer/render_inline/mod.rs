@@ -43,7 +43,10 @@ impl<'a> HtmlRenderer<'a> {
         } else {
             self.is_strong = true;
         }
-        let action = children.iter().find_map(|child| self.render_inline(child));
+        let mut action = None;
+        for child in children {
+            action = self.render_inline(child).or(action);
+        }
         if italics {
             self.is_italics = previous;
         } else {
