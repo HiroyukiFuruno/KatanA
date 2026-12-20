@@ -28,7 +28,7 @@ VERSION := env_var_or_default("VERSION", `grep '^version' Cargo.toml | head -1 |
 FORCE := env_var_or_default("FORCE", "")
 T := env_var_or_default("T", "")
 
-KML_VERSION := env_var_or_default("KML_VERSION", "0.16.1")
+KML_VERSION := env_var_or_default("KML_VERSION", "0.20.4")
 KML := env_var_or_default("KML", "kml")
 KML_MCP := env_var_or_default("KML_MCP", "kml-mcp")
 KML_INSTALL_FEATURES := env_var_or_default("KML_INSTALL_FEATURES", "cli,mcp,jsonc")

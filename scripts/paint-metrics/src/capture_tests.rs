@@ -11,7 +11,7 @@ fn captures_real_multiline_text_mesh_and_origin() {
         ..Default::default()
     };
     let mut first_output = ctx.run_ui(input.clone(), |ui| {
-        egui::Area::new("offset".into())
+        egui::Area::new(egui::Id::unique("offset"))
             .fixed_pos(egui::pos2(17.0, 23.0))
             .show(ui.ctx(), |ui| {
                 ui.label("alpha\nbeta");
@@ -21,7 +21,7 @@ fn captures_real_multiline_text_mesh_and_origin() {
     first_output.textures_delta.clear();
     // A second real frame ensures deferred font/layout state is materialized.
     let mut output = ctx.run_ui(input, |ui| {
-        egui::Area::new("offset".into())
+        egui::Area::new(egui::Id::unique("offset"))
             .fixed_pos(egui::pos2(17.0, 23.0))
             .show(ui.ctx(), |ui| {
                 ui.label("alpha\nbeta");
