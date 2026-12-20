@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 import cargo_sweep_guard as sweep_guard
-from test_cargo_sweep_guard import (
+from cargo_cleanup_fixture import (
     build_environment,
     build_release,
     create_crate,
