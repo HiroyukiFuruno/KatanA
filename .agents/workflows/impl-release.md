@@ -77,7 +77,7 @@ rtk proxy git switch release/vX.Y.Z
 
 2. 各 Major Task Group は **`release/vX.Y.Z`** 上で実装・検証し、通常コミットとして記録する。新規 feature branch、temporary worktree、stash は作成しない。
 
-> [!IMPORTANT]
+> **重要**
 > すべての実装は `release/vX.Y.Z` に対して行われ、この段階では `master` には一切触れない。
 > 全タスクが `[x]` になり、`release/vX.Y.Z` に統合されるまで繰り返す。
 
@@ -120,7 +120,7 @@ rtk proxy git push origin release/vX.Y.Z
 
 1. `release/vX.Y.Z` → `master` の既存 PR を照合する。新規は `rtk proxy gh pr create --draft --base master --head release/vX.Y.Z` で Draft PR を1件作成する。既存の場合は同じ PR を更新する。本文に Issue・変更点・影響・検証結果を記載する。
 
-> [!CAUTION]
+> **注意**
 > **`build-and-release.yml` のトリガー条件**:
 > PR が `release/v*` ブランチから `master` へマージされた時に自動発火します。命名規則を遵守すること。
 

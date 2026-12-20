@@ -48,8 +48,8 @@ KAL での関数長違反は0件。外部テスト宣言の後に本番コード
 ## 4. Final Verification & Release Work
 
 - [x] 4.1 対象 Issue、版、依存関係とリリース許可を確認する
-- [ ] 4.2 `.agents/workflows/impl-release.md` Phase 4 に従ってバージョンと日英の CHANGELOG を同期する。版更新コマンドは変更時に署名付きコミットを作る
-- [ ] 4.3 `docs/coding-rules.ja.md` と `$self-review` で差分を確認し、Markdown を整形・検査する
+- [x] 4.2 `.agents/workflows/impl-release.md` Phase 4 に従ってバージョンと日英の CHANGELOG を同期する。版更新コマンドは変更時に署名付きコミットを作る
+- [x] 4.3 `docs/coding-rules.ja.md` と `$self-review` で差分を確認し、Markdown を整形・検査する
 - [ ] 4.4 通常の push で pre-push、readiness、preflight の成功を確認する
 - [ ] 4.5 `$katana-create-pull-request` で `release/v0.22.51` から `master` への Draft PR を作成または更新する
 - [ ] 4.6 `@codex review` と自己レビューを行い、全指摘に対応し各スレッドに返信して解決する

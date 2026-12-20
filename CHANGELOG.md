@@ -2,6 +2,18 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.51] - 2026-12-20 02:01:27 (UTC)
+
+### 🐛 Bug Fixes
+
+- Stop Office conversion when a document is closed while its preview is still loading.
+- Refresh changed images on macOS even when file notifications arrive late, without clearing unrelated previews.
+
+### 🔧 System
+
+- Update the document viewer, rendering runtime, Markdown tools and file watcher.
+- Fix the Linuxbrew formula generated for new releases.
+
 ## [0.22.50] - 2026-12-06 20:14:19 (UTC)
 
 ### 🐛 Bug Fixes
