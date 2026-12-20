@@ -164,9 +164,13 @@ if [[ "$VERSION" == "0.22.47" ]]; then
         exit 1
     fi
 fi
-if [[ "$VERSION" == "0.22.51" && ! -f "openspec/changes/v0-22-51-dependency-refresh/tasks.md" ]]; then
-    error "Missing canonical v0.22.51 OpenSpec tasks."
-    exit 1
+if [[ "$VERSION" == "0.22.51" ]]; then
+    CHANGE_NAME=v0-22-51-dependency-refresh
+    if [[ ! -f "openspec/changes/$CHANGE_NAME/tasks.md" ]]; then
+        [[ "$TASK_GATE_MODE" == "post-release-evidence" ]] || { error "Missing v0.22.51 tasks."; exit 1; }
+        python3 -B scripts/release/check-openspec-task-phase.py "$VERSION" "$CHANGE_NAME" \
+            "$TASK_GATE_MODE" "openspec/changes/$CHANGE_NAME/tasks.md" || exit 1
+    fi
 fi
 for CHANGE_DIR in openspec/changes/v${VERSION_DASHED}-*(N); do
     [[ -d "$CHANGE_DIR" && -f "$CHANGE_DIR/tasks.md" ]] || continue

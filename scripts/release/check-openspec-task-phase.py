@@ -128,6 +128,13 @@ def main() -> int:
         parser.error("phase exceptions are restricted to the canonical tasks.md path")
 
     if binding == V51:
+        if args.mode == "post-release-evidence" and not expected_tasks.exists():
+            from archive_51 import published_tasks
+
+            tasks_path = published_tasks()
+            args.mode = "strict"
+        elif tasks_path.is_symlink() or expected_tasks.resolve() != expected_tasks:
+            parser.error("canonical task location must not use symlinks")
         validate_refresh(tasks_path, parser)
     if binding == ("0.22.47", "v0-22-47-katana-contained-fixes"):
         for line in tasks_path.read_text(encoding="utf-8").splitlines():
