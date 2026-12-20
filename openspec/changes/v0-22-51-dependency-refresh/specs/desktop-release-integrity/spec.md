@@ -36,6 +36,11 @@ The application SHALL detect replacement of a watched image when macOS delays fi
 - **WHEN** 同じサイズと更新時刻の画像に上書きされ、ネイティブ通知が遅れる
 - **THEN** 登録済みの画像の変更を検出し、無関係な画像のキャッシュを保持する
 
+#### Scenario: 画像の親フォルダが改名された場合
+
+- **WHEN** FSEvents の配信が遅れている間に監視中のフォルダの名前が変わる
+- **THEN** macOS のディレクトリ通知から元のフォルダとその配下の監視を解除し、他のフォルダの監視は維持する
+
 ### Requirement: Office 読み込み中の終了
 
 The application SHALL cancel an in-progress Office open when its surface closes.

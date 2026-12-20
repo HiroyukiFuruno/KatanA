@@ -4386,6 +4386,7 @@ dependencies = [
  "katana-platform",
  "libc",
  "mathjax_svg",
+ "nix",
  "notify",
  "open",
  "parking_lot 0.13.0",
