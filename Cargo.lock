@@ -4172,9 +4172,9 @@ dependencies = [
 
 [[package]]
 name = "katana-document-viewer"
-version = "0.5.15"
+version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3606be0f909b35604f09ffa16714da4a03f8e7225f9bccac8430e956c55f73f2"
+checksum = "39ea0f95e24ed1ebd6c7c0cf97e10f982fe32ae38a1ec390dc0dc3e181307abc"
 dependencies = [
  "cap-std",
  "cosmic-text",
@@ -4415,9 +4415,9 @@ dependencies = [
 
 [[package]]
 name = "katana-ui-core"
-version = "0.8.4"
+version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8559c1713e2f6f5aaa6060976cf2117c4cf53e8eacb80c11570570e842ff3e93"
+checksum = "dc1b32f9e2a938ac2672b912f1cd9a5c90aae1018648045c41fa3e86a8a92b3a"
 dependencies = [
  "serde",
  "serde_json",
@@ -4562,9 +4562,9 @@ checksum = "1d7ec35daa100c021d93d843dffb47767f7a042751403fccb254424fb4ba9252"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libfuzzer-sys"
