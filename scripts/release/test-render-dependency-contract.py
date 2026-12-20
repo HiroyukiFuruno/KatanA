@@ -69,9 +69,15 @@ def valid_metadata() -> dict[str, Any]:
 
 class RenderDependencyContractTests(unittest.TestCase):
     def test_private_v8_requires_bundled_sources_and_no_external_v8(self) -> None:
+        for version in ("0.4.25", "0.4.26"):
+            with self.subTest(version=version):
+                self.check_bundled_renderer(version)
+
+    def check_bundled_renderer(self, version: str) -> None:
         metadata = valid_metadata()
         renderer = metadata["packages"][3]
-        renderer["version"] = "0.4.25"
+        renderer["version"] = version
+        metadata["packages"][0]["dependencies"][0]["req"] = f"={version}"
         metadata["packages"].pop()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -86,6 +92,11 @@ class RenderDependencyContractTests(unittest.TestCase):
 
     def test_accepts_single_registry_v8_and_exact_renderer_dependencies(self) -> None:
         self.assertEqual(MODULE.validate(valid_metadata()), [])
+
+    def test_rejects_mixed_renderers(self) -> None:
+        metadata = valid_metadata()
+        metadata["packages"].append(package("katana-render-runtime", "0.4.26"))
+        self.assertIn("release graph must resolve exactly one renderer version", MODULE.validate(metadata))
 
     def test_rejects_duplicate_v8_versions(self) -> None:
         metadata = valid_metadata()
