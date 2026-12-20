@@ -27,7 +27,7 @@ class ScratchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
             (root / "src").mkdir(parents=True)
-            (root / "Cargo.toml").write_text('[package]\nname="probe"\nversion="0.1.0"\nedition="2021"\n')
+            (root / "Cargo.toml").write_text('[workspace]\n[package]\nname="probe"\nversion="0.1.0"\nedition="2021"\n')
             src = root / "src/lib.rs"
             src.touch()
             evidence = root / "target/evidence.txt"
