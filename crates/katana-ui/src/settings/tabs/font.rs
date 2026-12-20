@@ -16,8 +16,6 @@ impl FontTabOps {
         state: &mut crate::app_state::AppState,
     ) {
         let current = state.config.settings.settings().font.family.clone();
-        let os_fonts = katana_platform::os_fonts::OsFontScanner::cached_fonts();
-
         let open_id = egui::Id::new("font_selector_open");
         let search_id = egui::Id::new("font_search_query");
 
@@ -36,86 +34,82 @@ impl FontTabOps {
                 query = String::new();
             }
         }
-
         egui::Popup::from_response(&button_resp)
             .open(is_open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                ui.set_min_width(FONT_FAMILY_COMBOBOX_WIDTH);
+            .show(|ui| Self::font_popup(ui, state, &current, &mut query, open_id, search_id));
+    }
+    fn font_popup(
+        ui: &mut egui::Ui,
+        state: &mut crate::app_state::AppState,
+        current: &str,
+        query: &mut String,
+        open_id: egui::Id,
+        search_id: egui::Id,
+    ) {
+        Self::font_search(ui, query, search_id);
+        let selected = Self::font_choices(ui, current, &query.to_lowercase());
+        let close = selected.is_some();
+        if let Some(new_font) = selected {
+            state.config.settings.settings_mut().font.family = new_font;
+            let _ = state.config.try_save_settings();
+        }
+        let should_close = close || ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if should_close {
+            ui.data_mut(|d: &mut egui::util::IdTypeMap| {
+                d.insert_temp(open_id, false);
+                d.insert_temp(search_id, String::new());
+            });
+        }
+    }
+    fn font_search(ui: &mut egui::Ui, query: &mut String, search_id: egui::Id) {
+        ui.set_min_width(FONT_FAMILY_COMBOBOX_WIDTH);
 
-                let search_resp = crate::widgets::SearchBar::simple(&mut query)
-                    .id_source("font_family_search_input")
-                    .show_search_icon(true)
-                    .desired_width(FONT_FAMILY_COMBOBOX_WIDTH)
-                    .show(ui);
-                if search_resp.changed() {
-                    ui.data_mut(|d: &mut egui::util::IdTypeMap| {
-                        d.insert_temp(search_id, query.clone())
-                    });
+        let search_resp = crate::widgets::SearchBar::simple(query)
+            .id_source("font_family_search_input")
+            .show_search_icon(true)
+            .desired_width(FONT_FAMILY_COMBOBOX_WIDTH)
+            .show(ui);
+        if search_resp.changed() {
+            ui.data_mut(|d: &mut egui::util::IdTypeMap| d.insert_temp(search_id, query.clone()));
+        }
+        search_resp.request_focus();
+
+        ui.separator();
+    }
+    fn font_choices(ui: &mut egui::Ui, current: &str, query: &str) -> Option<String> {
+        let os_fonts = katana_platform::os_fonts::OsFontScanner::cached_fonts();
+        let mut selected: Option<String> = None;
+        egui::ScrollArea::vertical()
+            .max_height(FONT_DROPDOWN_MAX_HEIGHT)
+            .show(ui, |ui| {
+                for family in ["Proportional", "Monospace"] {
+                    Self::font_option(ui, current, query, family, &mut selected);
                 }
-                search_resp.request_focus();
-
                 ui.separator();
-
-                let query_lower = query.to_lowercase();
-                let mut selected: Option<String> = None;
-                let mut close = false;
-
-                egui::ScrollArea::vertical()
-                    .max_height(FONT_DROPDOWN_MAX_HEIGHT)
-                    .show(ui, |ui| {
-                        let defaults = vec!["Proportional", "Monospace"];
-                        for family in defaults {
-                            if query_lower.is_empty()
-                                || family.to_lowercase().contains(&query_lower)
-                            {
-                                let is_current = current == family;
-                                /* WHY: in popup/list context; future: standardize as atom */
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(is_current, family)
-                                            .frame_when_inactive(false),
-                                    )
-                                    .clicked()
-                                {
-                                    selected = Some(family.to_string());
-                                    close = true;
-                                }
-                            }
-                        }
-                        ui.separator();
-                        for (name, _) in os_fonts.iter() {
-                            let name: &String = name;
-                            if query_lower.is_empty() || name.to_lowercase().contains(&query_lower)
-                            {
-                                let is_current = current == *name;
-                                /* WHY: in popup/list context; future: standardize as atom */
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(is_current, name.as_str())
-                                            .frame_when_inactive(false),
-                                    )
-                                    .clicked()
-                                {
-                                    selected = Some(name.clone());
-                                    close = true;
-                                }
-                            }
-                        }
-                    });
-
-                if let Some(new_font) = selected {
-                    state.config.settings.settings_mut().font.family = new_font;
-                    let _ = state.config.try_save_settings();
-                }
-                let should_close = close || ui.input(|i| i.key_pressed(egui::Key::Escape));
-                if should_close {
-                    ui.data_mut(|d: &mut egui::util::IdTypeMap| {
-                        d.insert_temp(open_id, false);
-                        d.insert_temp(search_id, String::new());
-                    });
+                for (name, _) in os_fonts {
+                    Self::font_option(ui, current, query, name, &mut selected);
                 }
             });
+        selected
+    }
+    fn font_option(
+        ui: &mut egui::Ui,
+        current: &str,
+        query: &str,
+        family: &str,
+        selected: &mut Option<String>,
+    ) {
+        if !query.is_empty() && !family.to_lowercase().contains(query) {
+            return;
+        }
+        let is_current = current == family;
+        if ui
+            .add(egui::Button::selectable(is_current, family).frame_when_inactive(false))
+            .clicked()
+        {
+            *selected = Some(family.to_string());
+        }
     }
 
     pub(crate) fn render_font_size_slider(

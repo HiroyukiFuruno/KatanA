@@ -25,6 +25,8 @@ pub(crate) enum ControlAction {
     None,
 }
 
+type ControlButton = (Icon, &'static str, Option<fn(&mut ViewerState)>);
+const GRID_COLUMNS: usize = 3;
 pub(crate) struct DiagramControllerOps;
 
 impl DiagramControllerOps {
@@ -114,187 +116,53 @@ impl DiagramControllerOps {
         )
     }
 
+    fn button_rect(container: egui::Rect, column: f32, row: f32) -> egui::Rect {
+        let size = BUTTON_SIZE * GRID_DIM + GAP * (GRID_DIM - 1.0);
+        let origin = container.right_bottom() - Vec2::splat(size + MARGIN);
+        let offset = Vec2::new(column, row) * (BUTTON_SIZE + GAP);
+        egui::Rect::from_min_size(origin + offset, Vec2::splat(BUTTON_SIZE))
+    }
+
+    const BUTTON_COUNT: usize = GRID_COLUMNS * GRID_COLUMNS - 1;
+    fn buttons() -> [ControlButton; Self::BUTTON_COUNT] {
+        let dc = &i18n::I18nOps::get().preview.diagram_controller;
+        [
+            (Icon::PanUp, &dc.pan_up, Some(ViewerState::pan_up)),
+            (Icon::ZoomIn, &dc.zoom_in, Some(ViewerState::zoom_in)),
+            (Icon::PanLeft, &dc.pan_left, Some(ViewerState::pan_left)),
+            (Icon::ResetView, &dc.reset, Some(ViewerState::reset)),
+            (Icon::PanRight, &dc.pan_right, Some(ViewerState::pan_right)),
+            (Icon::Info, &dc.trackpad_help, None),
+            (Icon::PanDown, &dc.pan_down, Some(ViewerState::pan_down)),
+            (Icon::ZoomOut, &dc.zoom_out, Some(ViewerState::zoom_out)),
+        ]
+    }
     pub(crate) fn draw_controls(
         ui: &mut egui::Ui,
         state: &mut ViewerState,
         container_rect: egui::Rect,
     ) -> ControlAction {
-        let msgs = i18n::I18nOps::get();
-        let dc = &msgs.preview.diagram_controller;
-
-        let grid_w = BUTTON_SIZE * GRID_DIM + GAP * (GRID_DIM - 1.0);
-        let grid_h = BUTTON_SIZE * GRID_DIM + GAP * (GRID_DIM - 1.0);
-        let grid_origin = egui::pos2(
-            container_rect.right() - grid_w - MARGIN,
-            container_rect.bottom() - grid_h - MARGIN,
-        );
-
-        let btn_rect = |col: f32, row: f32| -> egui::Rect {
-            egui::Rect::from_min_size(
-                egui::pos2(
-                    grid_origin.x + col * (BUTTON_SIZE + GAP),
-                    grid_origin.y + row * (BUTTON_SIZE + GAP),
-                ),
-                Vec2::splat(BUTTON_SIZE),
-            )
-        };
-
-        if Self::render_control_button(ui, btn_rect(1.0, 0.0), Icon::PanUp, &dc.pan_up, true)
-            .clicked()
-        {
-            state.pan_up();
+        /* WHY: 左上は画像を覆わないよう空けておく。 */
+        for (index, (icon, tooltip, action)) in Self::buttons().into_iter().enumerate() {
+            let slot = index + 1;
+            let rect = Self::button_rect(
+                container_rect,
+                (slot % GRID_COLUMNS) as f32,
+                (slot / GRID_COLUMNS) as f32,
+            );
+            let response = Self::render_control_button(ui, rect, icon, tooltip, action.is_some());
+            if response.clicked()
+                && let Some(run) = action
+            {
+                run(state);
+            }
         }
-        if Self::render_control_button(ui, btn_rect(2.0, 0.0), Icon::ZoomIn, &dc.zoom_in, true)
-            .clicked()
-        {
-            state.zoom_in();
-        }
-
-        if Self::render_control_button(ui, btn_rect(0.0, 1.0), Icon::PanLeft, &dc.pan_left, true)
-            .clicked()
-        {
-            state.pan_left();
-        }
-        if Self::render_control_button(ui, btn_rect(1.0, 1.0), Icon::ResetView, &dc.reset, true)
-            .clicked()
-        {
-            state.reset();
-        }
-        if Self::render_control_button(ui, btn_rect(2.0, 1.0), Icon::PanRight, &dc.pan_right, true)
-            .clicked()
-        {
-            state.pan_right();
-        }
-
-        Self::render_control_button(ui, btn_rect(0.0, 2.0), Icon::Info, &dc.trackpad_help, false);
-
-        if Self::render_control_button(ui, btn_rect(1.0, 2.0), Icon::PanDown, &dc.pan_down, true)
-            .clicked()
-        {
-            state.pan_down();
-        }
-        if Self::render_control_button(ui, btn_rect(2.0, 2.0), Icon::ZoomOut, &dc.zoom_out, true)
-            .clicked()
-        {
-            state.zoom_out();
-        }
-
         ControlAction::None
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::DiagramControllerOps;
-    use crate::preview_pane::ViewerState;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    #[test]
-    fn diagram_overlay_controls_use_non_theme_overlay_tokens() {
-        let idle = DiagramControllerOps::control_background_color(false, false);
-        let hover = DiagramControllerOps::control_background_color(true, false);
-        let active = DiagramControllerOps::control_background_color(false, true);
-        let icon = DiagramControllerOps::control_icon_color(false, false);
-        let border = DiagramControllerOps::control_stroke(false, false, false);
-        let focus = DiagramControllerOps::control_stroke(false, false, true);
-        let [idle_r, idle_g, idle_b, _] = idle.to_srgba_unmultiplied();
-        let [border_r, border_g, border_b, _] = border.color.to_srgba_unmultiplied();
-
-        assert_eq!((idle_r, idle_g, idle_b), (0, 0, 0));
-        assert!(idle.a() >= 0x90);
-        assert!(hover.a() > idle.a());
-        assert!(active.a() > hover.a());
-        assert!(icon.a() >= 0xf0);
-        assert_eq!(border.width, 1.0);
-        assert_eq!((border_r, border_g, border_b), (255, 255, 255));
-        assert!(focus.color.a() >= 0xe0);
-    }
-
-    #[test]
-    fn fullscreen_image_and_controls_remain_disjoint_across_viewports() {
-        for size in [
-            egui::vec2(160.0, 240.0),
-            egui::vec2(640.0, 480.0),
-            egui::vec2(1920.0, 1080.0),
-        ] {
-            let viewport = egui::Rect::from_min_size(egui::pos2(12.0, 20.0), size);
-            let (image, controls) = DiagramControllerOps::image_and_controls_rects(viewport);
-            assert!(viewport.contains_rect(image));
-            assert!(viewport.contains_rect(controls));
-            assert_eq!(image.bottom(), controls.top());
-            assert_eq!(controls.bottom(), viewport.bottom());
-            assert!(image.height() >= DiagramControllerOps::minimum_image_height());
-            assert_eq!(controls.height(), DiagramControllerOps::controls_height());
-        }
-    }
-
-    #[test]
-    fn small_image_controls_have_their_own_region_below_the_fullscreen_button() {
-        for image_height in [1.0_f32, 16.0, 44.0, 426.0] {
-            let context = egui::Context::default();
-            let mut rectangles = None;
-            let mut output = context.run_ui(egui::RawInput::default(), |ui| {
-                let size = egui::vec2(
-                    320.0,
-                    image_height.max(DiagramControllerOps::minimum_image_height()),
-                );
-                let (image, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                let controls =
-                    DiagramControllerOps::draw_controls_below(ui, &mut ViewerState::default());
-                rectangles = Some((image, controls));
-            });
-            output.textures_delta.clear();
-            let (image, controls) = rectangles.expect("image and controls rendered");
-            assert!(controls.top() >= image.bottom());
-            assert!(!controls.intersects(image));
-            assert!(image.height() >= super::BUTTON_SIZE + super::MARGIN * 2.0);
-        }
-    }
-
-    #[test]
-    fn fullscreen_control_exposes_label_and_reports_click() {
-        crate::i18n::I18nOps::set_language("en");
-        let clicked = Arc::new(AtomicBool::new(false));
-        let observed_click = Arc::clone(&clicked);
-        let mut harness = Harness::builder()
-            .with_size(egui::vec2(200.0, 200.0))
-            .build_ui(move |ui| {
-                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 200.0));
-                if DiagramControllerOps::draw_fullscreen_button(ui, rect) {
-                    observed_click.store(true, Ordering::Relaxed);
-                }
-            });
-
-        harness.get_by_label("Fullscreen").click();
-        harness.step();
-
-        assert!(clicked.load(Ordering::Relaxed));
-    }
-
-    #[test]
-    fn fullscreen_control_wins_over_image_drag_surface() {
-        crate::i18n::I18nOps::set_language("en");
-        let clicked = Arc::new(AtomicBool::new(false));
-        let observed_click = Arc::clone(&clicked);
-        let mut harness = Harness::builder()
-            .with_size(egui::vec2(200.0, 200.0))
-            .build_ui(move |ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(200.0, 200.0), egui::Sense::click_and_drag());
-                if DiagramControllerOps::draw_fullscreen_button(ui, rect) {
-                    observed_click.store(true, Ordering::Relaxed);
-                }
-            });
-
-        harness.get_by_label("Fullscreen").click();
-        harness.step();
-
-        assert!(clicked.load(Ordering::Relaxed));
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod interaction_tests;

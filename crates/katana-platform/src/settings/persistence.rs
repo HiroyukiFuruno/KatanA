@@ -43,42 +43,49 @@ impl SettingsService {
     /// # Errors
     /// 保存要求をworkerが受理できない場合、またはrepositoryの保存に失敗した場合にエラーを返す。
     pub fn save_workspace_state(&self, key: &str, state: &str) -> anyhow::Result<()> {
-        let repository = Arc::clone(&self.repository);
         let key = key.to_string();
         let state = state.to_string();
-        let queued_key = key.clone();
-        let queued_state = state.clone();
-        let failed_key = key.clone();
-        let failed = Arc::clone(&self.workspace_enqueue_failed);
         let generation = self
             .workspace_enqueue_generation
             .fetch_add(1, Ordering::Relaxed)
             .wrapping_add(1);
-        let result =
-            self.save_queue
-                .enqueue(format!("{}workspace:{key}", self.queue_prefix), move || {
-                    let result = repository.save_workspace_state(&queued_key, &queued_state);
-                    if result.is_ok()
-                        && let Ok(mut map) = failed.lock()
-                        && map
-                            .get(&queued_key)
-                            .is_some_and(|value| *value <= generation)
-                    {
-                        map.remove(&queued_key);
-                    }
-                    result
-                });
+        let result = self.enqueue_workspace_save(&key, &state, generation);
         if result.is_ok()
             && let Ok(mut cache) = self.workspace_cache.lock()
         {
-            cache.insert(key, state);
+            cache.insert(key.clone(), state);
         }
         if result.is_err()
             && let Ok(mut map) = self.workspace_enqueue_failed.lock()
         {
-            map.insert(failed_key, generation);
+            map.insert(key, generation);
         }
         result
+    }
+
+    fn enqueue_workspace_save(
+        &self,
+        key: &str,
+        state: &str,
+        generation: u64,
+    ) -> anyhow::Result<()> {
+        let repository = Arc::clone(&self.repository);
+        let failed = Arc::clone(&self.workspace_enqueue_failed);
+        let queued_key = key.to_string();
+        let queued_state = state.to_string();
+        self.save_queue
+            .enqueue(format!("{}workspace:{key}", self.queue_prefix), move || {
+                let result = repository.save_workspace_state(&queued_key, &queued_state);
+                if result.is_ok()
+                    && let Ok(mut map) = failed.lock()
+                    && map
+                        .get(&queued_key)
+                        .is_some_and(|value| *value <= generation)
+                {
+                    map.remove(&queued_key);
+                }
+                result
+            })
     }
 
     /// # Errors

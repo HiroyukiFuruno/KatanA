@@ -106,6 +106,9 @@ impl PreviewPane {
                 return;
             }
         };
+        self.begin_intake(pending);
+    }
+    fn begin_intake(&mut self, pending: LocalDocumentIntake) {
         self.cancel_token
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.render_rx = None;

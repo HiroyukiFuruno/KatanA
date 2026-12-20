@@ -44,36 +44,45 @@ pub(super) fn remove_workspace(app: &mut KatanaApp, path: &str) {
 }
 
 pub(super) fn handle_remove_explorer(app: &mut KatanaApp, path: String) {
-    let no_persisted_left = {
-        let global_state = app.state.global_workspace.state_mut();
-        /* WHY: Only deregister from `persisted`. `histories` is independent and
-         * stays intact so the user can still re-open from Recent Workspaces. */
-        global_state.persisted.retain(|p| p != &path);
-        global_state.open_workspace_tabs.retain(|p| p != &path);
-        if global_state.active_workspace.as_deref() == Some(path.as_str()) {
-            global_state.active_workspace = global_state.open_workspace_tabs.first().cloned();
-        }
-        global_state.persisted.is_empty()
-    };
-    let _ = app.state.global_workspace.save();
+    let no_persisted_left = deregister_workspace_from_global_state(app, &path);
+    clear_last_workspace_setting(app, &path);
+    if should_close_removed_workspace(app, &path, no_persisted_left) {
+        app.pending_action = crate::app_state::AppAction::CloseWorkspace;
+    }
+    set_remove_workspace_status(app, &path);
+}
 
+fn deregister_workspace_from_global_state(app: &mut KatanaApp, path: &str) -> bool {
+    let global_state = app.state.global_workspace.state_mut();
+    /* WHY: 最近のワークスペースから開き直せるように履歴は残す。 */
+    global_state.persisted.retain(|p| p != path);
+    global_state.open_workspace_tabs.retain(|p| p != path);
+    if global_state.active_workspace.as_deref() == Some(path) {
+        global_state.active_workspace = global_state.open_workspace_tabs.first().cloned();
+    }
+    let no_persisted_left = global_state.persisted.is_empty();
+    let _ = app.state.global_workspace.save();
+    no_persisted_left
+}
+
+fn clear_last_workspace_setting(app: &mut KatanaApp, path: &str) {
     let settings = app.state.config.settings.settings_mut();
-    if settings.workspace.last_workspace.as_deref() == Some(path.as_str()) {
+    if settings.workspace.last_workspace.as_deref() == Some(path) {
         settings.workspace.last_workspace = None;
     }
+}
 
-    /* WHY: If the deregistered workspace is currently open, or no persisted entries
-     * remain, close the workspace to return to the initial screen. */
+fn should_close_removed_workspace(app: &KatanaApp, path: &str, no_persisted_left: bool) -> bool {
     let is_current_open = app
         .state
         .workspace
         .data
         .as_ref()
         .is_some_and(|ws| ws.root.to_string_lossy() == path);
-    if is_current_open || no_persisted_left {
-        app.pending_action = crate::app_state::AppAction::CloseWorkspace;
-    }
+    is_current_open || no_persisted_left
+}
 
+fn set_remove_workspace_status(app: &mut KatanaApp, path: &str) {
     if !app.state.config.try_save_settings() {
         tracing::warn!("Failed to save settings after removing workspace");
         app.state.layout.status_message = Some((
@@ -87,7 +96,7 @@ pub(super) fn handle_remove_explorer(app: &mut KatanaApp, path: String) {
         app.state.layout.status_message = Some((
             crate::i18n::I18nOps::tf(
                 &crate::i18n::I18nOps::get().status.removed_workspace,
-                &[("path", path.as_str())],
+                &[("path", path)],
             ),
             crate::app_state::StatusType::Success,
         ));

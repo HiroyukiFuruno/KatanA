@@ -79,27 +79,10 @@ mod tests {
     #[test]
     fn hash_changes_with_severity_and_rule_overrides() {
         let mut state = make_state();
-        state
-            .config
-            .settings
-            .settings_mut()
-            .linter
-            .rule_severity
-            .insert("MD001".to_string(), RuleSeverity::Ignore);
-        state
-            .config
-            .settings
-            .settings_mut()
-            .linter
-            .rule_severity
-            .insert("MD002".to_string(), RuleSeverity::Warning);
-        state
-            .config
-            .settings
-            .settings_mut()
-            .linter
-            .rule_severity
-            .insert("MD003".to_string(), RuleSeverity::Error);
+        let severity = &mut state.config.settings.settings_mut().linter.rule_severity;
+        severity.insert("MD001".to_owned(), RuleSeverity::Ignore);
+        severity.insert("MD002".to_owned(), RuleSeverity::Warning);
+        severity.insert("MD003".to_owned(), RuleSeverity::Error);
         let mut options = LintOptions {
             default_severity: Severity::Error,
             rules: HashMap::from([(

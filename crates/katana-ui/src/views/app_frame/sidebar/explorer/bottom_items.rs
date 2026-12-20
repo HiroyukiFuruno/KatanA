@@ -59,32 +59,7 @@ impl ExplorerSidebarItems {
         _idx: usize,
     ) -> Option<egui::Response> {
         let recent_paths = app.state.global_workspace.state().histories.clone();
-
-        let hover_text = crate::i18n::I18nOps::get()
-            .workspace
-            .sidebar_history_tooltip
-            .clone();
-        let resp = ui.add_enabled(
-            !recent_paths.is_empty(),
-            crate::Icon::History
-                .selected_button(
-                    ui,
-                    crate::icon::IconSize::Large,
-                    app.state.layout.active_rail_popup
-                        == Some(crate::state::layout::RailPopup::History),
-                )
-                .sense(egui::Sense::hover()),
-        );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                !recent_paths.is_empty(),
-                crate::i18n::I18nOps::get()
-                    .workspace
-                    .sidebar_history_tooltip
-                    .clone(),
-            )
-        });
+        let (resp, hover_text) = Self::render_history_button(ui, app, !recent_paths.is_empty());
         app.state.layout.history_toggle_y = resp.rect.top();
 
         let interact_resp = ui.interact(resp.rect, interact_id, egui::Sense::click_and_drag());
@@ -101,6 +76,39 @@ impl ExplorerSidebarItems {
         }
 
         Some(interact_resp)
+    }
+
+    fn render_history_button(
+        ui: &mut egui::Ui,
+        app: &KatanaApp,
+        enabled: bool,
+    ) -> (egui::Response, String) {
+        let hover_text = crate::i18n::I18nOps::get()
+            .workspace
+            .sidebar_history_tooltip
+            .clone();
+        let resp = ui.add_enabled(
+            enabled,
+            crate::Icon::History
+                .selected_button(
+                    ui,
+                    crate::icon::IconSize::Large,
+                    app.state.layout.active_rail_popup
+                        == Some(crate::state::layout::RailPopup::History),
+                )
+                .sense(egui::Sense::hover()),
+        );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                enabled,
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .sidebar_history_tooltip
+                    .clone(),
+            )
+        });
+        (resp, hover_text)
     }
 
     /* WHY: Renders the help toggle button with i18n support and shortcut info. */

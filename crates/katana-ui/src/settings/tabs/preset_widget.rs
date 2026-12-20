@@ -98,46 +98,26 @@ impl PresetWidgetOps {
     ) {
         let button_height = ui.spacing().interact_size.y;
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(
-                    egui::Button::new(labels.save)
-                        .min_size(egui::vec2(0.0, button_height))
-                        .wrap(),
-                )
-                .on_hover_text(labels.save)
-                .clicked()
-            {
-                response.save_clicked = true;
-            }
+            response.save_clicked |= Self::action_button(ui, labels.save, button_height);
             let can_revert = state.modified && state.base.is_some();
             ui.add_enabled_ui(can_revert, |ui| {
-                if ui
-                    .add(
-                        egui::Button::new(labels.revert)
-                            .min_size(egui::vec2(0.0, button_height))
-                            .wrap(),
-                    )
-                    .on_hover_text(labels.revert)
-                    .clicked()
-                {
-                    response.revert_clicked = true;
-                }
+                response.revert_clicked |= Self::action_button(ui, labels.revert, button_height);
             });
-            if let Some(advanced) = labels.advanced
-                && ui
-                    .add(
-                        egui::Button::new(advanced)
-                            .min_size(egui::vec2(0.0, button_height))
-                            .wrap(),
-                    )
-                    .on_hover_text(advanced)
-                    .clicked()
-            {
-                response.advanced_clicked = true;
+            if let Some(label) = labels.advanced {
+                response.advanced_clicked |= Self::action_button(ui, label, button_height);
             }
         });
     }
 
+    fn action_button(ui: &mut egui::Ui, label: &str, button_height: f32) -> bool {
+        ui.add(
+            egui::Button::new(label)
+                .min_size(egui::vec2(0.0, button_height))
+                .wrap(),
+        )
+        .on_hover_text(label)
+        .clicked()
+    }
     fn selected_text(state: &PresetState) -> String {
         let Some(current) = state.current.as_ref() else {
             return String::new();

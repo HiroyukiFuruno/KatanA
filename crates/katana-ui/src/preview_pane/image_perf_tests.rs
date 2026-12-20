@@ -5,6 +5,10 @@ use eframe::egui;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
+#[path = "image_perf_helpers.rs"]
+mod image_perf_helpers;
+use image_perf_helpers::settle_trace_frames;
+
 const CHILD: &str = "KATANA_IMAGE_PERF_CHILD";
 const TEST: &str = "preview_pane::image_perf::tests::debug_controls_real_png_pipeline_stages";
 const TRACE_IMAGE_WIDTH: u32 = 8;
@@ -12,6 +16,10 @@ const TRACE_IMAGE_HEIGHT: u32 = 8;
 const TRACE_PIXEL: [u8; 4] = [19, 83, 167, u8::MAX];
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
 const STABLE_FRAMES: u32 = 4;
+const TRACE_IMAGE_INDEX: usize = 0;
+const NO_SETTLED_FRAMES: u32 = 0;
+const SETTLED_FRAME_STEP: u32 = 1;
+const FIRST_SETTLED_FRAME: u32 = 1;
 
 #[test]
 fn debug_controls_real_png_pipeline_stages() {
@@ -40,6 +48,17 @@ fn debug_controls_real_png_pipeline_stages() {
 }
 
 fn assert_stages(log: &str) {
+    assert_stage_names(log);
+    assert!(log.contains("monotonic_us="));
+    assert!(log.contains("owner=") && log.contains("generation=0 revision=0"));
+    assert_eq!(
+        transition_request_keys(log, "texture_cpu_queued"),
+        transition_request_keys(log, "mesh_added")
+    );
+    assert!(log.contains("gpu_complete=false"));
+}
+
+fn assert_stage_names(log: &str) {
     for stage in [
         "selection",
         "watch_queue_attempt",
@@ -64,13 +83,6 @@ fn assert_stages(log: &str) {
             "missing {stage}: {log}"
         );
     }
-    assert!(log.contains("monotonic_us="));
-    assert!(log.contains("owner=") && log.contains("generation=0 revision=0"));
-    assert_eq!(
-        transition_request_keys(log, "texture_cpu_queued"),
-        transition_request_keys(log, "mesh_added")
-    );
-    assert!(log.contains("gpu_complete=false"));
 }
 
 fn transition_identities<'a>(log: &'a str, stage: &str) -> HashSet<&'a str> {
@@ -117,6 +129,11 @@ fn transition_request_keys_reject_different_textures() {
 }
 
 fn run_real_png() {
+    let (_directory, path) = create_trace_fixture();
+    run_trace_frames(&path);
+}
+
+fn create_trace_fixture() -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().expect("PNG fixture directory");
     let path = directory.path().join("trace-input.png");
     image::RgbaImage::from_pixel(
@@ -126,50 +143,16 @@ fn run_real_png() {
     )
     .save(&path)
     .expect("real PNG");
-    ImagePerf::selection(&path, true);
+    (directory, path)
+}
+
+fn run_trace_frames(path: &std::path::Path) {
+    ImagePerf::selection(path, true);
     let context = egui::Context::default();
     let loader = LocalImageLoader::default();
     let mut state = ViewerState::default();
     let deadline = Instant::now() + READY_TIMEOUT;
-    let mut settled = 0;
-    let mut previous_texture = None;
-    while settled < STABLE_FRAMES {
-        assert!(
-            Instant::now() < deadline,
-            "real PNG trace pipeline deadline"
-        );
-        loader.poll(context.cumulative_frame_nr());
-        let mut output = context.run_ui(Default::default(), |ui| {
-            let _ = ImageLogicOps::show_local_image(
-                ui,
-                &path,
-                0,
-                &loader,
-                Some(&mut state),
-                None,
-                |_, _, _| {},
-            );
-        });
-        if let Some(texture) = &state.texture {
-            assert!(
-                output
-                    .shapes
-                    .iter()
-                    .any(|shape| has_texture(&shape.shape, texture.id()))
-            );
-            settled = if previous_texture == Some(texture.id()) {
-                settled + 1
-            } else {
-                1
-            };
-            previous_texture = Some(texture.id());
-        } else {
-            settled = 0;
-            previous_texture = None;
-        }
-        output.textures_delta.clear();
-        std::thread::yield_now();
-    }
+    settle_trace_frames(&context, path, &loader, &mut state, deadline);
 }
 
 fn has_texture(shape: &egui::epaint::Shape, texture: egui::TextureId) -> bool {

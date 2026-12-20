@@ -79,16 +79,8 @@ fn document_observation_reports_actual_identity_and_absent_frame_without_loading
     assert!(!observed.idle);
 }
 
-#[test]
-fn normal_snapshot_keeps_additional_receipt_observations_empty() {
-    let mut app = super::super::KatanaApp::new(crate::app_state::AppState::new(
-        Default::default(),
-        Default::default(),
-        Default::default(),
-        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
-    ));
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("snapshot.pdf");
+fn document_preview(directory: &std::path::Path) -> super::super::TabPreviewCache {
+    let path = directory.join("snapshot.pdf");
     std::fs::write(
         &path,
         include_bytes!(
@@ -98,11 +90,22 @@ fn normal_snapshot_keeps_additional_receipt_observations_empty() {
     .unwrap();
     let mut pane = PreviewPane::default();
     pane.full_render_document_source(DocumentSurfaceSource::local(&path).unwrap(), false);
-    app.tab_previews.push(super::super::TabPreviewCache {
+    super::super::TabPreviewCache {
         path,
         pane,
         hash: 0,
-    });
+    }
+}
+#[test]
+fn normal_snapshot_keeps_additional_receipt_observations_empty() {
+    let mut app = super::super::KatanaApp::new(crate::app_state::AppState::new(
+        Default::default(),
+        Default::default(),
+        Default::default(),
+        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+    ));
+    let directory = tempfile::tempdir().unwrap();
+    app.tab_previews.push(document_preview(directory.path()));
     let (snapshot, _) = UiResourceSnapshot::capture(&app);
     assert_eq!(snapshot.host.document_surfaces, 1);
     assert_eq!(snapshot.document_surfaces.len(), 1);

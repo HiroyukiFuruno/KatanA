@@ -47,30 +47,33 @@ impl KeyCapOps {
     Background and stroke are derived explicitly so the badge is always visible regardless of theme. */
     pub fn draw_key_cap(ui: &mut egui::Ui, token: &str) {
         let text_color = ui.visuals().text_color();
-
-        /* WHY: The theme's code_bg_color can be transparent or identical to the panel background.
-        Derive a visible badge colour from text_color to always look like a raised key. */
-        let mut bg = ui.visuals().extreme_bg_color;
-        if bg.a() < MIN_VISIBLE_ALPHA
-            || bg == ui.visuals().window_fill
-            || bg == ui.visuals().panel_fill
-        {
-            bg = text_color.linear_multiply(BADGE_BACKGROUND_MULTIPLIER);
-        }
-
         let lower = token.to_lowercase();
         let platform = ShortcutDisplayPlatform::current();
-
         let icon_opt = Self::modifier_icon(&lower, platform);
+        let frame = Self::badge_frame(ui, text_color);
 
-        let mut stroke = ui.visuals().widgets.inactive.bg_stroke;
+        /* Single-char / modifier icon → fixed square badge */
+        if token.chars().count() == 1 || icon_opt.is_some() {
+            Self::draw_fixed(frame, ui, token, &lower, platform, icon_opt, text_color);
+        } else {
+            /* Long keys (Esc, Backspace…) → auto-width, same vertical padding */
+            Self::draw_long(frame, ui, token, &lower, platform, text_color);
+        }
+    }
+
+    fn badge_frame(ui: &egui::Ui, text_color: egui::Color32) -> egui::Frame {
+        let visuals = ui.visuals();
+        let mut bg = visuals.extreme_bg_color;
+        if bg.a() < MIN_VISIBLE_ALPHA || bg == visuals.window_fill || bg == visuals.panel_fill {
+            bg = text_color.linear_multiply(BADGE_BACKGROUND_MULTIPLIER);
+        }
+        let mut stroke = visuals.widgets.inactive.bg_stroke;
         if stroke.width == 0.0 || stroke.color.a() < MIN_VISIBLE_ALPHA {
             stroke = egui::Stroke::new(
                 STROKE_WIDTH,
                 text_color.linear_multiply(STROKE_FALLBACK_OPACITY),
             );
         }
-
         let mut frame = egui::Frame::NONE
             .inner_margin(egui::Margin::symmetric(
                 KEY_CAP_MARGIN_X as i8,
@@ -79,48 +82,60 @@ impl KeyCapOps {
             .corner_radius(KEY_CAP_ROUNDING)
             .fill(bg);
         frame.stroke = stroke;
+        frame
+    }
 
-        /* Single-char / modifier icon → fixed square badge */
-        if token.chars().count() == 1 || icon_opt.is_some() {
-            frame.show(ui, |ui| {
-                let fixed = egui::vec2(KEY_CAP_FIXED_W, KEY_CAP_FIXED_H);
-                if let Some(icon) = icon_opt {
-                    /* add_sized allocates exactly `fixed` and centers the widget inside. */
-                    let image = icon
-                        .ui_image(ui, crate::icon::IconSize::Small)
-                        .tint(text_color);
-                    ui.add_sized(fixed, image);
-                } else {
-                    let display = Self::display_label(token, &lower, platform);
-                    ui.add_sized(
-                        fixed,
-                        egui::Label::new(
-                            egui::RichText::new(display)
-                                .size(KEY_CAP_FONT_SIZE)
-                                .color(text_color),
-                        ),
-                    );
-                }
-            });
-        } else {
-            /* Long keys (Esc, Backspace…) → auto-width, same vertical padding */
-            frame.show(ui, |ui| {
-                /* WHY: Match the same inner height as fixed-size keys so all caps
-                in a row share identical outer height. */
-                ui.set_max_height(KEY_CAP_FIXED_H);
-                let mut disp = Self::display_label(token, &lower, platform);
-                if lower == "tab" {
-                    disp = "⇥".to_string();
-                } else if lower == "enter" || lower == "return" {
-                    disp = "⏎".to_string();
-                }
-                ui.label(
-                    egui::RichText::new(disp)
-                        .size(KEY_CAP_FONT_SIZE)
-                        .color(text_color),
+    fn draw_fixed(
+        frame: egui::Frame,
+        ui: &mut egui::Ui,
+        token: &str,
+        lower: &str,
+        platform: ShortcutDisplayPlatform,
+        icon: Option<crate::icon::Icon>,
+        text_color: egui::Color32,
+    ) {
+        frame.show(ui, |ui| {
+            let fixed = egui::vec2(KEY_CAP_FIXED_W, KEY_CAP_FIXED_H);
+            if let Some(icon) = icon {
+                let image = icon
+                    .ui_image(ui, crate::icon::IconSize::Small)
+                    .tint(text_color);
+                ui.add_sized(fixed, image);
+            } else {
+                let display = Self::display_label(token, lower, platform);
+                ui.add_sized(
+                    fixed,
+                    egui::Label::new(
+                        egui::RichText::new(display)
+                            .size(KEY_CAP_FONT_SIZE)
+                            .color(text_color),
+                    ),
                 );
-            });
-        }
+            }
+        });
+    }
+
+    fn draw_long(
+        frame: egui::Frame,
+        ui: &mut egui::Ui,
+        token: &str,
+        lower: &str,
+        platform: ShortcutDisplayPlatform,
+        text_color: egui::Color32,
+    ) {
+        frame.show(ui, |ui| {
+            ui.set_max_height(KEY_CAP_FIXED_H);
+            let display = match lower {
+                "tab" => "⇥".to_string(),
+                "enter" | "return" => "⏎".to_string(),
+                _ => Self::display_label(token, lower, platform),
+            };
+            ui.label(
+                egui::RichText::new(display)
+                    .size(KEY_CAP_FONT_SIZE)
+                    .color(text_color),
+            );
+        });
     }
 
     fn modifier_icon(lower: &str, platform: ShortcutDisplayPlatform) -> Option<crate::icon::Icon> {

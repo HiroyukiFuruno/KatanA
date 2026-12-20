@@ -45,8 +45,43 @@ fn new_content_baseline_rechecks_cached_image_once_without_sync_invalidation_loo
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, WHITE, RED);
     fixed_png(&path, BLUE);
+
+    assert_stale_until_poll(&loader, &path);
+    let (mut content, _) = content();
+    let mut parent = Backend::create(|_| {}).expect("parent watcher");
+    let mut directories = HashSet::new();
+    let mut targets = Targets::new();
+    register_content_target(
+        &loader,
+        &path,
+        &mut parent,
+        &mut directories,
+        &mut targets,
+        &mut content,
+    );
+
+    replay_initial_overflow(&loader, &path);
+    wait_ready(&loader, &path, WHITE, BLUE);
+    for _ in 0..3 {
+        content.sync(&directories, &targets);
+    }
+    assert_no_overflow(&loader);
+}
+fn assert_no_overflow(loader: &LocalImageLoader) {
+    assert!(
+        !loader
+            .inner
+            .invalidation_rx
+            .lock()
+            .unwrap()
+            .try_iter()
+            .any(|event| matches!(event, WatchEvent::Overflow(_, _)))
+    );
+}
+
+fn assert_stale_until_poll(loader: &LocalImageLoader, path: &std::path::Path) {
     let crate::preview_pane::local_image_loader::LocalImageStatus::Ready(cached) =
-        loader.request(&path, WHITE)
+        loader.request(path, WHITE)
     else {
         panic!("old image must remain cached before polling")
     };
@@ -58,21 +93,8 @@ fn new_content_baseline_rechecks_cached_image_once_without_sync_invalidation_loo
         .unwrap()
         .try_iter()
         .for_each(drop);
-    let (mut content, _) = content();
-    let mut parent = Backend::create(|_| {}).expect("parent watcher");
-    let mut directories = HashSet::new();
-    let mut targets = Targets::new();
-    Registration::register_with_content(
-        WatchRequest {
-            owner: Arc::downgrade(&loader.inner),
-            path: path.clone(),
-            generation: loader.generation(),
-        },
-        &mut parent,
-        &mut directories,
-        &mut targets,
-        &mut content,
-    );
+}
+fn replay_initial_overflow(loader: &LocalImageLoader, path: &std::path::Path) {
     let received = loader
         .inner
         .invalidation_rx
@@ -84,24 +106,31 @@ fn new_content_baseline_rechecks_cached_image_once_without_sync_invalidation_loo
         received
             .iter()
             .filter(|event| matches!(event,
-        WatchEvent::Overflow(value, _) if value == &path))
+        WatchEvent::Overflow(value, _) if value == path))
             .count(),
         1
     );
     for event in received {
         send_event(&loader.inner, event);
     }
-    wait_ready(&loader, &path, WHITE, BLUE);
-    for _ in 0..3 {
-        content.sync(&directories, &targets);
-    }
-    assert!(
-        !loader
-            .inner
-            .invalidation_rx
-            .lock()
-            .unwrap()
-            .try_iter()
-            .any(|event| matches!(event, WatchEvent::Overflow(_, _)))
+}
+fn register_content_target(
+    loader: &LocalImageLoader,
+    path: &std::path::Path,
+    parent: &mut super::super::ImageWatcher,
+    directories: &mut HashSet<std::path::PathBuf>,
+    targets: &mut Targets,
+    content: &mut ContentWatch,
+) {
+    Registration::register_with_content(
+        WatchRequest {
+            owner: Arc::downgrade(&loader.inner),
+            path: path.to_path_buf(),
+            generation: loader.generation(),
+        },
+        parent,
+        directories,
+        targets,
+        content,
     );
 }

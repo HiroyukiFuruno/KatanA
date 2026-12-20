@@ -23,5 +23,5 @@ pub(crate) struct SvgCacheBucket {
 pub struct KatanaSvgLoader {
     pub(crate) pass_index: AtomicU64,
     pub(crate) cache: Mutex<Vec<SvgCacheBucket>>,
-    pub(crate) options: resvg::usvg::Options<'static>,
+    pub(crate) options: resvg::usvg::Options,
 }

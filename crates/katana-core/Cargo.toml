@@ -22,7 +22,7 @@ epaint_default_fonts.workspace = true
 xml.workspace = true
 xmltree.workspace = true
 tempfile.workspace = true
-regex = "1.13.1"
+regex = "1.13.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 include_dir.workspace = true
 base64 = "0.23"

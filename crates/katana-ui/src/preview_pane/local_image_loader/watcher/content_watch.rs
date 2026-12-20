@@ -55,26 +55,8 @@ impl ContentWatch {
         let (failure_tx, failures) = mpsc::sync_channel(CONTENT_FAILURE_CAPACITY);
         let failure_overflow = Arc::new(AtomicBool::new(false));
         let callback_failure_overflow = Arc::clone(&failure_overflow);
-        let watcher = PollWatcher::new(
-            move |event| {
-                let full = match event {
-                    Ok(event) => events.try_send(Ok(event)).is_err(),
-                    Err(error) => {
-                        let full = failure_tx.try_send(error).is_err();
-                        if full {
-                            callback_failure_overflow.store(true, Ordering::Release);
-                        }
-                        full
-                    }
-                };
-                if full {
-                    overflow.store(true, Ordering::Release);
-                }
-            },
-            Config::default()
-                .with_poll_interval(CONTENT_POLL_INTERVAL)
-                .with_compare_contents(true),
-        )?;
+        let callback = Self::callback(events, failure_tx, callback_failure_overflow, overflow);
+        let watcher = PollWatcher::new(callback, Self::config())?;
         Ok(Self {
             watcher,
             watched: HashSet::new(),
@@ -82,6 +64,35 @@ impl ContentWatch {
             failures,
             failure_overflow,
         })
+    }
+
+    fn callback(
+        events: mpsc::SyncSender<notify::Result<Event>>,
+        failure_tx: mpsc::SyncSender<notify::Error>,
+        callback_failure_overflow: Arc<AtomicBool>,
+        overflow: Arc<AtomicBool>,
+    ) -> impl FnMut(notify::Result<Event>) + Send + 'static {
+        move |event| {
+            let full = match event {
+                Ok(event) => events.try_send(Ok(event)).is_err(),
+                Err(error) => {
+                    let full = failure_tx.try_send(error).is_err();
+                    if full {
+                        callback_failure_overflow.store(true, Ordering::Release);
+                    }
+                    full
+                }
+            };
+            if full {
+                overflow.store(true, Ordering::Release);
+            }
+        }
+    }
+
+    fn config() -> Config {
+        Config::default()
+            .with_poll_interval(CONTENT_POLL_INTERVAL)
+            .with_compare_contents(true)
     }
 
     pub(super) fn retry(&mut self, requested: &Path) {

@@ -140,19 +140,6 @@ impl NativeMenuOps {
             ffi::TAG_OPEN_WORKSPACE => AppAction::PickOpenWorkspace,
             ffi::TAG_OPEN_FILE => AppAction::PickOpenFileInCurrentWorkspace,
             ffi::TAG_SAVE => AppAction::SaveDocument,
-            ffi::TAG_LANG_AUTO => {
-                AppAction::ChangeLanguage(katana_platform::settings::AUTO_LANGUAGE_CODE.to_string())
-            }
-            ffi::TAG_LANG_EN => AppAction::ChangeLanguage("en".to_string()),
-            ffi::TAG_LANG_JA => AppAction::ChangeLanguage("ja".to_string()),
-            ffi::TAG_LANG_ZH_CN => AppAction::ChangeLanguage("zh-CN".to_string()),
-            ffi::TAG_LANG_ZH_TW => AppAction::ChangeLanguage("zh-TW".to_string()),
-            ffi::TAG_LANG_KO => AppAction::ChangeLanguage("ko".to_string()),
-            ffi::TAG_LANG_PT => AppAction::ChangeLanguage("pt".to_string()),
-            ffi::TAG_LANG_FR => AppAction::ChangeLanguage("fr".to_string()),
-            ffi::TAG_LANG_DE => AppAction::ChangeLanguage("de".to_string()),
-            ffi::TAG_LANG_ES => AppAction::ChangeLanguage("es".to_string()),
-            ffi::TAG_LANG_IT => AppAction::ChangeLanguage("it".to_string()),
             ffi::TAG_ABOUT => AppAction::ToggleAbout,
             ffi::TAG_CHECK_UPDATES => AppAction::CheckForUpdates,
             ffi::TAG_RELEASE_NOTES => AppAction::ShowReleaseNotes,
@@ -170,6 +157,25 @@ impl NativeMenuOps {
             ffi::TAG_ZOOM_IN => AppAction::ZoomIn,
             ffi::TAG_ZOOM_OUT => AppAction::ZoomOut,
             ffi::TAG_PASTE_CLIPBOARD_IMAGE => AppAction::IngestClipboardImage,
+            _ => Self::language_action(action),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn language_action(action: i32) -> AppAction {
+        match action {
+            ffi::TAG_LANG_AUTO => {
+                AppAction::ChangeLanguage(katana_platform::settings::AUTO_LANGUAGE_CODE.to_string())
+            }
+            ffi::TAG_LANG_EN => AppAction::ChangeLanguage("en".to_string()),
+            ffi::TAG_LANG_JA => AppAction::ChangeLanguage("ja".to_string()),
+            ffi::TAG_LANG_ZH_CN => AppAction::ChangeLanguage("zh-CN".to_string()),
+            ffi::TAG_LANG_ZH_TW => AppAction::ChangeLanguage("zh-TW".to_string()),
+            ffi::TAG_LANG_KO => AppAction::ChangeLanguage("ko".to_string()),
+            ffi::TAG_LANG_PT => AppAction::ChangeLanguage("pt".to_string()),
+            ffi::TAG_LANG_FR => AppAction::ChangeLanguage("fr".to_string()),
+            ffi::TAG_LANG_DE => AppAction::ChangeLanguage("de".to_string()),
+            ffi::TAG_LANG_ES => AppAction::ChangeLanguage("es".to_string()),
+            ffi::TAG_LANG_IT => AppAction::ChangeLanguage("it".to_string()),
             _ => AppAction::None,
         }
     }

@@ -53,6 +53,9 @@ impl DocumentSurface {
         }
         self.loading = false;
         self.command_in_flight = false;
+        self.apply_current_event(ctx, event);
+    }
+    fn apply_current_event(&mut self, ctx: &egui::Context, event: DocumentWorkerEvent) {
         match event {
             DocumentWorkerEvent::Frame {
                 frame,
@@ -63,26 +66,7 @@ impl DocumentSurface {
                 filter_event,
                 ..
             } => {
-                super::debug_log::DebugLog::write(
-                    "document_frame_received",
-                    format_args!(
-                        "generation={} format={} active_index={} item_count={} surface={:?} elapsed_ms={}",
-                        self.generation,
-                        super::worker_support::format_extension(frame.format),
-                        frame.state.active_index,
-                        frame.state.item_count,
-                        frame.surface.kind(),
-                        self.started_at.elapsed().as_millis()
-                    ),
-                );
-                tracing::debug!(
-                    generation = self.generation,
-                    format = super::worker_support::format_extension(frame.format),
-                    active_index = frame.state.active_index,
-                    item_count = frame.state.item_count,
-                    surface = ?frame.surface.kind(),
-                    "received document frame"
-                );
+                self.log_frame(&frame);
                 apply_platform_event(ctx, &frame, session_event);
                 self.filter_ui
                     .update_metadata(spreadsheet_metadata, filter_event.as_ref());
@@ -99,6 +83,28 @@ impl DocumentSurface {
                 self.fonts.cancel();
             }
         }
+    }
+    fn log_frame(&self, frame: &katana_document_viewer::DocumentFrame) {
+        super::debug_log::DebugLog::write(
+            "document_frame_received",
+            format_args!(
+                "generation={} format={} active_index={} item_count={} surface={:?} elapsed_ms={}",
+                self.generation,
+                super::worker_support::format_extension(frame.format),
+                frame.state.active_index,
+                frame.state.item_count,
+                frame.surface.kind(),
+                self.started_at.elapsed().as_millis()
+            ),
+        );
+        tracing::debug!(
+            generation = self.generation,
+            format = super::worker_support::format_extension(frame.format),
+            active_index = frame.state.active_index,
+            item_count = frame.state.item_count,
+            surface = ?frame.surface.kind(),
+            "received document frame"
+        );
     }
 
     pub(super) fn send(&mut self, command: DocumentWorkerCommand) {

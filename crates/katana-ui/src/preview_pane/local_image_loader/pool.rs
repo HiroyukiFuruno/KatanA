@@ -1,6 +1,6 @@
 use super::super::cancellable_read::ReadCancellation;
 use super::{Inner, decode, egui};
-use crate::preview_pane::image_perf::ImagePerf;
+use crate::preview_pane::image_perf::{ImagePerf, ImageRequestTrace};
 use std::path::Path;
 use std::sync::{OnceLock, Weak, mpsc};
 
@@ -60,24 +60,43 @@ impl Work {
     }
 
     fn run(self) {
+        let trace = self.start_trace();
+        let cancellation = ReadCancellation::new(|| self.is_cancelled());
+        let Some((image, source_bytes)) = self.decode(&cancellation, trace) else {
+            return;
+        };
+        if cancellation.check().is_err() {
+            return;
+        }
+        self.publish_result(image, source_bytes);
+    }
+
+    fn start_trace(&self) -> Option<ImageRequestTrace> {
         let trace =
             ImagePerf::request(self.owner.as_ptr() as usize, self.generation, self.revision);
         ImagePerf::emit(trace, "decode_start", &self.key.path, format_args!(""));
-        let cancellation = ReadCancellation::new(|| self.is_cancelled());
+        trace
+    }
+
+    fn decode(
+        &self,
+        cancellation: &ReadCancellation<impl Fn() -> bool>,
+        trace: Option<ImageRequestTrace>,
+    ) -> Option<(Result<egui::ColorImage, String>, usize)> {
         if cancellation.check().is_err() {
-            return;
+            return None;
         }
         let image = decode::ImageDecodeOps::load_image(
             Path::new(&self.key.path),
             self.key.background,
-            &cancellation,
+            cancellation,
             trace,
         );
         let source_bytes = image
             .as_ref()
             .map_or(0, |image| std::mem::size_of_val(image.pixels()));
         if cancellation.check().is_err() {
-            return;
+            return None;
         }
         let image = image.map(|image| {
             let fitted =
@@ -90,10 +109,7 @@ impl Work {
             &self.key.path,
             format_args!("success={}", image.is_ok()),
         );
-        if cancellation.check().is_err() {
-            return;
-        }
-        self.publish_result(image, source_bytes);
+        Some((image, source_bytes))
     }
 }
 

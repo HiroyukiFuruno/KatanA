@@ -15,6 +15,37 @@ mod tests {
         }
     }
 
+    fn frame(
+        ctx: &egui::Context,
+        ws: &mut WorkspaceState,
+        search: &mut SearchState,
+        action: &mut AppAction,
+    ) -> f32 {
+        let mut width = 0.0;
+        crate::test_ui::TestUiOps::run(ctx, test_input(egui::vec2(1200.0, 800.0)), |ctx| {
+            let resp = egui::Panel::left("explorer_test_panel")
+                .resizable(true)
+                .show(ctx, |ui| {
+                    ExplorerHeader::new(ws, search, action).show(ui);
+                });
+            width = resp.response.rect.width();
+        });
+        width
+    }
+    fn assert_widths(panel_width_frame1: f32, panel_width_frame2: f32, panel_width_frame3: f32) {
+        assert!(
+            (panel_width_frame2 - panel_width_frame1).abs() < 1.0,
+            "Explorer panel width expanded between frame 1 and 2! Width 1: {}, Width 2: {}",
+            panel_width_frame1,
+            panel_width_frame2
+        );
+        assert!(
+            (panel_width_frame3 - panel_width_frame2).abs() < 1.0,
+            "Explorer panel width expanded between frame 2 and 3! Width 2: {}, Width 3: {}",
+            panel_width_frame2,
+            panel_width_frame3
+        );
+    }
     #[test]
     fn explorer_filter_input_width_is_stable_and_does_not_expand_infinitely() {
         let ctx = test_context();
@@ -30,49 +61,7 @@ mod tests {
         };
 
         let mut action = AppAction::None;
-
-        let mut panel_width_frame1 = 0.0;
-        let mut panel_width_frame2 = 0.0;
-        let mut panel_width_frame3 = 0.0;
-
-        crate::test_ui::TestUiOps::run(&ctx, test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            let resp = egui::Panel::left("explorer_test_panel")
-                .resizable(true)
-                .show(ctx, |ui| {
-                    ExplorerHeader::new(&mut ws, &mut search, &mut action).show(ui);
-                });
-            panel_width_frame1 = resp.response.rect.width();
-        });
-
-        crate::test_ui::TestUiOps::run(&ctx, test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            let resp = egui::Panel::left("explorer_test_panel")
-                .resizable(true)
-                .show(ctx, |ui| {
-                    ExplorerHeader::new(&mut ws, &mut search, &mut action).show(ui);
-                });
-            panel_width_frame2 = resp.response.rect.width();
-        });
-
-        crate::test_ui::TestUiOps::run(&ctx, test_input(egui::vec2(1200.0, 800.0)), |ctx| {
-            let resp = egui::Panel::left("explorer_test_panel")
-                .resizable(true)
-                .show(ctx, |ui| {
-                    ExplorerHeader::new(&mut ws, &mut search, &mut action).show(ui);
-                });
-            panel_width_frame3 = resp.response.rect.width();
-        });
-
-        assert!(
-            (panel_width_frame2 - panel_width_frame1).abs() < 1.0,
-            "Explorer panel width expanded between frame 1 and 2! Width 1: {}, Width 2: {}",
-            panel_width_frame1,
-            panel_width_frame2
-        );
-        assert!(
-            (panel_width_frame3 - panel_width_frame2).abs() < 1.0,
-            "Explorer panel width expanded between frame 2 and 3! Width 2: {}, Width 3: {}",
-            panel_width_frame2,
-            panel_width_frame3
-        );
+        let mut measure = || frame(&ctx, &mut ws, &mut search, &mut action);
+        assert_widths(measure(), measure(), measure());
     }
 }

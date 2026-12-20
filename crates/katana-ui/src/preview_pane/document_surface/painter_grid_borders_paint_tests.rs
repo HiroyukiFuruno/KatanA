@@ -6,7 +6,11 @@ use super::super::painter_grid_borders::{
 };
 use super::{DOUBLE_INNER_OFFSET, DOUBLE_STROKE_WIDTH, emit_pattern, paint_prepared};
 
+#[path = "painter_grid_borders_paint_bounds_tests.rs"]
+mod bounds;
+
 const VIEWPORT_WIDTH: f32 = 220.0;
+const EXPECTED_CLIP: (f32, f32, f32) = (10.0, 130.0, 42.0);
 
 fn side(style: &str, color: &str) -> PreparedBorderSide {
     let style = match style {
@@ -60,6 +64,11 @@ fn painted_lines(style: &str) -> Vec<([egui::Pos2; 2], egui::Stroke)> {
 
 #[test]
 fn actual_paint_preserves_four_sides_width_color_gap_and_clip() {
+    let lines = painted_four_sides();
+    assert_four_side_lines(&lines);
+}
+
+fn painted_four_sides() -> Vec<(egui::Rect, [egui::Pos2; 2], egui::Stroke)> {
     let context = crate::test_ui::Context::default();
     let grid = super::super::painter_tests::grid_surface();
     let prepared = PreparedGridBorders {
@@ -75,7 +84,7 @@ fn actual_paint_preserves_four_sides_width_color_gap_and_clip() {
     let output = context.run_ui(egui::RawInput::default(), |ui| {
         paint_prepared(ui, viewport, &grid, &prepared).expect("paint");
     });
-    let lines: Vec<_> = output
+    output
         .shapes
         .iter()
         .filter_map(|clipped| match &clipped.shape {
@@ -84,8 +93,17 @@ fn actual_paint_preserves_four_sides_width_color_gap_and_clip() {
             }
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+fn assert_four_side_lines(lines: &[(egui::Rect, [egui::Pos2; 2], egui::Stroke)]) {
     assert!(lines.len() >= 5);
+    assert_double_and_medium(lines);
+    assert_double_positions(lines);
+    assert_clip(lines);
+}
+
+fn assert_double_and_medium(lines: &[(egui::Rect, [egui::Pos2; 2], egui::Stroke)]) {
     let double_color = egui::Color32::from_hex("#112233").expect("test color");
     let medium_color = egui::Color32::from_hex("#223344").expect("test color");
     assert!(lines.iter().any(|(_, points, stroke)| {
@@ -97,6 +115,10 @@ fn actual_paint_preserves_four_sides_width_color_gap_and_clip() {
         stroke.color == medium_color
             && (stroke.width - PreparedBorderStyle::Medium.width()).abs() < f32::EPSILON
     }));
+}
+
+fn assert_double_positions(lines: &[(egui::Rect, [egui::Pos2; 2], egui::Stroke)]) {
+    let double_color = egui::Color32::from_hex("#112233").expect("test color");
     let double_x: Vec<_> = lines
         .iter()
         .filter(|(_, points, stroke)| {
@@ -110,8 +132,22 @@ fn actual_paint_preserves_four_sides_width_color_gap_and_clip() {
             .windows(2)
             .any(|pair| (pair[1] - pair[0]).abs() > DOUBLE_STROKE_WIDTH)
     );
-    let expected_clip = egui::Rect::from_min_max(egui::pos2(10.0, 10.0), egui::pos2(130.0, 42.0));
+}
+
+fn assert_clip(lines: &[(egui::Rect, [egui::Pos2; 2], egui::Stroke)]) {
+    let expected_clip = egui::Rect::from_min_max(
+        egui::pos2(EXPECTED_CLIP.0, EXPECTED_CLIP.0),
+        egui::pos2(EXPECTED_CLIP.1, EXPECTED_CLIP.2),
+    );
     assert!(lines.iter().all(|(clip, _, _)| *clip == expected_clip));
+    let double_color = egui::Color32::from_hex("#112233").expect("test color");
+    let double_x: Vec<_> = lines
+        .iter()
+        .filter(|(_, points, stroke)| {
+            stroke.color == double_color && (points[0].x - points[1].x).abs() < f32::EPSILON
+        })
+        .map(|(_, points, _)| points[0].x)
+        .collect();
     assert!(
         double_x
             .iter()
@@ -161,59 +197,4 @@ fn every_style_emits_expected_width_and_pattern_start() {
         let actual_length = (lines[0].0[1] - lines[0].0[0]).length();
         assert!((actual_length - first_length).abs() < 0.01, "style {style}");
     }
-}
-
-#[test]
-fn zero_length_and_offscreen_segments_emit_nothing() {
-    let context = crate::test_ui::Context::default();
-    let zero_length = context.run_ui(egui::RawInput::default(), |ui| {
-        let painter = ui.painter();
-        emit_pattern(
-            painter,
-            egui::pos2(4.0, 4.0),
-            egui::pos2(4.0, 4.0),
-            &[6.0, 3.0],
-            egui::Stroke::new(1.0, egui::Color32::default()),
-            false,
-        );
-    });
-    assert!(zero_length.shapes.is_empty());
-    let grid = super::super::painter_tests::grid_surface();
-    let prepared = PreparedGridBorders {
-        cells: vec![PreparedCellBorders {
-            coordinate: DocumentGridCoordinate { row: 0, column: 0 },
-            left: Some(side("solid", "#112233")),
-            right: None,
-            top: None,
-            bottom: None,
-        }],
-    };
-    let offscreen = crate::test_ui::Context::default().run_ui(egui::RawInput::default(), |ui| {
-        paint_prepared(
-            ui,
-            egui::Rect::from_min_size(egui::pos2(400.0, 400.0), egui::vec2(10.0, 10.0)),
-            &grid,
-            &prepared,
-        )
-        .expect("offscreen paint");
-    });
-    assert!(offscreen.shapes.is_empty());
-}
-
-#[test]
-fn coordinate_mismatch_is_rejected_before_paint() {
-    let context = crate::test_ui::Context::default();
-    let grid = super::super::painter_tests::grid_surface();
-    let prepared = PreparedGridBorders {
-        cells: vec![PreparedCellBorders {
-            coordinate: DocumentGridCoordinate { row: 1, column: 1 },
-            left: None,
-            right: None,
-            top: None,
-            bottom: None,
-        }],
-    };
-    context.run_ui(egui::RawInput::default(), |ui| {
-        assert!(paint_prepared(ui, egui::Rect::EVERYTHING, &grid, &prepared).is_err());
-    });
 }

@@ -51,22 +51,8 @@ fn editor_viewport_candidate_change_resets_stability_timer() {
 
 #[test]
 fn first_editor_viewport_candidate_after_click_applies_after_stability_wait() {
-    let mut toc = TocState::default();
-    assert!(!toc.apply_viewport_candidate(
-        TocAnchorCandidate {
-            anchor_index: 1,
-            toc_index: 1,
-            source: TocCurrentOrigin::EditorViewport,
-        },
-        0.0
-    ));
-    assert!(toc.update_current(2, 2, TocCurrentOrigin::TocClick));
-    let candidate = TocAnchorCandidate {
-        anchor_index: 3,
-        toc_index: 3,
-        source: TocCurrentOrigin::EditorViewport,
-    };
-
+    let mut toc = editor_state_after_click();
+    let candidate = editor_candidate(3);
     assert!(!toc.apply_viewport_candidate(candidate, 0.0));
     assert_eq!(
         toc.current,
@@ -91,4 +77,18 @@ fn first_editor_viewport_candidate_after_click_applies_after_stability_wait() {
             generation: 2,
         })
     );
+}
+
+fn editor_candidate(index: usize) -> TocAnchorCandidate {
+    TocAnchorCandidate {
+        anchor_index: index,
+        toc_index: index,
+        source: TocCurrentOrigin::EditorViewport,
+    }
+}
+fn editor_state_after_click() -> TocState {
+    let mut toc = TocState::default();
+    assert!(!toc.apply_viewport_candidate(editor_candidate(1), 0.0));
+    assert!(toc.update_current(2, 2, TocCurrentOrigin::TocClick));
+    toc
 }

@@ -121,6 +121,18 @@ fn run_html_case() {
         .handle_select_document(html_path.clone(), true);
     await_html_inflight(&mut harness);
     let selected = ExplorerImageOps::click_png_row(&mut harness, &image_path, None, 0);
+
+    assert_html_inflight(&harness, &html_path);
+    ExplorerImageOps::assert_texture_painted(&mut harness, &image_path, selected);
+    harness.state_mut().handle_select_document(html_path, true);
+    await_html_frame(&mut harness);
+    ExplorerImageOps::close_all(&mut harness, baseline, "HTML");
+}
+
+fn assert_html_inflight(
+    harness: &Harness<'_, crate::shell::KatanaApp>,
+    html_path: &std::path::Path,
+) {
     let html = &harness
         .state()
         .tab_previews
@@ -130,12 +142,7 @@ fn run_html_case() {
         .pane;
     assert!(html.html_browser_frame_generation().is_none());
     assert_eq!(html.html_browser_is_idle(), Some(false));
-    ExplorerImageOps::assert_texture_painted(&mut harness, &image_path, selected);
-    harness.state_mut().handle_select_document(html_path, true);
-    await_html_frame(&mut harness);
-    ExplorerImageOps::close_all(&mut harness, baseline, "HTML");
 }
-
 fn await_html_inflight(harness: &mut Harness<'_, crate::shell::KatanaApp>) {
     let deadline = Instant::now() + LOAD_TIMEOUT;
     loop {

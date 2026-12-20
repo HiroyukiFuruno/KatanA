@@ -70,15 +70,18 @@ fn queue_global_workspace_state(app: &mut KatanaApp, root: &Path) {
 
 fn build_workspace_tab_session(app: &KatanaApp, root: &Path) -> (String, WorkspaceTabSessionV2) {
     let state_key = compute_workspace_hash(&root.to_string_lossy());
-    let expanded = app
-        .state
-        .workspace
-        .expanded_directories
-        .iter()
-        .map(|p| p.display().to_string())
-        .collect();
-    let tabs = app
-        .state
+    let state = WorkspaceTabSessionV2 {
+        version: 2,
+        tabs: workspace_tab_entries(app),
+        active_path: active_workspace_tab_path(app),
+        expanded_directories: expanded_workspace_directories(app),
+        groups: app.state.document.tab_groups.clone(),
+    };
+    (state_key, state)
+}
+
+fn workspace_tab_entries(app: &KatanaApp) -> Vec<WorkspaceTabEntry> {
+    app.state
         .document
         .open_documents
         .iter()
@@ -87,19 +90,23 @@ fn build_workspace_tab_session(app: &KatanaApp, root: &Path) -> (String, Workspa
             path: d.path.display().to_string(),
             pinned: d.is_pinned,
         })
-        .collect();
-    let state = WorkspaceTabSessionV2 {
-        version: 2,
-        tabs,
-        active_path: app
-            .state
-            .document
-            .active_document()
-            .map(|d| d.path.display().to_string()),
-        expanded_directories: expanded,
-        groups: app.state.document.tab_groups.clone(),
-    };
-    (state_key, state)
+        .collect()
+}
+
+fn active_workspace_tab_path(app: &KatanaApp) -> Option<String> {
+    app.state
+        .document
+        .active_document()
+        .map(|d| d.path.display().to_string())
+}
+
+fn expanded_workspace_directories(app: &KatanaApp) -> std::collections::HashSet<String> {
+    app.state
+        .workspace
+        .expanded_directories
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect()
 }
 
 fn queue_workspace_tab_state(app: &mut KatanaApp, state_key: &str, state: WorkspaceTabSessionV2) {

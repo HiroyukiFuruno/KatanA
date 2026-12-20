@@ -24,37 +24,58 @@ impl ModalWidgets {
         crate::widgets::AlignCenter::new()
             .shrink_to_fit(true)
             .content(|ui| {
-                if ui.button(&i18n.common.close).clicked() {
-                    ui.memory_mut(|mem| {
-                        mem.data.remove::<String>(recording_id_salt);
-                        mem.data.remove::<String>(
-                            egui::Id::new("shortcut_temp").with(recording_id_salt),
-                        );
-                        mem.data
-                            .remove::<String>(egui::Id::new("shortcut_conflict"));
-                    });
-                }
-
-                let can_save = temp_shortcut.is_some();
-                ui.add_enabled_ui(can_save, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(&i18n.common.save).clicked() {
-                            let Some(new_shortcut) = temp_shortcut else {
-                                return;
-                            };
-                            ShortcutsHelpersOps::check_and_save_shortcut(
-                                ui,
-                                state,
-                                cmd,
-                                new_shortcut,
-                                recording_id_salt,
-                                os_bindings,
-                            );
-                        }
-                    });
-                });
+                Self::render_close_button(ui, &i18n.common.close, recording_id_salt);
+                Self::render_save_button(
+                    ui,
+                    state,
+                    cmd,
+                    temp_shortcut,
+                    recording_id_salt,
+                    os_bindings,
+                    &i18n.common.save,
+                );
             })
             .show(ui);
+    }
+
+    fn render_close_button(ui: &mut egui::Ui, label: &str, recording_id_salt: egui::Id) {
+        if ui.button(label).clicked() {
+            ui.memory_mut(|mem| {
+                mem.data.remove::<String>(recording_id_salt);
+                mem.data
+                    .remove::<String>(egui::Id::new("shortcut_temp").with(recording_id_salt));
+                mem.data
+                    .remove::<String>(egui::Id::new("shortcut_conflict"));
+            });
+        }
+    }
+
+    fn render_save_button(
+        ui: &mut egui::Ui,
+        state: &mut AppState,
+        cmd: &CommandInventoryItem,
+        temp_shortcut: &Option<String>,
+        recording_id_salt: egui::Id,
+        os_bindings: &HashMap<String, String>,
+        label: &str,
+    ) {
+        ui.add_enabled_ui(temp_shortcut.is_some(), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(label).clicked() {
+                    let Some(new_shortcut) = temp_shortcut else {
+                        return;
+                    };
+                    ShortcutsHelpersOps::check_and_save_shortcut(
+                        ui,
+                        state,
+                        cmd,
+                        new_shortcut,
+                        recording_id_salt,
+                        os_bindings,
+                    );
+                }
+            });
+        });
     }
 
     /* WHY: Shows a warning label if a conflict key was stored in egui memory. */

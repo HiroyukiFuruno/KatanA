@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from cargo_target_lease import run_process_group
+import scratch_registry
 
 
 def remove_scratch(directory: Path, device: int, inode: int) -> None:
@@ -133,6 +134,8 @@ def run(command: list[str]) -> int:
     disposable = command[:1] == ["dev-cargo"]
     if disposable:
         command = dev_cargo(command[1:])
+    if os.name == "posix":
+        scratch_registry.retry(remove_scratch)
     directory = Path(tempfile.mkdtemp(prefix="katana-scratch-")).resolve()
     entry = directory.stat()
     environment = os.environ.copy() | {"KATANA_SCRATCH_DIR": str(directory)}
@@ -144,8 +147,14 @@ def run(command: list[str]) -> int:
         except (OSError, ValueError):
             remove_scratch(directory, entry.st_dev, entry.st_ino)
             raise
+    lease = None
+    descriptors = ()
+    if os.name == "posix":
+        lease, token = scratch_registry.register(directory, entry)
+        descriptors = (lease.fileno(),)
+        command = [sys.executable, "-B", scratch_registry.__file__, str(lease.fileno()), *command]
     try:
-        status = run_process_group(command, Path.cwd(), environment)
+        status = run_process_group(command, Path.cwd(), environment, descriptors)
     except SystemExit as error:
         status = int(error.code)
     except FileNotFoundError as error:
@@ -153,6 +162,8 @@ def run(command: list[str]) -> int:
         status = 127
     except OSError as error:
         print(f"Could not verify scratch command exit, retained {directory}: {error}", file=sys.stderr)
+        if lease:
+            lease.close()
         return 1
 
     status = 128 - status if status < 0 else status
@@ -160,10 +171,14 @@ def run(command: list[str]) -> int:
         print(f"Scratch retained because descendant exit is unverified: {directory}", file=sys.stderr)
         return status
     try:
+        scratch_registry.check_identity(directory, token)
         remove_scratch(directory, entry.st_dev, entry.st_ino)
+        Path(lease.name).unlink()
     except (OSError, RuntimeError) as error:
         print(f"Scratch cleanup refused for {directory}: {error}", file=sys.stderr)
         return status or 1
+    finally:
+        lease.close()
     return status
 
 

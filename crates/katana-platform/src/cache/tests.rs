@@ -2,6 +2,12 @@ use super::*;
 
 #[test]
 fn list_uncovered_lines_test() {
+    assert_workspace_key_roundtrip();
+    assert_diagram_key_roundtrip();
+    assert_invalid_keys_rejected();
+}
+
+fn assert_workspace_key_roundtrip() {
     let keys_with_trailing = vec![
         PersistentKey::WorkspaceTabs {
             workspace_path: std::path::PathBuf::from("/a/b/c/"),
@@ -12,27 +18,33 @@ fn list_uncovered_lines_test() {
     ];
 
     for key in keys_with_trailing {
-        let raw = key.to_raw_key().unwrap();
-        let expected_base = if raw.contains('\\') {
-            "\\a\\b\\c"
-        } else {
-            "/a/b/c"
-        };
-        assert_eq!(raw, format!("workspace_tabs:{}", expected_base));
-        let decoded = PersistentKey::from_raw_key(&raw).unwrap();
-        match decoded {
-            PersistentKey::WorkspaceTabs { workspace_path } => {
-                assert_eq!(workspace_path.to_str().unwrap(), expected_base);
-            }
-            _ => panic!("Wrong type"),
-        }
-        assert!(
-            key.target_filename()
-                .unwrap()
-                .starts_with("workspace_tabs_")
-        );
+        assert_workspace_key(key);
     }
+}
 
+fn assert_workspace_key(key: PersistentKey) {
+    let raw = key.to_raw_key().unwrap();
+    let expected_base = if raw.contains('\\') {
+        "\\a\\b\\c"
+    } else {
+        "/a/b/c"
+    };
+    assert_eq!(raw, format!("workspace_tabs:{}", expected_base));
+    let decoded = PersistentKey::from_raw_key(&raw).unwrap();
+    match decoded {
+        PersistentKey::WorkspaceTabs { workspace_path } => {
+            assert_eq!(workspace_path.to_str().unwrap(), expected_base);
+        }
+        _ => panic!("Wrong type"),
+    }
+    assert!(
+        key.target_filename()
+            .unwrap()
+            .starts_with("workspace_tabs_")
+    );
+}
+
+fn assert_diagram_key_roundtrip() {
     let key = PersistentKey::Diagram {
         document_path: std::path::PathBuf::from("/a/b/c.md"),
         diagram_kind: "mermaid".to_string(),
@@ -60,7 +72,9 @@ fn list_uncovered_lines_test() {
     let fname = key.target_filename().unwrap();
     assert!(fname.starts_with("diagram_"));
     assert!(fname.ends_with(".json"));
+}
 
+fn assert_invalid_keys_rejected() {
     assert_eq!(PersistentKey::Unknown.to_raw_key(), None);
     assert_eq!(PersistentKey::Unknown.target_filename(), None);
     assert!(PersistentKey::from_raw_key("diagram_render:x:Mermaid:dark:abcd").is_none());

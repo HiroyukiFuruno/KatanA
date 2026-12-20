@@ -94,34 +94,20 @@ impl PreviewOps for KatanaApp {
         if self.full_refresh_special_preview(path, force) {
             return;
         }
-        let is_html = is_html_preview_path(path);
-        let actual_source = markdown_preview_source_for_path(path, source);
-        let h = ShellLogicOps::hash_str(&actual_source);
-        let path_buf = path.to_path_buf();
-        let current_hash = preview_hash_for_path(&self.tab_previews, &path_buf).unwrap_or(0);
-
-        if !force && current_hash != 0 && current_hash == h {
+        let Some(render) = self.prepare_full_preview(path, source, force) else {
+            return;
+        };
+        if render.is_html
+            && self.full_refresh_html_preview(path, &render.source, render.hash, force)
+        {
             return;
         }
-
-        tracing::debug!(
-            "[DEBUG-HASH] MISMATCH or FORCE. Running full_render for path: {:?}. force={}, current_hash={}, new_hash={}",
-            path_buf,
-            force,
-            current_hash,
-            h
-        );
-
-        if is_html && self.full_refresh_html_preview(path, &actual_source, h, force) {
-            return;
-        }
-
         self.full_refresh_standard_preview(
             path,
-            &actual_source,
-            h,
+            &render.source,
+            render.hash,
             FullPreviewRenderOptions {
-                is_html,
+                is_html: render.is_html,
                 force,
                 concurrency,
                 cache: self.state.config.cache.clone(),
@@ -161,5 +147,41 @@ impl PreviewOps for KatanaApp {
         let pane = Self::get_preview_pane(&mut self.tab_previews, path.clone());
         pane.full_render_document_failure(failure);
         update_preview_hash(&mut self.tab_previews, &path, 0);
+    }
+}
+
+struct FullPreviewSource {
+    source: String,
+    hash: u64,
+    is_html: bool,
+}
+
+impl KatanaApp {
+    fn prepare_full_preview(
+        &self,
+        path: &std::path::Path,
+        source: &str,
+        force: bool,
+    ) -> Option<FullPreviewSource> {
+        let is_html = is_html_preview_path(path);
+        let source = markdown_preview_source_for_path(path, source);
+        let hash = ShellLogicOps::hash_str(&source);
+        let path_buf = path.to_path_buf();
+        let current_hash = preview_hash_for_path(&self.tab_previews, &path_buf).unwrap_or(0);
+        if !force && current_hash != 0 && current_hash == hash {
+            return None;
+        }
+        tracing::debug!(
+            "[DEBUG-HASH] MISMATCH or FORCE. Running full_render for path: {:?}. force={}, current_hash={}, new_hash={}",
+            path_buf,
+            force,
+            current_hash,
+            hash
+        );
+        Some(FullPreviewSource {
+            source,
+            hash,
+            is_html,
+        })
     }
 }

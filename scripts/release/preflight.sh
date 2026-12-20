@@ -164,106 +164,32 @@ if [[ "$VERSION" == "0.22.47" ]]; then
         exit 1
     fi
 fi
-for CHANGE_DIR in openspec/changes/v${VERSION_DASHED}-*(N); do
-    if [[ -d "$CHANGE_DIR" ]]; then
-        CHANGE_NAME=$(basename "$CHANGE_DIR")
-        if [[ -f "$CHANGE_DIR/tasks.md" ]]; then
-            TASK_GATE_ARGS=()
-            if [[ "$TASK_GATE_MODE" == "pr-bootstrap" && "$CHANGE_NAME" == "v0-22-38-multi-format-document-viewer" ]]; then
-                TASK_GATE_ARGS=(
-                    --allow 5.7
-                    --allow 7.5
-                    --allow 7.6
-                    --allow 7.7
-                    --allow 8.2
-                    --allow 8.4
-                )
-            elif [[ "$TASK_GATE_MODE" == "pr-bootstrap" && "$CHANGE_NAME" == "v0-22-39-office2pdf-official-intake" ]]; then
-                TASK_GATE_ARGS=(
-                    --allow 3.1
-                    --allow 3.2
-                    --allow 3.3
-                    --allow 4.1
-                )
-            elif [[ "$TASK_GATE_MODE" == "release-artifact-pending" && "$CHANGE_NAME" == "v0-22-39-office2pdf-official-intake" ]]; then
-                # Public release verification can only run after GitHub publishes assets.
-                TASK_GATE_ARGS=(--allow 4.1)
-            elif [[ "$TASK_GATE_MODE" == "post-release-evidence" && "$CHANGE_NAME" == "v0-22-39-office2pdf-official-intake" ]]; then
-                # The post-release evidence change must have no incomplete OpenSpec tasks.
-                TASK_GATE_ARGS=()
-            elif [[ "$TASK_GATE_MODE" == "pr-bootstrap" && "$CHANGE_NAME" == "v0-22-40-pptx-external-hyperlink-intake" ]]; then
-                # CI screenshots and public release evidence do not exist before the PR runs.
-                TASK_GATE_ARGS=(--allow 3.3 --allow 4.2 --allow 4.3 --allow 5.1)
-            elif [[ "$TASK_GATE_MODE" == "release-artifact-pending" && "$CHANGE_NAME" == "v0-22-40-pptx-external-hyperlink-intake" ]]; then
-                # Public release verification can only run after GitHub publishes assets.
-                TASK_GATE_ARGS=(--allow 5.1)
-            elif [[ "$TASK_GATE_MODE" == "post-release-evidence" && "$CHANGE_NAME" == "v0-22-40-pptx-external-hyperlink-intake" ]]; then
-                # The post-release evidence change must have no incomplete OpenSpec tasks.
-                TASK_GATE_ARGS=()
-            elif [[ "$CHANGE_NAME" == "v0-22-41-document-viewer-defects" ]] && \
-                [[ "$TASK_GATE_MODE" == "pr-bootstrap" || \
-                    "$TASK_GATE_MODE" == "release-artifact-pending" || \
-                    "$TASK_GATE_MODE" == "post-release-evidence" ]]; then
-                # v0.22.41 has no deferred task: all release modes enforce strict completion.
-                TASK_GATE_ARGS=()
-            elif [[ "$VERSION" == "0.22.47" && \
-                "$CHANGE_NAME" == "v0-22-47-katana-contained-fixes" ]]; then
-                if ! python3 scripts/release/check-openspec-task-phase.py \
-                    "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
-                    error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
-                    exit 1
-                fi
-                success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
-                continue
-            elif [[ "$VERSION" == "0.22.46" && \
-                "$CHANGE_NAME" == "v0-22-46-startup-png-regex" ]]; then
-                if ! python3 scripts/release/check-openspec-task-phase.py \
-                    "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
-                    error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
-                    exit 1
-                fi
-                success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
-                continue
-            elif [[ "$VERSION" == "0.22.45" ]] && \
-                [[ "$CHANGE_NAME" == "v0-22-45-update-storage-preflight" || \
-                    "$CHANGE_NAME" == "v0-22-45-build-identity" ]]; then
-                if ! python3 scripts/release/check-openspec-task-phase.py \
-                    "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
-                    error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
-                    exit 1
-                fi
-                success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
-                continue
-            elif [[ "$VERSION" == "0.22.44" && \
-                "$CHANGE_NAME" == "v0-22-44-document-loading-input-regressions" ]]; then
-                if ! python3 scripts/release/check-openspec-task-phase.py \
-                    "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
-                    error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
-                    exit 1
-                fi
-                success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
-                continue
-            elif [[ "$VERSION" == "0.22.43" && \
-                "$CHANGE_NAME" == "v0-22-43-document-ui-regressions" ]]; then
-                if ! python3 scripts/release/check-openspec-task-phase.py \
-                    "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
-                    error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
-                    exit 1
-                fi
-                success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
-                continue
-            elif [[ "$TASK_GATE_MODE" != "strict" ]]; then
-                error "Unsupported OpenSpec task gate mode: $TASK_GATE_MODE"
-                exit 2
-            fi
-            if ! python3 scripts/release/check-openspec-task-completion.py \
-                "$CHANGE_DIR/tasks.md" "${TASK_GATE_ARGS[@]}"; then
-                error "OpenSpec change '$CHANGE_NAME' has incomplete tasks outside the permitted PR evidence phase."
-                exit 1
-            fi
-            success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE task gate."
-        fi
+if [[ "$VERSION" == "0.22.51" ]]; then
+    CHANGE_NAME=v0-22-51-dependency-refresh
+    if [[ ! -f "openspec/changes/$CHANGE_NAME/tasks.md" ]]; then
+        [[ "$TASK_GATE_MODE" == "post-release-evidence" ]] || { error "Missing v0.22.51 tasks."; exit 1; }
+        python3 -B scripts/release/check-openspec-task-phase.py "$VERSION" "$CHANGE_NAME" \
+            "$TASK_GATE_MODE" "openspec/changes/$CHANGE_NAME/tasks.md" || exit 1
     fi
+fi
+for CHANGE_DIR in openspec/changes/v${VERSION_DASHED}-*(N); do
+    [[ -d "$CHANGE_DIR" && -f "$CHANGE_DIR/tasks.md" ]] || continue
+    CHANGE_NAME=$(basename "$CHANGE_DIR")
+    case "$TASK_GATE_MODE:$CHANGE_NAME" in
+        strict:v0-22-43-document-ui-regressions|strict:v0-22-44-document-loading-input-regressions|\
+        strict:v0-22-45-update-storage-preflight|strict:v0-22-45-build-identity|\
+        strict:v0-22-46-startup-png-regex|strict:v0-22-47-katana-contained-fixes|strict:v0-22-51-*) ;;
+        strict:*)
+            python3 scripts/release/check-openspec-task-completion.py "$CHANGE_DIR/tasks.md" || exit 1
+            success "OpenSpec change '$CHANGE_NAME' satisfies the strict task gate."
+            continue ;;
+    esac
+    if ! python3 scripts/release/check-openspec-task-phase.py \
+        "$VERSION" "$CHANGE_NAME" "$TASK_GATE_MODE" "$CHANGE_DIR/tasks.md"; then
+        error "OpenSpec change '$CHANGE_NAME' failed its exact $TASK_GATE_MODE phase gate."
+        exit 1
+    fi
+    success "OpenSpec change '$CHANGE_NAME' satisfies the $TASK_GATE_MODE phase gate."
 done
 
 success "All preflight checks passed for v${VERSION}!"

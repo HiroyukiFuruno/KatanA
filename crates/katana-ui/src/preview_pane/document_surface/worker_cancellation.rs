@@ -1,18 +1,27 @@
+use katana_document_viewer::OfficeWorkerCancellation;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct DocumentWorkerCancellation(Arc<AtomicBool>);
+pub(super) struct DocumentWorkerCancellation {
+    cancelled: Arc<AtomicBool>,
+    office: OfficeWorkerCancellation,
+}
 
 impl DocumentWorkerCancellation {
     pub(super) fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.cancelled.store(true, Ordering::Release);
+        self.office.cancel();
     }
 
     pub(super) fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub(super) fn office(&self) -> &OfficeWorkerCancellation {
+        &self.office
     }
 }
 

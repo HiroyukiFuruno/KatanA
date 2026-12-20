@@ -21,34 +21,9 @@ impl<'a> EmptyWorkspaceView<'a> {
     }
 
     pub fn show(self, ui: &mut egui::Ui) {
-        ui.add_space(SPACING_TOP_MARGIN); // Push content down a bit for aesthetics
-
+        ui.add_space(SPACING_TOP_MARGIN);
         ui.vertical_centered(|ui| {
-            ui.add(crate::Icon::Explorer.ui_image(ui, crate::icon::IconSize::Large));
-            ui.add_space(SPACING_ICON_BOTTOM);
-
-            ui.heading(
-                egui::RichText::new(
-                    crate::i18n::I18nOps::get()
-                        .workspace
-                        .no_workspace_open
-                        .clone(),
-                )
-                .strong(),
-            );
-            ui.add_space(SPACING_HEADING_BOTTOM);
-
-            ui.label(
-                egui::RichText::new(
-                    crate::i18n::I18nOps::get()
-                        .workspace
-                        .open_folder_hint
-                        .clone(),
-                )
-                .color(ui.visuals().weak_text_color()),
-            );
-            ui.add_space(SPACING_HINT_BOTTOM);
-
+            Self::empty_message(ui);
             if ui
                 .add(egui::Button::new(
                     egui::RichText::new(crate::i18n::I18nOps::get().menu.open_workspace.clone())
@@ -63,7 +38,43 @@ impl<'a> EmptyWorkspaceView<'a> {
         ui.add_space(SPACING_RECENT_SEP_TOP);
         ui.separator();
         ui.add_space(SPACING_RECENT_SEP_BOTTOM);
+        Self::recent_heading(ui);
+        let histories: Vec<String> = self.histories.to_vec();
+        crate::views::panels::explorer::shared::SharedPathListRenderer::render_with_scroll(
+            ui,
+            &histories,
+            None,
+            self.action,
+            false,
+        );
+    }
+    fn empty_message(ui: &mut egui::Ui) {
+        ui.add(crate::Icon::Explorer.ui_image(ui, crate::icon::IconSize::Large));
+        ui.add_space(SPACING_ICON_BOTTOM);
 
+        ui.heading(
+            egui::RichText::new(
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .no_workspace_open
+                    .clone(),
+            )
+            .strong(),
+        );
+        ui.add_space(SPACING_HEADING_BOTTOM);
+
+        ui.label(
+            egui::RichText::new(
+                crate::i18n::I18nOps::get()
+                    .workspace
+                    .open_folder_hint
+                    .clone(),
+            )
+            .color(ui.visuals().weak_text_color()),
+        );
+        ui.add_space(SPACING_HINT_BOTTOM);
+    }
+    fn recent_heading(ui: &mut egui::Ui) {
         crate::widgets::AlignCenter::new()
             .left(|ui| {
                 ui.add_space(crate::shell::RECENT_WORKSPACES_HEADING_LEFT_PADDING);
@@ -83,14 +94,5 @@ impl<'a> EmptyWorkspaceView<'a> {
             })
             .show(ui);
         ui.add_space(SPACING_RECENT_LIST_TOP);
-
-        let histories: Vec<String> = self.histories.to_vec();
-        crate::views::panels::explorer::shared::SharedPathListRenderer::render_with_scroll(
-            ui,
-            &histories,
-            None,
-            self.action,
-            false,
-        );
     }
 }

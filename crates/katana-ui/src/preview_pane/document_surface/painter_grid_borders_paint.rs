@@ -3,6 +3,9 @@ use katana_document_viewer::DocumentGridSurfaceFrame;
 
 use super::painter_grid_borders::{PreparedBorderSide, PreparedBorderStyle, PreparedGridBorders};
 
+mod helpers;
+use helpers::{edge_points, emit_double, pattern_for_style};
+
 const DASH_LENGTH: f32 = 6.0;
 const GAP_LENGTH: f32 = 3.0;
 const DOT_LENGTH: f32 = 1.0;
@@ -79,23 +82,9 @@ fn paint_side(
     let color = side.color.unwrap_or(fallback);
     let width = side.style.width();
     let inward = if far_edge { -1.0 } else { 1.0 };
-    let edge = if horizontal {
-        let y = if far_edge { rect.bottom() } else { rect.top() };
-        (egui::pos2(rect.left(), y), egui::pos2(rect.right(), y))
-    } else {
-        let x = if far_edge { rect.right() } else { rect.left() };
-        (egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom()))
-    };
+    let edge = edge_points(rect, horizontal, far_edge);
     if side.style == PreparedBorderStyle::Double {
-        let stroke = egui::Stroke::new(DOUBLE_STROKE_WIDTH, color);
-        for distance in [DOUBLE_EDGE_OFFSET, DOUBLE_INNER_OFFSET] {
-            let delta = if horizontal {
-                egui::vec2(0.0, inward * distance)
-            } else {
-                egui::vec2(inward * distance, 0.0)
-            };
-            painter.line_segment([edge.0 + delta, edge.1 + delta], stroke);
-        }
+        emit_double(painter, edge, horizontal, inward, color);
         return;
     }
     let inset = if horizontal {
@@ -120,39 +109,11 @@ fn emit_style(
     style: PreparedBorderStyle,
     stroke: egui::Stroke,
 ) {
-    let pattern = match style {
-        PreparedBorderStyle::Dotted => &[DOT_LENGTH, GAP_LENGTH][..],
-        PreparedBorderStyle::Dashed | PreparedBorderStyle::MediumDashed => {
-            &[DASH_LENGTH, GAP_LENGTH][..]
-        }
-        PreparedBorderStyle::DashDot | PreparedBorderStyle::MediumDashDot => {
-            &[DASH_LENGTH, GAP_LENGTH, DOT_LENGTH, GAP_LENGTH][..]
-        }
-        PreparedBorderStyle::DashDotDot | PreparedBorderStyle::MediumDashDotDot => &[
-            DASH_LENGTH,
-            GAP_LENGTH,
-            DOT_LENGTH,
-            GAP_LENGTH,
-            DOT_LENGTH,
-            GAP_LENGTH,
-        ][..],
-        PreparedBorderStyle::SlantDashDot => {
-            emit_pattern(
-                painter,
-                start,
-                end,
-                &[DASH_LENGTH, GAP_LENGTH, DOT_LENGTH, GAP_LENGTH],
-                stroke,
-                true,
-            );
-            return;
-        }
-        _ => {
-            painter.line_segment([start, end], stroke);
-            return;
-        }
+    let Some((pattern, slant)) = pattern_for_style(style) else {
+        painter.line_segment([start, end], stroke);
+        return;
     };
-    emit_pattern(painter, start, end, pattern, stroke, false);
+    emit_pattern(painter, start, end, pattern, stroke, slant);
 }
 
 fn emit_pattern(

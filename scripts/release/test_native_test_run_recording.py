@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from cargo_fixture_environment import fixture_environment
+
 from native_test_run_recording import cargo_command
 from test_native_fixture_build_cache import prepared_fixture
 import test_native_test_run_identity as identity_fixtures
@@ -28,8 +30,8 @@ class RunRecordingTests(unittest.TestCase):
         self.assertIsInstance(timing["command"]["finished_at"], str)
 
     def environment(self, root: Path) -> dict:
-        result = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        result.update({"CARGO_TARGET_DIR": str(root / "target"), "CARGO_BUILD_JOBS": "1"})
+        result = fixture_environment(root, os.environ)
+        result["CARGO_BUILD_JOBS"] = "1"
         return result
 
     def fixture(self, root: Path, failing: bool) -> None:

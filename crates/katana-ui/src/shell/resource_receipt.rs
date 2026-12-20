@@ -1,3 +1,4 @@
+mod validation;
 use super::resource_snapshot::UiResourceSnapshot;
 use crate::debug_log::DebugLog;
 use serde::Serialize;
@@ -66,28 +67,8 @@ impl ResourceReceiptState {
             (Some(directory), Some(run_id)) => (directory, run_id),
             _ => return Err("receipt directory and run ID must be set together".to_owned()),
         };
-        if !directory.is_absolute() {
-            return Err("receipt directory must be absolute".to_owned());
-        }
-        let metadata = fs::symlink_metadata(&directory)
-            .map_err(|error| format!("receipt directory metadata failed: {error}"))?;
-        if metadata.file_type().is_symlink() || !metadata.is_dir() {
-            return Err("receipt directory must be an existing non-symlink directory".to_owned());
-        }
-        let run_id = run_id
-            .into_string()
-            .map_err(|_| "receipt run ID must be ASCII".to_owned())?;
-        if run_id.is_empty()
-            || run_id.len() > 64
-            || !run_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-        {
-            return Err(
-                "receipt run ID must be 1-64 ASCII letters, digits, dot, dash, or underscore"
-                    .to_owned(),
-            );
-        }
+        validation::directory(&directory)?;
+        let run_id = validation::run_id(run_id)?;
         Ok(Some(Self {
             directory,
             run_id,
@@ -107,14 +88,7 @@ impl ResourceReceiptState {
             return;
         };
         let serialized_at = Instant::now();
-        let payload = match serde_json::to_vec(&Receipt {
-            schema: "katana-completed-frame-resource-receipt-v1",
-            run_id: &self.run_id,
-            pid: std::process::id(),
-            seq: sequence,
-            snapshot: &snapshot,
-            snapshot_elapsed_us,
-        }) {
+        let payload = match self.serialize(sequence, &snapshot, snapshot_elapsed_us) {
             Ok(payload) => payload,
             Err(error) => return self.fail(format!("receipt serialization failed: {error}")),
         };
@@ -135,6 +109,21 @@ impl ResourceReceiptState {
         );
     }
 
+    fn serialize(
+        &self,
+        sequence: u64,
+        snapshot: &UiResourceSnapshot,
+        snapshot_elapsed_us: u64,
+    ) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&Receipt {
+            schema: "katana-completed-frame-resource-receipt-v1",
+            run_id: &self.run_id,
+            pid: std::process::id(),
+            seq: sequence,
+            snapshot,
+            snapshot_elapsed_us,
+        })
+    }
     pub(crate) fn begin_capture(&mut self) -> bool {
         if self.failed {
             return false;

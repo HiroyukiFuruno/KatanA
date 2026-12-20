@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from cargo_fixture_environment import fixture_environment
+
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDER = ROOT / "scripts/release/record-test-invocation.py"
@@ -122,6 +124,6 @@ def record_fixture(root: Path, output: Path) -> dict[str, Path]:
 
 
 def _environment(root: Path) -> dict[str, str]:
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    environment.update({"CARGO_TARGET_DIR": str(root / "target"), "CARGO_BUILD_JOBS": "1"})
+    environment = fixture_environment(root, os.environ)
+    environment["CARGO_BUILD_JOBS"] = "1"
     return environment

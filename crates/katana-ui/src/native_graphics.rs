@@ -86,18 +86,27 @@ mod tests {
         assert_eq!(actual.run_and_return, expected.run_and_return);
     }
 
-    #[test]
-    fn dx12_default_avoids_extra_wait_and_preserves_surface_and_adapter_configuration() {
-        let expected = eframe::NativeOptions::default();
-        let mut actual = expected.clone();
-        super::NativeGraphicsOps::configure_dx12_wait(&mut actual, None);
-        let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &actual.wgpu_options.wgpu_setup else {
-            panic!("the default setup creates the instance");
-        };
-        let eframe::egui_wgpu::WgpuSetup::CreateNew(original) = &expected.wgpu_options.wgpu_setup
+    fn new_setup(options: &eframe::NativeOptions) -> &eframe::egui_wgpu::WgpuSetupCreateNew {
+        let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &options.wgpu_options.wgpu_setup
         else {
             panic!("the default setup creates the instance");
         };
+        setup
+    }
+    fn dx12_compiler(setup: &eframe::egui_wgpu::WgpuSetupCreateNew) -> String {
+        format!(
+            "{:?}",
+            setup
+                .instance_descriptor
+                .backend_options
+                .dx12
+                .shader_compiler
+        )
+    }
+    fn assert_instance_options(
+        setup: &eframe::egui_wgpu::WgpuSetupCreateNew,
+        original: &eframe::egui_wgpu::WgpuSetupCreateNew,
+    ) {
         assert!(matches!(
             setup
                 .instance_descriptor
@@ -114,24 +123,17 @@ mod tests {
             setup.instance_descriptor.flags,
             original.instance_descriptor.flags
         );
-        assert_eq!(
-            format!(
-                "{:?}",
-                setup
-                    .instance_descriptor
-                    .backend_options
-                    .dx12
-                    .shader_compiler
-            ),
-            format!(
-                "{:?}",
-                original
-                    .instance_descriptor
-                    .backend_options
-                    .dx12
-                    .shader_compiler
-            )
-        );
+
+        assert_eq!(dx12_compiler(setup), dx12_compiler(original));
+    }
+    #[test]
+    fn dx12_default_avoids_extra_wait_and_preserves_surface_and_adapter_configuration() {
+        let expected = eframe::NativeOptions::default();
+        let mut actual = expected.clone();
+        super::NativeGraphicsOps::configure_dx12_wait(&mut actual, None);
+        let setup = new_setup(&actual);
+        let original = new_setup(&expected);
+        assert_instance_options(setup, original);
         assert_eq!(
             actual.wgpu_options.surface.present_mode,
             expected.wgpu_options.surface.present_mode

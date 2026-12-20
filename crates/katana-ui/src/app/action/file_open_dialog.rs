@@ -34,24 +34,28 @@ impl KatanaApp {
                     }
                     _ => return,
                 }
-                let active = self
-                    .state
-                    .active_document()
-                    .is_some_and(|document| document.path == path);
-                let pending = self.pending_workspace_file_open.as_ref() == Some(&path);
-                if active || pending {
-                    crate::app::preview::keyboard_focus::PageNavigationFocusOps::arm_for_selection(
-                        ctx, &path,
-                    );
-                } else {
-                    crate::app::preview::keyboard_focus::PageNavigationFocusOps::clear(ctx);
-                }
+                self.update_picked_file_focus(ctx, &path);
             }
             crate::shell_ui::NativeDialogResult::Cancelled => {}
             crate::shell_ui::NativeDialogResult::Unavailable => {
                 self.pending_dialog_action = Some(action);
                 self.file_dialog.pick_file();
             }
+        }
+    }
+
+    fn update_picked_file_focus(&self, ctx: &egui::Context, path: &std::path::Path) {
+        let active = self
+            .state
+            .active_document()
+            .is_some_and(|document| document.path == path);
+        let pending = self.pending_workspace_file_open.as_deref() == Some(path);
+        if active || pending {
+            crate::app::preview::keyboard_focus::PageNavigationFocusOps::arm_for_selection(
+                ctx, path,
+            );
+        } else {
+            crate::app::preview::keyboard_focus::PageNavigationFocusOps::clear(ctx);
         }
     }
 }

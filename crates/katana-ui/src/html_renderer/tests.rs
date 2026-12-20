@@ -1,5 +1,8 @@
 use super::*;
 
+const VIEWPORT_WIDTH: f32 = 600.0;
+const VIEWPORT_HEIGHT: f32 = 400.0;
+
 #[test]
 fn layout_trace_defers_details_until_tracing_is_active() {
     use std::cell::Cell;
@@ -43,26 +46,8 @@ fn ensure_svg_extension_preserves_existing_svg_suffix_before_query_string() {
 
 #[test]
 fn heading_with_align_center_is_centered() {
-    use eframe::egui;
-    use egui_kittest::{
-        Harness,
-        kittest::{NodeT, Queryable},
-    };
-
-    let html = "<h1 align=\"center\">Centered Heading</h1>";
-    let parser = katana_core::html::HtmlParser::new(std::path::Path::new("."));
-    let nodes = parser.parse(html);
-
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(600.0, 400.0))
-        .build_ui(move |ui| {
-            ui.set_width(600.0);
-            let renderer = HtmlRenderer::new(ui, std::path::Path::new("."));
-            renderer.render(&nodes);
-        });
-
-    harness.step();
-
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let harness = render_fixture("<h1 align=\"center\">Centered Heading</h1>");
     let bounds = harness.get_by_label("Centered Heading");
     let bounds = bounds
         .accesskit_node()
@@ -78,8 +63,7 @@ fn heading_with_align_center_is_centered() {
 
 #[test]
 fn details_and_table_render_static_labels() {
-    use eframe::egui;
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::kittest::Queryable;
 
     let html = r#"
 <details><summary>More</summary><p>Details body</p></details>
@@ -87,22 +71,30 @@ fn details_and_table_render_static_labels() {
   <tr><th>Name</th><th>State</th></tr>
   <tr><td>KatanA</td><td><a href="docs.html">Ready</a></td></tr>
 </table>"#;
-    let parser = katana_core::html::HtmlParser::new(std::path::Path::new("."));
-    let nodes = parser.parse(html);
-
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(600.0, 400.0))
-        .build_ui(move |ui| {
-            ui.set_width(600.0);
-            let renderer = HtmlRenderer::new(ui, std::path::Path::new("."));
-            renderer.render(&nodes);
-        });
-
-    harness.step();
+    let harness = render_fixture(html);
 
     let _summary = harness.get_by_label("More");
     let _body = harness.get_by_label("Details body");
     let _header = harness.get_by_label("Name");
     let _cell = harness.get_by_label("KatanA");
     let _link = harness.get_by_label("Ready");
+}
+
+fn render_fixture(html: &str) -> egui_kittest::Harness<'static> {
+    use eframe::egui;
+    use egui_kittest::Harness;
+    let parser = katana_core::html::HtmlParser::new(std::path::Path::new("."));
+    let nodes = parser.parse(html);
+
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT))
+        .build_ui(move |ui| {
+            ui.set_width(VIEWPORT_WIDTH);
+            let renderer = HtmlRenderer::new(ui, std::path::Path::new("."));
+            renderer.render(&nodes);
+        });
+
+    harness.step();
+
+    harness
 }

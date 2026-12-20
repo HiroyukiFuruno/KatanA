@@ -29,6 +29,17 @@ fn test_renderer_sanity() {
     });
 }
 
+fn assert_parent_width(ui: &Ui, parent_max_width: f32) {
+    /* WHY: Verification - Resulting UI min_rect MUST be within parent constraint.
+    The returned response rect tracks the inner content size, so it CAN be larger.
+    We exclusively check the UI's bounding box to ensure layout won't push the splitter. */
+    assert!(
+        ui.min_rect().width() <= parent_max_width + 1.0,
+        "Layout expansion detected in UI! UI min_rect width of {}, max_width was {}",
+        ui.min_rect().width(),
+        parent_max_width
+    );
+}
 #[test]
 fn test_renderer_long_content_no_expand() {
     let ctx = Context::default();
@@ -58,15 +69,6 @@ fn test_renderer_long_content_no_expand() {
             parent_max_width,
             &mut render_cell,
         );
-
-        /* WHY: Verification - Resulting UI min_rect MUST be within parent constraint.
-        The returned response rect tracks the inner content size, so it CAN be larger.
-        We exclusively check the UI's bounding box to ensure layout won't push the splitter. */
-        assert!(
-            ui.min_rect().width() <= parent_max_width + 1.0,
-            "Layout expansion detected in UI! UI min_rect width of {}, max_width was {}",
-            ui.min_rect().width(),
-            parent_max_width
-        );
+        assert_parent_width(&ui, parent_max_width);
     });
 }

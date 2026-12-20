@@ -63,23 +63,32 @@ fn pointer_button(pressed: bool) -> egui::Event {
 #[test]
 fn grid_commands_cover_selection_scroll_drag_and_navigation() {
     let context = crate::test_ui::Context::default();
+    assert_selection(&context);
+    assert_scroll(&context);
+    assert_drag(&context);
+    assert_navigation(&context);
+}
+
+fn assert_selection(context: &crate::test_ui::Context) {
     run_commands(
-        &context,
+        context,
         vec![egui::Event::PointerMoved(egui::pos2(
             POINTER_COORDINATE,
             POINTER_COORDINATE,
         ))],
     );
-    run_commands(&context, vec![pointer_button(true)]);
-    let clicked = run_commands(&context, vec![pointer_button(false)]);
+    run_commands(context, vec![pointer_button(true)]);
+    let clicked = run_commands(context, vec![pointer_button(false)]);
     assert!(clicked.iter().any(|command| matches!(
         command,
         DocumentSurfaceCommand::Grid(DocumentGridCommand::SelectAt { x, y, .. })
             if *x == POINTER_COORDINATE_I32 && *y == POINTER_COORDINATE_I32
     )));
+}
 
+fn assert_scroll(context: &crate::test_ui::Context) {
     let scrolled = run_commands(
-        &context,
+        context,
         vec![
             egui::Event::PointerMoved(egui::pos2(POINTER_COORDINATE, POINTER_COORDINATE)),
             egui::Event::MouseWheel {
@@ -95,22 +104,26 @@ fn grid_commands_cover_selection_scroll_drag_and_navigation() {
         command,
         DocumentSurfaceCommand::Grid(DocumentGridCommand::ScrollTo { .. })
     )));
+}
 
-    run_commands(&context, vec![pointer_button(true)]);
+fn assert_drag(context: &crate::test_ui::Context) {
+    run_commands(context, vec![pointer_button(true)]);
     let dragged = run_commands(
-        &context,
+        context,
         vec![egui::Event::PointerMoved(egui::pos2(DRAG_X, DRAG_Y))],
     );
     assert!(dragged.iter().any(|command| matches!(
         command,
         DocumentSurfaceCommand::Grid(DocumentGridCommand::ScrollTo { .. })
     )));
-    run_commands(&context, vec![pointer_button(false)]);
+    run_commands(context, vec![pointer_button(false)]);
+}
 
+fn assert_navigation(context: &crate::test_ui::Context) {
     let mut shift = egui::Modifiers::NONE;
     shift.shift = true;
     let navigated = run_focused_commands(
-        &context,
+        context,
         vec![
             egui::Event::ModifiersChanged(shift),
             egui::Event::Key {
@@ -133,6 +146,11 @@ fn grid_commands_cover_selection_scroll_drag_and_navigation() {
 
 #[test]
 fn grid_helpers_cover_saturation_and_every_navigation_mapping() {
+    assert_offsets();
+    assert_navigation_mapping();
+}
+
+fn assert_offsets() {
     assert_eq!(super::offset(u32::MAX, OFFSET_DELTA), u32::MAX);
     assert_eq!(super::offset(2, -OFFSET_DELTA), 0);
     assert!(matches!(
@@ -142,7 +160,9 @@ fn grid_helpers_cover_saturation_and_every_navigation_mapping() {
             y: EXPECTED_SCROLL_Y,
         })
     ));
+}
 
+fn assert_navigation_mapping() {
     for (key, expected) in [
         (egui::Key::ArrowLeft, DocumentGridNavigation::Left),
         (egui::Key::ArrowRight, DocumentGridNavigation::Right),

@@ -68,14 +68,14 @@ jobs:
           bash scripts/ci/check-native-office-worker-contract.sh
           bash scripts/ci/check-linux-office-worker-contract.sh
           python3 -B scripts/release/test_worker_snapshot.py
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         if: steps.docs_scope.outcome != 'success' || (steps.docs_scope.outputs.docs_only != 'true' && steps.docs_scope.outputs.scratch_only != 'true' && steps.docs_scope.outputs.non_release_hotfix != 'true' && steps.docs_scope.outputs.audit_reason_only != 'true')
         with:
           toolchain: stable
           components: llvm-tools-preview
       - name: Install release validation tools
         if: steps.docs_scope.outcome != 'success' || (steps.docs_scope.outputs.docs_only != 'true' && steps.docs_scope.outputs.scratch_only != 'true' && steps.docs_scope.outputs.non_release_hotfix != 'true' && steps.docs_scope.outputs.audit_reason_only != 'true')
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.20.2,cargo-llvm-cov@0.9.1
           fallback: none

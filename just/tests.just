@@ -99,17 +99,25 @@ check-native-office-worker-contract:
 test-docker-volume-lifecycle:
     {{RTK_CMD}}python3 -B scripts/docker/test-volume-lifecycle.py -v
 
+# Docker依存キャッシュの分離・trusted opt-in・回帰契約を検査する。
+test-docker-cache-contract:
+    {{RTK_CMD}}python3 -B scripts/ci/docker_cache_contract.py -v
+
+# 通常の push と同じ環境で実ワーカーを一度だけ準備し、表示・終了・再表示をまとめて検査する。
+test-office-reopen: check-native-office-worker-contract
+    {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "{{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib -- office_cache_tests office_cancel_tests doc_close_latency_tests --nocapture --test-threads=1"
+
 # Use real Docker containers, including stopped-volume references, without project images.
 check-docker-volume-lifecycle:
     {{RTK_CMD}}python3 -B scripts/docker/test-volume-lifecycle-real.py -v
 
 # Verify test execution in isolated Linux environment
 check-linux: check-linux-office-worker-contract check-docker-volume-lifecycle
-    {{DOCKER}} compose -f platforms/linux/ci/compose.yml run --rm -e RUST_TEST_THREADS="{{RUST_TEST_THREADS}}" -e RUSTFLAGS="{{RUSTFLAGS}} -C link-arg=-fuse-ld=lld" ubuntu-test bash -c "ulimit -c 0 && cargo sweep --time 7 --dry-run && python3 scripts/ci/test_html_fixture_host_contract.py && python3 scripts/ci/test_html_host_process_group.py && bash scripts/ci/with-office-test-worker.sh 'cargo test --locked -q --workspace'"
+    {{RTK_CMD}}python3 -B scripts/ci/docker_cache.py linux -- -e RUST_TEST_THREADS="{{RUST_TEST_THREADS}}" -e RUSTFLAGS="{{RUSTFLAGS}} -C link-arg=-fuse-ld=lld" ubuntu-test bash -c "ulimit -c 0 && cargo sweep --time 7 --dry-run && python3 scripts/ci/test_html_fixture_host_contract.py && python3 scripts/ci/test_html_host_process_group.py && bash scripts/ci/with-office-test-worker.sh 'cargo test --locked -q --workspace'"
 
 # Verify Windows cross-compilation without running tests
 check-windows:
-    {{DOCKER}} compose -f platforms/windows/ci/compose.yml run --rm windows-test bash -c "cargo sweep --time 7 --dry-run && cargo xwin check -q --workspace --target x86_64-pc-windows-msvc --tests"
+    {{RTK_CMD}}python3 -B scripts/ci/docker_cache.py windows -- windows-test bash -c "cargo sweep --time 7 --dry-run && cargo xwin check -q --workspace --target x86_64-pc-windows-msvc --tests"
 
 # Verify test/compilation across all target platforms (Linux, Windows)
 check-platforms: check-linux check-windows

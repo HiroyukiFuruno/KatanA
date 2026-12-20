@@ -44,24 +44,31 @@ impl MarkdownAnchorOps {
             }
         }
         if let Some(hovered) = hovered_lines {
-            if !local_hovered_spans.is_empty() {
-                #[cfg(feature = "screenshot-test-hooks")]
-                crate::preview_pane::overlay_inspection::PreviewOverlayInspectionOps::increment(
-                    _ctx,
-                    |inspection| {
-                        inspection.hovered_markdown_spans += local_hovered_spans.len() as u32
-                    },
-                );
-            }
-            for local_span in local_hovered_spans {
-                hovered.push(SectionRenderUtilsOps::span_to_range(
-                    md,
-                    &local_span,
-                    global_line_offset,
-                    true,
-                    true,
-                ));
-            }
+            Self::hovered(_ctx, md, global_line_offset, hovered, local_hovered_spans);
+        }
+    }
+    fn hovered(
+        _ctx: &egui::Context,
+        md: &str,
+        global_line_offset: usize,
+        hovered: &mut Vec<std::ops::Range<usize>>,
+        local_hovered_spans: Vec<std::ops::Range<usize>>,
+    ) {
+        if !local_hovered_spans.is_empty() {
+            #[cfg(feature = "screenshot-test-hooks")]
+            crate::preview_pane::overlay_inspection::PreviewOverlayInspectionOps::increment(
+                _ctx,
+                |inspection| inspection.hovered_markdown_spans += local_hovered_spans.len() as u32,
+            );
+        }
+        for local_span in local_hovered_spans {
+            hovered.push(SectionRenderUtilsOps::span_to_range(
+                md,
+                &local_span,
+                global_line_offset,
+                true,
+                true,
+            ));
         }
     }
 }

@@ -11,6 +11,9 @@ use katana_document_viewer::{
 use super::painter::{DocumentFramePainter, paint_document_frame};
 use super::source::DocumentSurfaceSource;
 
+#[path = "painter_tests/page_tests.rs"]
+mod page_tests;
+
 const VIEWPORT_WIDTH: u32 = 960;
 const VIEWPORT_HEIGHT: u32 = 640;
 const CELL_OFFSET: i32 = 10;
@@ -123,48 +126,6 @@ fn paint(frame: &DocumentFrame, painter: &mut DocumentFramePainter) -> Vec<Docum
     });
     assert!(!output.shapes.is_empty());
     commands
-}
-
-#[test]
-fn page_frame_is_projected_without_owning_pdf_layout() {
-    let frame = frame("representative.pdf");
-    assert_eq!(frame.surface.kind(), DocumentSurfaceKind::Page);
-    let fingerprint = frame
-        .surface
-        .page()
-        .expect("page surface")
-        .fingerprint
-        .clone();
-    let mut painter = DocumentFramePainter::default();
-
-    let first = paint(&frame, &mut painter);
-    let first_texture = painter.texture.as_ref().expect("page texture").id();
-    let second = paint(&frame, &mut painter);
-    let context = crate::test_ui::Context::default();
-    let mut fallback = Vec::new();
-    let borders = Default::default();
-    context.run_ui(input(), |ui| {
-        fallback = super::painter_grid::paint(ui, &frame.surface, &borders).expect("grid paint");
-    });
-
-    assert!(matches!(
-        first.as_slice(),
-        [DocumentSurfaceCommand::Resize(_)]
-    ));
-    assert_eq!(first, second);
-    assert_eq!(
-        painter.texture_fingerprint.as_deref(),
-        Some(fingerprint.as_str())
-    );
-    assert_eq!(
-        painter.texture.as_ref().expect("reused texture").id(),
-        first_texture
-    );
-    assert!(matches!(
-        fallback.as_slice(),
-        [DocumentSurfaceCommand::Resize(_)]
-    ));
-    assert!(format!("{painter:?}").contains(&fingerprint));
 }
 
 #[test]

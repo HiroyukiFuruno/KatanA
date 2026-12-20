@@ -13,7 +13,6 @@ impl ThemeEditorModalOps {
         if !ui.data(|d| d.get_temp::<bool>(modal_id).unwrap_or(false)) {
             return;
         }
-        let mut close = false;
         let i18n = crate::i18n::I18nOps::get();
         egui::Window::new(i18n.settings.theme.save_custom_theme_title.clone())
             .collapsible(false)
@@ -22,62 +21,8 @@ impl ThemeEditorModalOps {
             .max_width(THEME_SAVE_MODAL_WIDTH)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ui.ctx(), |ui| {
-                let name_id = egui::Id::new("custom_theme_name_input");
-                let mut name = ui.data(|d| d.get_temp::<String>(name_id).unwrap_or_default());
-                crate::widgets::AlignCenter::new()
-                    .shrink_to_fit(true)
-                    .content(|ui| {
-                        ui.label(
-                            crate::i18n::I18nOps::get()
-                                .settings
-                                .theme
-                                .theme_name_label
-                                .clone(),
-                        );
-                        let re = ui.add(
-                            egui::TextEdit::singleline(&mut name)
-                                .desired_width(THEME_SAVE_INPUT_WIDTH),
-                        );
-                        re.widget_info(|| {
-                            egui::WidgetInfo::text_edit(
-                                ui.is_enabled(),
-                                name.clone(),
-                                name.clone(),
-                                crate::i18n::I18nOps::get()
-                                    .settings
-                                    .theme
-                                    .theme_name_label
-                                    .clone(),
-                            )
-                        });
-                        re.request_focus();
-                        if re.changed() {
-                            ui.data_mut(|d| d.insert_temp(name_id, name.clone()));
-                        }
-                    })
-                    .show(ui);
-                ui.add_space(SUBSECTION_SPACING);
-                crate::widgets::AlignCenter::new()
-                    .shrink_to_fit(true)
-                    .content(|ui| {
-                        if ui
-                            .button(crate::i18n::I18nOps::get().action.cancel.clone())
-                            .clicked()
-                        {
-                            close = true;
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .button(crate::i18n::I18nOps::get().action.save.clone())
-                                .clicked()
-                                && !name.is_empty()
-                            {
-                                save_custom_theme(ui, state, &name);
-                                close = true;
-                            }
-                        });
-                    })
-                    .show(ui);
+                let name = Self::theme_name(ui);
+                let close = Self::buttons(ui, state, &name);
                 if close || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     ui.data_mut(|d: &mut egui::util::IdTypeMap| {
                         d.insert_temp(modal_id, false);
@@ -88,6 +33,59 @@ impl ThemeEditorModalOps {
                     });
                 }
             });
+    }
+    fn theme_name(ui: &mut egui::Ui) -> String {
+        let name_id = egui::Id::new("custom_theme_name_input");
+        let mut name = ui.data(|d| d.get_temp::<String>(name_id).unwrap_or_default());
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                let label = &crate::i18n::I18nOps::get().settings.theme.theme_name_label;
+                ui.label(label);
+                let re = ui.add(
+                    egui::TextEdit::singleline(&mut name).desired_width(THEME_SAVE_INPUT_WIDTH),
+                );
+                re.widget_info(|| {
+                    egui::WidgetInfo::text_edit(
+                        ui.is_enabled(),
+                        name.clone(),
+                        name.clone(),
+                        label.clone(),
+                    )
+                });
+                re.request_focus();
+                if re.changed() {
+                    ui.data_mut(|d| d.insert_temp(name_id, name.clone()));
+                }
+            })
+            .show(ui);
+        name
+    }
+    fn buttons(ui: &mut egui::Ui, state: &mut crate::app_state::AppState, name: &str) -> bool {
+        let mut close = false;
+        ui.add_space(SUBSECTION_SPACING);
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                if ui
+                    .button(crate::i18n::I18nOps::get().action.cancel.clone())
+                    .clicked()
+                {
+                    close = true;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button(crate::i18n::I18nOps::get().action.save.clone())
+                        .clicked()
+                        && !name.is_empty()
+                    {
+                        save_custom_theme(ui, state, name);
+                        close = true;
+                    }
+                });
+            })
+            .show(ui);
+        close
     }
 }
 

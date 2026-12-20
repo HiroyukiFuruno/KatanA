@@ -108,30 +108,38 @@ impl DocSearchBar {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_min_width(DOC_SEARCH_COUNT_WIDTH);
-                if match_count > 0 {
-                    ui.label(crate::i18n::I18nOps::tf(
-                        &crate::i18n::I18nOps::get().search.doc_search_count,
-                        &[
-                            (
-                                "index",
-                                &format!("{}", search_state.doc_search_active_index + 1),
-                            ),
-                            ("total", &format!("{}", match_count)),
-                        ],
-                    ));
-                } else {
-                    let mut text = egui::RichText::new(
-                        crate::i18n::I18nOps::get()
-                            .search
-                            .doc_search_no_results
-                            .clone(),
-                    );
-                    if !search_state.doc_search.query.is_empty() {
-                        text = text.color(ui.visuals().error_fg_color);
-                    }
-                    ui.label(text);
-                }
+                Self::render_match_label(ui, search_state, match_count);
             },
         );
+    }
+
+    fn render_match_label(
+        ui: &mut egui::Ui,
+        search_state: &crate::state::search::SearchState,
+        match_count: usize,
+    ) {
+        if match_count > 0 {
+            ui.label(crate::i18n::I18nOps::tf(
+                &crate::i18n::I18nOps::get().search.doc_search_count,
+                &[
+                    (
+                        "index",
+                        &format!("{}", search_state.doc_search_active_index + 1),
+                    ),
+                    ("total", &format!("{}", match_count)),
+                ],
+            ));
+            return;
+        }
+        let mut text = egui::RichText::new(
+            crate::i18n::I18nOps::get()
+                .search
+                .doc_search_no_results
+                .clone(),
+        );
+        if !search_state.doc_search.query.is_empty() {
+            text = text.color(ui.visuals().error_fg_color);
+        }
+        ui.label(text);
     }
 }

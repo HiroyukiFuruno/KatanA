@@ -51,7 +51,24 @@ impl ThemePresetBuilder {
         selection: Rgb,
         is_dark: bool,
     ) -> CodeColors {
-        let current_line_background = Rgba {
+        CodeColors {
+            background: c_bg,
+            text: self.text,
+            line_number_text: t_sec,
+            line_number_active_text: self.text,
+            current_line_background: Self::current_line_color(is_dark),
+            hover_line_background: ThemeOps::to_rgba(
+                self.accent,
+                DEFAULT_HOVER_LINE_HIGHLIGHT_ALPHA,
+            ),
+            selection,
+            search_match: Self::SEARCH_MATCH,
+            search_active: Self::SEARCH_ACTIVE,
+        }
+    }
+
+    const fn current_line_color(is_dark: bool) -> Rgba {
+        Rgba {
             r: 0,
             g: 0,
             b: 0,
@@ -60,32 +77,21 @@ impl ThemePresetBuilder {
             } else {
                 DEFAULT_CODE_CURRENT_LINE_LIGHT_ALPHA
             },
-        };
-        CodeColors {
-            background: c_bg,
-            text: self.text,
-            line_number_text: t_sec,
-            line_number_active_text: self.text,
-            current_line_background,
-            hover_line_background: ThemeOps::to_rgba(
-                self.accent,
-                DEFAULT_HOVER_LINE_HIGHLIGHT_ALPHA,
-            ),
-            selection,
-            search_match: Rgba {
-                r: Self::DEFAULT_SEARCH_MATCH_R,
-                g: Self::DEFAULT_SEARCH_MATCH_G,
-                b: Self::DEFAULT_SEARCH_MATCH_B,
-                a: Self::DEFAULT_SEARCH_MATCH_A,
-            },
-            search_active: Rgba {
-                r: Self::DEFAULT_SEARCH_MATCH_R,
-                g: Self::DEFAULT_SEARCH_ACTIVE_G,
-                b: Self::DEFAULT_SEARCH_MATCH_B,
-                a: Self::DEFAULT_SEARCH_ACTIVE_A,
-            },
         }
     }
+
+    const SEARCH_MATCH: Rgba = Rgba {
+        r: Self::DEFAULT_SEARCH_MATCH_R,
+        g: Self::DEFAULT_SEARCH_MATCH_G,
+        b: Self::DEFAULT_SEARCH_MATCH_B,
+        a: Self::DEFAULT_SEARCH_MATCH_A,
+    };
+    const SEARCH_ACTIVE: Rgba = Rgba {
+        r: Self::DEFAULT_SEARCH_MATCH_R,
+        g: Self::DEFAULT_SEARCH_ACTIVE_G,
+        b: Self::DEFAULT_SEARCH_MATCH_B,
+        a: Self::DEFAULT_SEARCH_ACTIVE_A,
+    };
 
     pub(super) const fn build_preview(
         &self,

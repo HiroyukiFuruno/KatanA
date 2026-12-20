@@ -16,40 +16,29 @@ impl KatanaApp {
             .unwrap_or_default();
 
         if !members_to_close.is_empty() {
-            let active_path = self.state.active_document().map(|d| d.path.clone());
-            let old_docs = std::mem::take(&mut self.state.document.open_documents);
-            let mut keep = Vec::new();
-            for doc in old_docs.into_iter() {
-                if members_to_close.contains(&doc.path.to_string_lossy().to_string()) {
-                    self.state.push_recently_closed(doc.path, doc.is_pinned);
-                } else {
-                    keep.push(doc);
-                }
-            }
-            self.state.document.open_documents = keep;
-            let docs_len = self.state.document.open_documents.len();
-            if let Some(p) = active_path {
-                let new_idx = self
-                    .state
-                    .document
-                    .open_documents
-                    .iter()
-                    .position(|d| d.path == p);
-                self.state.document.active_doc_idx = if docs_len > 0 {
-                    new_idx.or(Some(docs_len - 1))
-                } else {
-                    None
-                };
-            } else {
-                self.state.document.active_doc_idx = if docs_len > 0 {
-                    Some(docs_len - 1)
-                } else {
-                    None
-                };
-            }
+            self.close_group_members(&members_to_close);
         }
         self.state.document.tab_groups.retain(|g| g.id != group_id);
         self.save_workspace_state();
+    }
+
+    fn close_group_members(&mut self, members_to_close: &[String]) {
+        let active_path = self.state.active_path();
+        let old_docs = std::mem::take(&mut self.state.document.open_documents);
+        let mut keep = Vec::new();
+        for doc in old_docs {
+            if members_to_close.contains(&doc.path.to_string_lossy().to_string()) {
+                self.state.push_recently_closed(doc.path, doc.is_pinned);
+            } else {
+                keep.push(doc);
+            }
+        }
+        self.state.document.open_documents = keep;
+
+        let documents = &self.state.document.open_documents;
+        self.state.document.active_doc_idx = active_path
+            .and_then(|path| documents.iter().position(|doc| doc.path == path))
+            .or_else(|| documents.len().checked_sub(1));
     }
 
     pub(super) fn handle_action_toggle_collapse_tab_group(&mut self, group_id: String) {

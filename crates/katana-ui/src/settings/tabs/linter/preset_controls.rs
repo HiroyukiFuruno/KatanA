@@ -61,12 +61,7 @@ impl LinterPresetControlsOps {
             );
         }
         if response.save_clicked {
-            LinterPresetOps::sync_user_preset_state(
-                &mut state.config.settings.settings_mut().linter,
-            );
-            ui.data_mut(|data| {
-                data.insert_temp(egui::Id::new("katana_linter_saving_preset"), true);
-            });
+            Self::open_save_dialog(state, ui);
         }
         if response.advanced_clicked {
             *is_advanced_open = true;
@@ -75,5 +70,12 @@ impl LinterPresetControlsOps {
             let _ = state.config.try_save_settings();
             *action = Some(AppAction::RefreshDiagnostics);
         }
+    }
+
+    fn open_save_dialog(state: &mut crate::app_state::AppState, ui: &mut egui::Ui) {
+        LinterPresetOps::sync_user_preset_state(&mut state.config.settings.settings_mut().linter);
+        ui.data_mut(|data| {
+            data.insert_temp(egui::Id::new("katana_linter_saving_preset"), true);
+        });
     }
 }

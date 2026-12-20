@@ -5,6 +5,11 @@ use eframe::egui;
 
 impl KatanaApp {
     pub(crate) fn show_workspace_visibility_modals(&mut self, ctx: &egui::Context) {
+        self.show_workspace_toggle_dialog(ctx);
+        self.show_workspace_history_dialog(ctx);
+    }
+
+    fn show_workspace_toggle_dialog(&mut self, ctx: &egui::Context) {
         if self.state.layout.show_workspace_panel {
             let current_root = self
                 .state
@@ -26,7 +31,9 @@ impl KatanaApp {
             )
             .show(ctx);
         }
+    }
 
+    fn show_workspace_history_dialog(&mut self, ctx: &egui::Context) {
         if self.state.layout.show_history_panel {
             let current_root = self
                 .state

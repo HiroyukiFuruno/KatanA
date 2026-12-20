@@ -6,21 +6,13 @@ impl KatanaApp {
         let Some(previous) = previous.filter(|previous| *previous != next) else {
             return;
         };
-        if self
-            .state
-            .document
-            .open_documents
-            .iter()
-            .any(|document| document.path == next)
-        {
+        let documents = &self.state.document.open_documents;
+        if documents.iter().any(|doc| doc.path == next) {
             return;
         }
-        let Some(index) = self
-            .state
-            .document
-            .open_documents
+        let Some(index) = documents
             .iter()
-            .position(|document| document.path == previous && !document.is_dirty)
+            .position(|doc| doc.path == previous && !doc.is_dirty)
         else {
             return;
         };
@@ -31,6 +23,9 @@ impl KatanaApp {
         document.is_reference = true;
         self.state.document.open_documents[index] = document;
         self.state.document.replace_path_references(previous, next);
+        self.retarget_binary_requests(previous, next);
+    }
+    fn retarget_binary_requests(&mut self, previous: &Path, next: &Path) {
         /* WHY: 実際に移行したタブだけ後続応答を追従させ、閉じたタブへの応答拒否は維持する。 */
         for request in &mut self.state.url_tab.pending_url_requests {
             if request.target_document.as_deref() == Some(previous) {

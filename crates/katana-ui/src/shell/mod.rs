@@ -5,10 +5,7 @@ use katana_platform::FilesystemService;
 #[doc(hidden)]
 pub use katana_document_viewer::DocumentResourceSnapshot as DocumentResourceSnapshotForTest;
 
-use crate::{
-    app_state::{AppAction, AppState},
-    preview_pane::PreviewPane,
-};
+use crate::app_state::{AppAction, AppState};
 mod resource_observation;
 mod resource_receipt;
 mod resource_snapshot;
@@ -16,7 +13,9 @@ mod startup_workspace;
 mod test_hooks;
 mod transient_workspace;
 mod types;
-pub(crate) use types::{ExplorerLoadType, ExportTask, PendingHtmlPreviewRefresh, TabPreviewCache};
+pub(crate) use types::{
+    ExplorerLoadMessage, ExplorerLoadType, ExportTask, PendingHtmlPreviewRefresh, TabPreviewCache,
+};
 pub use types::{KatanaApp, UpdateInstallEvent};
 
 pub mod constants;
@@ -25,7 +24,6 @@ pub(crate) use constants::*;
 pub(crate) const ACTIVITY_RAIL_PADDING: f32 = 8.0;
 
 pub(crate) const TREE_ROW_HEIGHT: f32 = 22.0;
-pub(crate) const TREE_LABEL_HOFFSET: f32 = 4.0;
 pub(crate) const TREE_FONT_SIZE: f32 = 13.0;
 pub(crate) const TREE_INDENT_STEP: f32 = 12.0;
 pub(crate) const TREE_ICON_ARROW_GAP: f32 = 4.0;
@@ -44,53 +42,24 @@ pub(crate) const ACTIVE_FILE_HIGHLIGHT_ROUNDING: f32 = 3.0;
 impl KatanaApp {
     pub fn new(state: AppState) -> Self {
         tracing::debug!("KatanaApp::new: Start");
-        let resource_receipt = resource_receipt::ResourceReceiptState::from_environment();
-        let mut app = Self {
-            state,
-            fs: FilesystemService::new(),
-            pending_action: AppAction::None,
-            tab_previews: Vec::new(),
-            closed_document_preview_memory_pending: false,
-            explorer_rx: None,
-            update_rx: None,
-            changelog_rx: None,
-            update_install_rx: None,
-            export_tasks: Vec::new(),
-            pending_document_loads: std::collections::VecDeque::new(),
-            pending_workspace_file_open: None,
-            linter_doc_rx: None,
-            linter_docs_cache: std::collections::HashMap::new(),
-            show_about: false,
-            show_update_dialog: false,
-            update_markdown_cache: egui_commonmark::CommonMarkCache::default(),
-            update_notified: false,
-            about_icon: None,
-            cached_theme: None,
-            cached_font_size: None,
-            cached_font_family: None,
-            settings_preview: PreviewPane::default(),
-            needs_splash: !cfg!(test),
-            splash_start: None,
-            show_meta_info_for: None,
-            pending_relaunch: None,
-            changelog_sections: Vec::new(),
-            needs_changelog_display: false,
-            old_app_version: None,
-            editor_cursor_range: None,
-            pending_editor_cursor: None,
-            file_dialog: egui_file_dialog::FileDialog::new(),
-            pending_dialog_action: None,
-            pending_html_preview_refresh: None,
-            html_preview_observer: None,
-            resource_receipt,
-        };
+        let mut app = Self::new_shell(state);
+        app.configure_changelog();
+        app.clear_transient_workspace_restore_state();
+        tracing::debug!("KatanaApp::new: End");
+
+        startup_workspace::WorkspaceStartupOps::restore_workspace(&mut app);
+
+        app
+    }
+
+    fn configure_changelog(&mut self) {
         let current_version = env!("CARGO_PKG_VERSION");
         let mut show_changelog = false;
 
         {
-            let settings_mut = app.state.config.settings.settings_mut();
+            let settings_mut = self.state.config.settings.settings_mut();
             if let Some(prev) = &settings_mut.updates.previous_app_version {
-                app.old_app_version = Some(prev.clone());
+                self.old_app_version = Some(prev.clone());
                 if prev != current_version {
                     show_changelog = true;
                 }
@@ -103,23 +72,46 @@ impl KatanaApp {
         }
 
         if show_changelog {
-            if !app.state.config.try_save_settings() {
+            if !self.state.config.try_save_settings() {
                 tracing::warn!("Failed to save previous_app_version");
             }
-            app.needs_changelog_display = true;
+            self.presentation.needs_changelog_display = true;
         }
-
-        app.clear_transient_workspace_restore_state();
-        tracing::debug!("KatanaApp::new: End");
-
-        startup_workspace::WorkspaceStartupOps::restore_workspace(&mut app);
-
-        app
     }
-
+    fn new_shell(state: AppState) -> Self {
+        Self {
+            presentation: types::ShellPresentation::new(),
+            linter_docs: types::LinterDocuments::default(),
+            state,
+            fs: FilesystemService::new(),
+            pending_action: AppAction::None,
+            tab_previews: Vec::new(),
+            closed_document_preview_memory_pending: false,
+            explorer_rx: None,
+            update_rx: None,
+            changelog_rx: None,
+            update_install_rx: None,
+            export_tasks: Vec::new(),
+            pending_document_loads: std::collections::VecDeque::new(),
+            pending_workspace_file_open: None,
+            show_update_dialog: false,
+            update_notified: false,
+            about_icon: None,
+            pending_relaunch: None,
+            changelog_sections: Vec::new(),
+            old_app_version: None,
+            editor_cursor_range: None,
+            pending_editor_cursor: None,
+            file_dialog: egui_file_dialog::FileDialog::new(),
+            pending_dialog_action: None,
+            pending_html_preview_refresh: None,
+            html_preview_observer: None,
+            resource_receipt: resource_receipt::ResourceReceiptState::from_environment(),
+        }
+    }
     pub fn skip_splash(&mut self) {
-        self.needs_splash = false;
-        self.splash_start = None;
+        self.presentation.needs_splash = false;
+        self.presentation.splash_start = None;
     }
 
     #[doc(hidden)]
@@ -129,7 +121,7 @@ impl KatanaApp {
 
     #[doc(hidden)]
     pub fn disable_changelog_display_for_test(&mut self) {
-        self.needs_changelog_display = false;
+        self.presentation.needs_changelog_display = false;
     }
 }
 
@@ -150,12 +142,12 @@ impl KatanaApp {
             || self.state.layout.delete_modal.is_some()
             || self.state.layout.move_modal.is_some()
             || self.state.command_palette.is_open
-            || self.show_about
+            || self.presentation.show_about
             || self.show_update_dialog
-            || self.needs_splash
-            || self.splash_start.is_some()
-            || self.show_meta_info_for.is_some()
-            || self.needs_changelog_display
+            || self.presentation.needs_splash
+            || self.presentation.splash_start.is_some()
+            || self.presentation.show_meta_info_for.is_some()
+            || self.presentation.needs_changelog_display
             || ctx.any_popup_open()
     }
 }
@@ -166,3 +158,12 @@ include!("shell_tests.rs");
 #[cfg(test)]
 #[path = "profile_isolation_regression_tests.rs"]
 mod profile_isolation_regression_tests;
+
+impl types::ShellPresentation {
+    fn new() -> Self {
+        Self {
+            needs_splash: !cfg!(test),
+            ..Default::default()
+        }
+    }
+}

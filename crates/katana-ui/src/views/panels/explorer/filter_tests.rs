@@ -90,14 +90,7 @@ fn filter_mode_changes_refresh_cached_results() {
     let root = Path::new("/workspace");
     let exact = root.join("Image.png");
     let longer = root.join("ImageFile.png");
-    let entries = vec![
-        TreeEntry::File {
-            path: exact.clone(),
-        },
-        TreeEntry::File {
-            path: longer.clone(),
-        },
-    ];
+    let entries = [exact.clone(), longer.clone()].map(|path| TreeEntry::File { path });
     let mut search = SearchState::new();
     search.filter_enabled = true;
     search.filter.query = "image".into();

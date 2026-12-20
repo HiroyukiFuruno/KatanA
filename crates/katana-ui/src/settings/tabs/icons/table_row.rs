@@ -1,5 +1,14 @@
-/* WHY: Renders a complete icon override row. Extracted to prevent file length limits. */
+/* WHY: Renders a complete icon override row. */
 pub(crate) struct IconsTableRowOps;
+
+type IconSettings = katana_platform::settings::types::icon::IconSettings;
+
+struct RowValues {
+    vendor: String,
+    color: Option<katana_platform::theme::Rgba>,
+    frame_color: Option<katana_platform::theme::Rgba>,
+    changed: bool,
+}
 
 impl IconsTableRowOps {
     #[allow(clippy::too_many_arguments)]
@@ -7,106 +16,135 @@ impl IconsTableRowOps {
         row: &mut egui_extras::TableRow<'_, '_>,
         state: &mut crate::app_state::AppState,
         icon: &crate::icon::Icon,
-        icon_settings: &mut katana_platform::settings::types::icon::IconSettings,
+        icon_settings: &mut IconSettings,
         settings_changed: &mut bool,
     ) {
         let icon_name = icon.name();
+        Self::render_name(row, icon_name);
+        let mut values = Self::load_values(icon_settings, icon_name);
+        Self::render_editors(
+            row,
+            state,
+            icon,
+            icon_settings.colorful_vendor_icons,
+            &mut values,
+        );
+        Self::apply_values(icon_settings, icon_name, values, settings_changed);
+    }
 
+    fn render_name(row: &mut egui_extras::TableRow<'_, '_>, icon_name: &str) {
         row.col(|ui| {
-            /* WHY: Only display the icon name without its category path visually */
             let display_name = icon_name.rsplit('/').next().unwrap_or(icon_name);
             ui.label(display_name);
         });
+    }
 
-        let mut current_vendor = icon_settings
-            .active_overrides
-            .get(icon_name)
-            .and_then(|o| o.vendor.clone())
-            .unwrap_or_else(|| "default".to_string());
+    fn load_values(settings: &IconSettings, icon_name: &str) -> RowValues {
+        let override_ = settings.active_overrides.get(icon_name);
+        RowValues {
+            vendor: override_
+                .and_then(|item| item.vendor.clone())
+                .unwrap_or_else(|| "default".to_string()),
+            color: override_.and_then(|item| item.color),
+            frame_color: override_.and_then(|item| item.frame_color),
+            changed: false,
+        }
+    }
 
-        let mut row_changed = false;
+    fn render_editors(
+        row: &mut egui_extras::TableRow<'_, '_>,
+        state: &crate::app_state::AppState,
+        icon: &crate::icon::Icon,
+        colorful: bool,
+        values: &mut RowValues,
+    ) {
+        Self::render_override_editors(row, icon, colorful, values);
+        Self::render_preview_editor(row, state, icon, colorful, values);
+    }
 
+    fn render_override_editors(
+        row: &mut egui_extras::TableRow<'_, '_>,
+        icon: &crate::icon::Icon,
+        colorful: bool,
+        values: &mut RowValues,
+    ) {
         row.col(|ui| {
             super::row::IconsRowOps::render_vendor_col(
                 ui,
-                icon_name,
-                &mut current_vendor,
-                &mut row_changed,
-            );
+                icon.name(),
+                &mut values.vendor,
+                &mut values.changed,
+            )
         });
-
-        let mut current_color = icon_settings
-            .active_overrides
-            .get(icon_name)
-            .and_then(|o| o.color);
-
-        row.col(|_ui| {
+        row.col(|ui| {
             super::row::IconsRowOps::render_color_col(
-                _ui,
-                &mut current_color,
-                &mut row_changed,
-                icon_settings.colorful_vendor_icons,
-            );
+                ui,
+                &mut values.color,
+                &mut values.changed,
+                colorful,
+            )
         });
-
-        let mut current_frame_color = icon_settings
-            .active_overrides
-            .get(icon_name)
-            .and_then(|o| o.frame_color);
-
-        row.col(|_ui| {
+        row.col(|ui| {
             super::row::IconsRowOps::render_frame_color_col(
-                _ui,
-                &mut current_frame_color,
-                &mut row_changed,
-                icon_settings.colorful_vendor_icons,
-            );
+                ui,
+                &mut values.frame_color,
+                &mut values.changed,
+                colorful,
+            )
         });
+    }
 
+    fn render_preview_editor(
+        row: &mut egui_extras::TableRow<'_, '_>,
+        state: &crate::app_state::AppState,
+        icon: &crate::icon::Icon,
+        colorful: bool,
+        values: &RowValues,
+    ) {
         row.col(|ui| {
             super::row::IconsRowOps::render_preview_col(
                 ui,
                 state,
                 icon,
-                &current_vendor,
-                &current_color,
-                &current_frame_color,
-                icon_settings.colorful_vendor_icons,
-            );
+                &values.vendor,
+                &values.color,
+                &values.frame_color,
+                colorful,
+            )
         });
+    }
 
-        /* WHY: Apply row changes to settings */
-        if row_changed {
-            *settings_changed = true;
-
-            let ov = icon_settings
-                .active_overrides
-                .entry(icon_name.to_string())
-                .or_insert_with(|| katana_platform::settings::types::icon::IconOverride {
-                    vendor: None,
-                    color: None,
-                    frame_color: None,
-                });
-
-            ov.vendor = if current_vendor == "default" {
-                None
-            } else {
-                Some(current_vendor)
-            };
-            ov.color = current_color;
-            ov.frame_color = current_frame_color;
-
-            if ov.vendor.is_none() && ov.color.is_none() && ov.frame_color.is_none() {
-                icon_settings.active_overrides.remove(icon_name);
-            }
-            icon_settings.active_preset = None;
-            icon_settings.preset_state.mark_modified();
-            icon_settings.preset_state.sync_user_preset_names(
-                icon_settings
-                    .custom_presets
-                    .iter()
-                    .map(|preset| &preset.name),
-            );
+    fn apply_values(
+        settings: &mut IconSettings,
+        icon_name: &str,
+        values: RowValues,
+        settings_changed: &mut bool,
+    ) {
+        if !values.changed {
+            return;
         }
+        *settings_changed = true;
+        let override_ = settings
+            .active_overrides
+            .entry(icon_name.to_string())
+            .or_insert_with(|| katana_platform::settings::types::icon::IconOverride {
+                vendor: None,
+                color: None,
+                frame_color: None,
+            });
+        override_.vendor = (values.vendor != "default").then_some(values.vendor);
+        override_.color = values.color;
+        override_.frame_color = values.frame_color;
+        if override_.vendor.is_none()
+            && override_.color.is_none()
+            && override_.frame_color.is_none()
+        {
+            settings.active_overrides.remove(icon_name);
+        }
+        settings.active_preset = None;
+        settings.preset_state.mark_modified();
+        settings
+            .preset_state
+            .sync_user_preset_names(settings.custom_presets.iter().map(|preset| &preset.name));
     }
 }

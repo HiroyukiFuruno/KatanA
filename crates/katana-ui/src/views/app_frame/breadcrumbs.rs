@@ -15,64 +15,68 @@ impl<'a> Breadcrumbs<'a> {
     }
 
     pub(crate) fn show(self, ui: &mut egui::Ui) -> Option<AppAction> {
-        let app = self.app;
-        let rel = self.rel;
-        let ws_root = self.ws_root;
         let mut breadcrumb_action = None;
-
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            /* WHY: Virtual paths use "Katana://" prefix which, when split on '/', produces an
-             * empty segment between the colon and the first real path component.
-             * We handle known virtual prefixes explicitly, and filter empty segments for safety. */
-            if rel.starts_with("Katana://Demo/") || rel.starts_with("Katana://LinterDocs/") {
-                /* WHY: Virtual documents show only the filename — no directory traversal needed. */
-                if let Some(name) = rel.split('/').rfind(|s| !s.is_empty()) {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(name).small())
-                            .sense(egui::Sense::hover()),
-                    );
-                }
+            if Self::render_virtual_path(ui, self.rel) {
                 return;
             }
-
-            let segments = Self::path_segments(rel);
-            let mut current_path = ws_root.map(std::path::PathBuf::from).unwrap_or_default();
-
+            let segments = Self::path_segments(self.rel);
+            let mut current_path = self
+                .ws_root
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default();
             for (i, seg) in segments.iter().enumerate() {
-                if i > 0 {
-                    ui.add(
-                        egui::Image::new(crate::Icon::ChevronRight.uri())
-                            .tint(ui.visuals().text_color())
-                            .fit_to_exact_size(egui::vec2(CHEVRON_ICON_SIZE, CHEVRON_ICON_SIZE)),
-                    );
-                }
-
-                if ws_root.is_none() {
-                    ui.label(egui::RichText::new(*seg).small());
-                    continue;
-                }
-
-                current_path = current_path.join(seg);
-                let is_last = i == segments.len() - 1;
-
-                if is_last {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(*seg).small())
-                            .sense(egui::Sense::hover()),
-                    );
-                } else {
-                    Self::render_breadcrumb_segment(
-                        ui,
-                        seg,
-                        app,
-                        &current_path,
-                        &mut breadcrumb_action,
-                    );
-                }
+                self.render_path_segment(
+                    ui,
+                    i,
+                    seg,
+                    &mut current_path,
+                    segments.len(),
+                    &mut breadcrumb_action,
+                );
             }
         });
-
         breadcrumb_action
+    }
+
+    fn render_virtual_path(ui: &mut egui::Ui, rel: &str) -> bool {
+        if !rel.starts_with("Katana://Demo/") && !rel.starts_with("Katana://LinterDocs/") {
+            return false;
+        }
+        if let Some(name) = rel.split('/').rfind(|s| !s.is_empty()) {
+            ui.add(egui::Label::new(egui::RichText::new(name).small()).sense(egui::Sense::hover()));
+        }
+        true
+    }
+
+    fn render_path_segment(
+        &self,
+        ui: &mut egui::Ui,
+        index: usize,
+        segment: &str,
+        current_path: &mut std::path::PathBuf,
+        segment_count: usize,
+        action: &mut Option<AppAction>,
+    ) {
+        if index > 0 {
+            ui.add(
+                egui::Image::new(crate::Icon::ChevronRight.uri())
+                    .tint(ui.visuals().text_color())
+                    .fit_to_exact_size(egui::vec2(CHEVRON_ICON_SIZE, CHEVRON_ICON_SIZE)),
+            );
+        }
+        if self.ws_root.is_none() {
+            ui.label(egui::RichText::new(segment).small());
+            return;
+        }
+        *current_path = current_path.join(segment);
+        if index == segment_count - 1 {
+            ui.add(
+                egui::Label::new(egui::RichText::new(segment).small()).sense(egui::Sense::hover()),
+            );
+        } else {
+            Self::render_breadcrumb_segment(ui, segment, self.app, current_path, action);
+        }
     }
 
     fn render_breadcrumb_segment(

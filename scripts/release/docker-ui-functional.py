@@ -130,6 +130,16 @@ class DesktopAcceptance:
                       and "by clicking" in text.lower())
         self.record("wheel-scroll-acknowledged")
 
+    def menu_text(self, x, y):
+        # 本文の文字とメニューの項目が同じ行として認識されるのを避ける。
+        crop = self.last_capture.with_suffix(".menu.png")
+        with Image.open(self.last_capture) as frame:
+            menu = frame.crop((x - 26, y + 14, x + 90, y + 224))
+            menu.resize((menu.width * 2, menu.height * 2)).save(crop)
+        text = command("tesseract", str(crop), "stdout", "--psm", "6")
+        crop.with_suffix(".txt").write_text(text)
+        return text
+
     def popup(self):
         path = self.last_capture
         tsv = command("tesseract", str(path), "stdout", "--psm", "6", "tsv")
@@ -141,9 +151,15 @@ class DesktopAcceptance:
         before = self.frame()
         command("xdotool", "mousemove", "--window", self.window_id, str(x), str(y), "click", "1")
         until("UI completed after language popup", lambda: self.frame() > before)
-        self.rendered("language-popup", lambda text: "Deutsch" in text)
+        self.rendered("language-popup-open", lambda _: "English" in self.menu_text(x, y))
+        before = self.frame()
+        command("xdotool", "mousemove", "--window", self.window_id, str(x), str(y + 42))
+        command("xdotool", "click", "--repeat", "8", "5")
+        until("menu scrolled", lambda: self.frame() > before)
+        self.rendered("language-popup", lambda _: "Deutsch" in self.menu_text(x, y))
         command("xdotool", "key", "--window", self.window_id, "Escape")
         self.rendered("popup-dismissed", lambda text: "Deutsch" not in text
+                      and "Deutsch" not in self.menu_text(x, y)
                       and "terms" in text.lower())
         self.record("language-popup-opened-and-dismissed")
 

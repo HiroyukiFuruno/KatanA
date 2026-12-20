@@ -22,21 +22,7 @@ impl UpdateIntervalSelector {
                 crate::widgets::StyledComboBox::new("update_check_interval", selected_label)
                     .accessible_label(&i18n_update.interval)
                     .show(ui, |ui| {
-                        for candidate in UpdateInterval::ui_options() {
-                            let candidate = *candidate;
-                            let is_selected = candidate == interval;
-                            let label = candidate.as_pulldown_label().to_string();
-                            if ui
-                                .add(
-                                    egui::Button::selectable(is_selected, label)
-                                        .frame_when_inactive(true),
-                                )
-                                .clicked()
-                            {
-                                interval = candidate;
-                                changed = true;
-                            }
-                        }
+                        changed = Self::choices(ui, &mut interval);
                     })
                     .on_hover_text(selected_label_for_hover)
             })
@@ -46,5 +32,21 @@ impl UpdateIntervalSelector {
             state.config.settings.settings_mut().updates.interval = interval;
             let _ = state.config.try_save_settings();
         }
+    }
+    fn choices(ui: &mut egui::Ui, interval: &mut UpdateInterval) -> bool {
+        let mut changed = false;
+        for candidate in UpdateInterval::ui_options() {
+            let candidate = *candidate;
+            let is_selected = candidate == *interval;
+            let label = candidate.as_pulldown_label().to_string();
+            if ui
+                .add(egui::Button::selectable(is_selected, label).frame_when_inactive(true))
+                .clicked()
+            {
+                *interval = candidate;
+                changed = true;
+            }
+        }
+        changed
     }
 }

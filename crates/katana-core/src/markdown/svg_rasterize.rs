@@ -21,13 +21,17 @@ impl SvgRasterizeOps {
 
     pub fn rasterize_svg(svg_text: &str, scale: f32) -> Result<RasterizedSvg, SvgRasterizeError> {
         let opts = usvg::Options {
-            /* WHY: Text inside SVG becomes invisible if system fonts are not provided. */
-            fontdb: font_db(),
             font_family: FALLBACK_PROPORTIONAL_FONT_FAMILY.to_string(),
             ..usvg::Options::default()
         };
         let compatible_svg = Self::preprocess_for_rasterizer(svg_text);
-        let tree = usvg::Tree::from_str(&compatible_svg, &opts)
+        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+            std::sync::LazyLock::new(|| usvg::FontdbResolver::new(font_db));
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..Default::default()
+        };
+        let tree = usvg::Tree::from_str(&compatible_svg, &opts, &resolvers)
             .map_err(|e| SvgRasterizeError::ParseFailed(e.to_string()))?;
         Ok(render_tree(&tree, scale))
     }
@@ -55,16 +59,12 @@ fn render_tree(tree: &usvg::Tree, scale: f32) -> RasterizedSvg {
     RasterizedSvg::new(width, height, display_width, display_height, pixmap.take())
 }
 
-fn font_db() -> std::sync::Arc<usvg::fontdb::Database> {
-    static FONT_DB: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> =
-        std::sync::OnceLock::new();
-    std::sync::Arc::clone(FONT_DB.get_or_init(|| {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        load_embedded_fonts(&mut db);
-        set_generic_font_families(&mut db);
-        std::sync::Arc::new(db)
-    }))
+fn font_db() -> usvg::fontdb::Database {
+    let mut db = usvg::fontdb::Database::new();
+    db.load_system_fonts();
+    load_embedded_fonts(&mut db);
+    set_generic_font_families(&mut db);
+    db
 }
 
 fn load_embedded_fonts(db: &mut usvg::fontdb::Database) {
@@ -92,6 +92,13 @@ fn effective_scale(width: f32, height: f32, requested_scale: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_font_renders_text_without_background() {
+        let source = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="35"><text x="3" y="24" font-family="Hack" font-size="20">ABC</text></svg>"#;
+        let image = SvgRasterizeOps::rasterize_svg(source, 1.0).unwrap();
+        assert!(image.rgba.chunks_exact(4).any(|pixel| pixel[3] > 0));
+    }
 
     #[test]
     fn rasterize_handles_plantuml_processing_instructions() {

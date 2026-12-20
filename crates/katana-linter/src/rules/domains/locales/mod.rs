@@ -33,25 +33,32 @@ impl LocaleOps {
         let mut all_violations =
             LocaleCatalogOps::compare_languages_catalog(locale_dir, &locale_files, &language_codes);
 
+        Self::lint_translations(locale_dir, &locale_files, &mut all_violations);
+        all_violations
+    }
+
+    fn lint_translations(
+        locale_dir: &Path,
+        locale_files: &[std::path::PathBuf],
+        all_violations: &mut Vec<Violation>,
+    ) {
         let ja_path = locale_dir.join("ja.json");
         let en_path = locale_dir.join("en.json");
         let Some((baseline_shape, baseline_placeholders, en_values)) =
-            Self::load_locale_baseline(&ja_path, &en_path, &mut all_violations)
+            Self::load_locale_baseline(&ja_path, &en_path, all_violations)
         else {
-            return all_violations;
+            return;
         };
 
         for file in locale_files {
             Self::process_single_locale_file(
-                &file,
+                file,
                 &baseline_shape,
                 &baseline_placeholders,
                 &en_values,
-                &mut all_violations,
+                all_violations,
             );
         }
-
-        all_violations
     }
 
     fn get_locale_files_or_error(
@@ -109,12 +116,30 @@ impl LocaleOps {
             }
         };
 
+        Self::compare_translation(
+            file,
+            &value,
+            baseline_shape,
+            baseline_placeholders,
+            en_values,
+            all_violations,
+        );
+    }
+
+    fn compare_translation(
+        file: &Path,
+        value: &serde_json::Value,
+        baseline_shape: &BTreeMap<String, JsonNodeKind>,
+        baseline_placeholders: &BTreeMap<String, BTreeSet<String>>,
+        en_values: &BTreeMap<String, String>,
+        all_violations: &mut Vec<Violation>,
+    ) {
         let mut shape = BTreeMap::new();
         let mut placeholders = BTreeMap::new();
         let mut values = BTreeMap::new();
-        LinterJsonOps::collect_json_shape(&value, None, &mut shape);
-        LinterJsonOps::collect_json_placeholders(&value, None, &mut placeholders);
-        LinterJsonOps::collect_json_values(&value, None, &mut values);
+        LinterJsonOps::collect_json_shape(value, None, &mut shape);
+        LinterJsonOps::collect_json_placeholders(value, None, &mut placeholders);
+        LinterJsonOps::collect_json_values(value, None, &mut values);
 
         all_violations.extend(LocaleStructureOps::compare_locale_shape(
             file,

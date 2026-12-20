@@ -91,82 +91,73 @@ impl EditorDecorations {
         doc_search_matches: &[std::ops::Range<usize>],
         doc_search_active_index: usize,
     ) {
-        let (search_match_color, search_active_color) = ui.ctx().data(|d| {
-            let tc = d.get_temp::<katana_platform::theme::ThemeColors>(egui::Id::new(
-                "katana_theme_colors",
-            ));
-            if let Some(theme) = tc {
-                (
-                    crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(theme.code.search_match),
-                    crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(theme.code.search_active),
-                )
-            } else {
-                (ui.visuals().selection.bg_fill, ui.visuals().warn_fg_color)
-            }
-        });
+        let colors = Self::search_colors(ui);
         for (idx, range) in doc_search_matches.iter().enumerate() {
-            let match_start = egui::text::CCursor {
-                index: egui::text::CharIndex(range.start),
-                prefer_next_row: false,
-            };
-            let match_end = egui::text::CCursor {
-                index: egui::text::CharIndex(range.end),
-                prefer_next_row: false,
-            };
-            let color = if idx == doc_search_active_index {
-                search_active_color
-            } else {
-                search_match_color
-            };
-
-            let start_row = galley.layout_from_cursor(match_start).row;
-            let end_row = galley.layout_from_cursor(match_end).row;
-
-            Self::paint_match(
+            Self::paint_search_match(
                 ui,
-                &SearchMatchCtx {
-                    galley,
-                    response_rect,
-                    match_start,
-                    match_end,
-                    start_row,
-                    end_row,
-                    color,
-                },
+                galley,
+                response_rect,
+                range,
+                idx == doc_search_active_index,
+                colors,
             );
         }
     }
 
-    fn paint_match(ui: &mut egui::Ui, ctx: &SearchMatchCtx) {
+    fn search_colors(ui: &egui::Ui) -> (egui::Color32, egui::Color32) {
+        ui.ctx().data(|d| {
+            d.get_temp::<katana_platform::theme::ThemeColors>(egui::Id::new("katana_theme_colors"))
+                .map(|theme| {
+                    (
+                        crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
+                            theme.code.search_match,
+                        ),
+                        crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(
+                            theme.code.search_active,
+                        ),
+                    )
+                })
+                .unwrap_or((ui.visuals().selection.bg_fill, ui.visuals().warn_fg_color))
+        })
+    }
+
+    fn paint_search_match(
+        ui: &mut egui::Ui,
+        galley: &std::sync::Arc<egui::Galley>,
+        response_rect: &egui::Rect,
+        range: &std::ops::Range<usize>,
+        active: bool,
+        colors: (egui::Color32, egui::Color32),
+    ) {
+        let match_start = egui::text::CCursor {
+            index: egui::text::CharIndex(range.start),
+            prefer_next_row: false,
+        };
+        let match_end = egui::text::CCursor {
+            index: egui::text::CharIndex(range.end),
+            prefer_next_row: false,
+        };
+        Self::paint_match(
+            ui,
+            &SearchMatchCtx {
+                galley,
+                response_rect,
+                match_start,
+                match_end,
+                start_row: galley.layout_from_cursor(match_start).row,
+                end_row: galley.layout_from_cursor(match_end).row,
+            },
+            if active { colors.1 } else { colors.0 },
+        );
+    }
+
+    fn paint_match(ui: &mut egui::Ui, ctx: &SearchMatchCtx, color: egui::Color32) {
         for row_idx in ctx.start_row..=ctx.end_row {
             let Some(placed_row) = ctx.galley.rows.get(row_idx) else {
                 continue;
             };
             let row_rect = placed_row.rect();
-            let (left_x, right_x) = if row_idx == ctx.start_row {
-                let pos_start = ctx.galley.pos_from_cursor(ctx.match_start);
-                (
-                    pos_start.min.x.max(0.0),
-                    if ctx.start_row == ctx.end_row {
-                        pos_start.min.x
-                    } else {
-                        row_rect.right()
-                    },
-                )
-            } else if row_idx == ctx.end_row {
-                let pos_end = ctx.galley.pos_from_cursor(ctx.match_end);
-                (row_rect.left().max(0.0), pos_end.max.x.max(0.0))
-            } else {
-                (row_rect.left().max(0.0), row_rect.right())
-            };
-
-            /* WHY: For single-row matches, use start/end cursor positions directly. */
-            let right_x = if ctx.start_row == ctx.end_row {
-                let pos_end = ctx.galley.pos_from_cursor(ctx.match_end);
-                pos_end.max.x.max(0.0)
-            } else {
-                right_x
-            };
+            let (left_x, right_x) = Self::match_bounds(ctx, row_idx, row_rect);
 
             let rect = egui::Rect::from_min_max(
                 egui::pos2(
@@ -179,9 +170,23 @@ impl EditorDecorations {
                 ),
             );
             if rect.is_positive() {
-                ui.painter().rect_filled(rect, 2.0, ctx.color);
+                ui.painter().rect_filled(rect, 2.0, color);
             }
         }
+    }
+
+    fn match_bounds(ctx: &SearchMatchCtx<'_>, row_idx: usize, row_rect: egui::Rect) -> (f32, f32) {
+        let left = if row_idx == ctx.start_row {
+            ctx.galley.pos_from_cursor(ctx.match_start).min.x.max(0.0)
+        } else {
+            row_rect.left().max(0.0)
+        };
+        let right = if row_idx == ctx.end_row {
+            ctx.galley.pos_from_cursor(ctx.match_end).max.x.max(0.0)
+        } else {
+            row_rect.right()
+        };
+        (left, right)
     }
 }
 
@@ -192,5 +197,4 @@ struct SearchMatchCtx<'a> {
     match_end: egui::text::CCursor,
     start_row: usize,
     end_row: usize,
-    color: egui::Color32,
 }

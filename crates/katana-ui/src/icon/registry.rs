@@ -57,6 +57,13 @@ impl IconRegistry {
             ctx.include_bytes(icon.uri(), bytes);
         }
 
+        Self::remember_settings(ctx, default_pack, settings);
+    }
+    fn remember_settings(
+        ctx: &egui::Context,
+        default_pack: &dyn pack::IconPackContract,
+        settings: &katana_platform::settings::types::icon::IconSettings,
+    ) {
         ctx.data_mut(|d| {
             d.insert_temp(
                 egui::Id::new("katana_icon_render_policy"),

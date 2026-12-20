@@ -57,12 +57,7 @@ impl SearchState {
     pub fn new() -> Self {
         Self {
             filter_enabled: false,
-            filter: SearchParams {
-                query: String::new(),
-                match_case: false,
-                match_word: false,
-                use_regex: false,
-            },
+            filter: SearchParams::default(),
             filter_cache: None,
             filter_cache_workspace_revision: None,
 
@@ -103,8 +98,7 @@ impl SearchState {
 mod tests {
     use super::*;
 
-    #[test]
-    fn clear_workspace_scoped_results_preserves_queries_and_history() {
+    fn populated_search() -> SearchState {
         let mut state = SearchState::new();
         state.filter_cache = Some((SearchParams::default(), HashSet::from([PathBuf::from("a")])));
         state.file_search.query = "file".to_string();
@@ -125,7 +119,11 @@ mod tests {
             snippet: "body".to_string(),
         }];
         state.md_history.push_term("body".to_string(), 10);
-
+        state
+    }
+    #[test]
+    fn clear_workspace_scoped_results_preserves_queries_and_history() {
+        let mut state = populated_search();
         state.clear_workspace_scoped_results();
 
         assert!(state.filter_cache.is_none());

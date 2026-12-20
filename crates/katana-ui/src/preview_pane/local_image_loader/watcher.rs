@@ -14,7 +14,10 @@ mod content_watch;
 mod coordinator;
 mod directory_recovery;
 mod events;
+#[cfg(target_os = "macos")]
+mod mac_changes;
 mod registration;
+mod worker;
 
 use backend::{Backend, ImageWatcher};
 
@@ -53,66 +56,12 @@ pub(super) fn coordinator() -> &'static Coordinator {
         let (request_tx, request_rx) = mpsc::sync_channel(WATCH_REQUEST_CAPACITY);
         let startup_error = std::thread::Builder::new()
             .name("katana-local-image-watcher".into())
-            .spawn(move || run(request_rx));
+            .spawn(move || worker::run(request_rx));
         Coordinator {
             request_tx,
             startup_error: startup_error.err().map(|error| error.to_string()),
         }
     })
-}
-
-fn run(request_rx: mpsc::Receiver<WatchCommand>) {
-    let (event_tx, event_rx) = mpsc::sync_channel(256);
-    let event_overflow = Arc::new(AtomicBool::new(false));
-    let callback_overflow = Arc::clone(&event_overflow);
-    #[cfg(windows)]
-    let mut content =
-        match content_watch::ContentWatch::new(event_tx.clone(), Arc::clone(&event_overflow)) {
-            Ok(content) => content,
-            Err(error) => return run_without_watcher(request_rx, error.to_string()),
-        };
-    let watcher = Backend::create(move |event| {
-        if event_tx.try_send(event).is_err() {
-            callback_overflow.store(true, Ordering::Release);
-        }
-    });
-    let mut watcher = match watcher {
-        Ok(watcher) => watcher,
-        Err(error) => {
-            run_without_watcher(request_rx, error.to_string());
-            return;
-        }
-    };
-    let mut watched_dirs = HashSet::new();
-    let mut targets = Targets::new();
-    loop {
-        drain_requests(
-            &request_rx,
-            &mut watcher,
-            &mut watched_dirs,
-            &mut targets,
-            #[cfg(windows)]
-            &mut content,
-        );
-        #[cfg(windows)]
-        content.sync(&watched_dirs, &targets);
-        if event_overflow.swap(false, Ordering::AcqRel) {
-            notify_overflow(&targets);
-        }
-        match event_rx.recv_timeout(Duration::from_millis(25)) {
-            Ok(event) => directory_recovery::DirectoryRecovery::process_event(
-                event,
-                &mut watcher,
-                &mut watched_dirs,
-                &mut targets,
-            ),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
-        }
-        retain_live_targets(&mut watcher, &mut watched_dirs, &mut targets);
-        #[cfg(windows)]
-        content.sync(&watched_dirs, &targets);
-    }
 }
 
 fn run_without_watcher(request_rx: mpsc::Receiver<WatchCommand>, error: String) {
@@ -134,6 +83,7 @@ fn drain_requests(
     watched_dirs: &mut HashSet<PathBuf>,
     targets: &mut Targets,
     #[cfg(windows)] content: &mut content_watch::ContentWatch,
+    #[cfg(target_os = "macos")] changes: &mut mac_changes::ImageChanges,
 ) {
     while let Ok(command) = request_rx.try_recv() {
         let WatchCommand::Watch(request) = command else {
@@ -142,6 +92,8 @@ fn drain_requests(
         };
         #[cfg(windows)]
         Registration::register_with_content(request, watcher, watched_dirs, targets, content);
+        #[cfg(target_os = "macos")]
+        changes.observe(&request.path);
         #[cfg(not(windows))]
         Registration::register(request, watcher, watched_dirs, targets);
     }

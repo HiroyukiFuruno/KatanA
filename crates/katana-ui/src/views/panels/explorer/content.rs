@@ -51,10 +51,21 @@ impl<'a> ExplorerContent<'a> {
         }
     }
 
-    fn show_active_workspace(self, ui: &mut egui::Ui) {
+    fn show_active_workspace(mut self, ui: &mut egui::Ui) {
         let frame_started = std::time::Instant::now();
-        let (workspace, search, active_path, action) =
-            (self.workspace, self.search, self.active_path, self.action);
+        let (rebuilt, projection_elapsed, is_flat_view) = self.update_projection();
+        let visible_rows = self.render_projection(ui, is_flat_view);
+        Self::trace_frame(
+            self.workspace,
+            self.workspace.revision(),
+            visible_rows,
+            rebuilt,
+            projection_elapsed,
+            frame_started.elapsed(),
+        );
+    }
+    fn update_projection(&mut self) -> (bool, std::time::Duration, bool) {
+        let (workspace, search) = (&mut *self.workspace, &mut *self.search);
         ExplorerLogicOps::update_tree_expansion(workspace);
         let ws = workspace.data.as_ref().expect("workspace must be active");
         let workspace_revision = workspace.revision();
@@ -78,11 +89,17 @@ impl<'a> ExplorerContent<'a> {
             is_flat_view,
         );
         let projection_elapsed = projection_started.elapsed();
-        let filter_set = filter.map(|(_, paths)| paths);
+        (rebuilt, projection_elapsed, is_flat_view)
+    }
+    fn render_projection(&mut self, ui: &mut egui::Ui, is_flat_view: bool) -> usize {
+        let workspace = &mut *self.workspace;
+        let search = &self.search;
+        let ws = workspace.data.as_ref().expect("workspace must be active");
+        let filter_set = search.filter_cache.as_ref().map(|(_, paths)| paths);
         let mut ctx = TreeRenderContext {
-            action,
+            action: self.action,
             depth: 0,
-            active_path,
+            active_path: self.active_path,
             filter_set,
             expanded_directories: &mut workspace.expanded_directories,
             disable_context_menu: false,
@@ -91,14 +108,22 @@ impl<'a> ExplorerContent<'a> {
             tab_groups: Some(self.tab_groups),
             show_vertical_line: self.show_vertical_line,
         };
-        let visible_rows = Self::show_virtualized_tree(
+        Self::show_virtualized_tree(
             ui,
             &ws.tree,
             workspace.explorer_projection.rows(),
             &mut ctx,
             &ws.root,
-        );
-        let frame_elapsed = frame_started.elapsed();
+        )
+    }
+    fn trace_frame(
+        workspace: &crate::app_state::WorkspaceState,
+        workspace_revision: u64,
+        visible_rows: usize,
+        rebuilt: bool,
+        projection_elapsed: std::time::Duration,
+        frame_elapsed: std::time::Duration,
+    ) {
         let sequence = EXPLORER_FRAME_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         if should_trace_explorer_frame(rebuilt, frame_elapsed.as_micros(), sequence) {
             crate::debug_log::DebugLog::write(

@@ -12,6 +12,24 @@ impl PreviewPane {
         force: bool,
         diagram_concurrency: usize,
     ) {
+        let preserved_fullscreen = self.prepare_markdown_surface(force);
+        self.update_document_outline(source, md_file_path);
+        let plan = self.build_render_plan(source, md_file_path, &cache, force);
+        self.sections = plan.sections;
+        self.section_lifecycle = plan.lifecycle;
+        self.restore_local_fullscreen(preserved_fullscreen);
+        super::diagram_cache::DiagramRenderCacheCoordinator::prune_document(
+            &cache,
+            md_file_path,
+            &plan.active_diagrams,
+        );
+
+        self.run_render_jobs(plan.jobs, diagram_concurrency);
+    }
+    fn prepare_markdown_surface(
+        &mut self,
+        force: bool,
+    ) -> Option<(std::path::PathBuf, ViewerState)> {
         self.clear_canvas_surface();
         self.document_surface = None;
         self.document_intake = None;
@@ -24,7 +42,9 @@ impl PreviewPane {
             self.fullscreen_viewer_state.reset();
             self.fullscreen_image = None;
         }
-
+        preserved_fullscreen
+    }
+    fn update_document_outline(&mut self, source: &str, md_file_path: &std::path::Path) {
         self.md_file_path = md_file_path.to_path_buf();
         let (outline_items, document_anchors) =
             katana_core::markdown::outline::MarkdownOutlineOps::extract_outline(source);
@@ -34,6 +54,14 @@ impl PreviewPane {
         );
         self.document_anchors = document_anchors;
         self.local_image_loader.reset();
+    }
+    fn build_render_plan(
+        &mut self,
+        source: &str,
+        md_file_path: &std::path::Path,
+        cache: &std::sync::Arc<dyn katana_platform::CacheFacade>,
+        force: bool,
+    ) -> super::core_render_plan::RenderPlan {
         let (resolved, _) = ImagePreviewOps::resolve_image_paths(source, md_file_path);
 
         let raw = PreviewSectionOps::split_into_sections(&resolved);
@@ -44,7 +72,7 @@ impl PreviewPane {
         let mut plan = super::core_render_plan::RenderPlanBuilder::new(
             &resolved,
             md_file_path,
-            &cache,
+            cache,
             force,
             current_generation,
             raw.len(),
@@ -52,17 +80,10 @@ impl PreviewPane {
         for (ordinal, section) in raw.iter().enumerate() {
             plan.push_section(section, ordinal);
         }
-        let plan = plan.finish();
-        self.sections = plan.sections;
-        self.section_lifecycle = plan.lifecycle;
-        self.restore_local_fullscreen(preserved_fullscreen);
-        super::diagram_cache::DiagramRenderCacheCoordinator::prune_document(
-            &cache,
-            md_file_path,
-            &plan.active_diagrams,
-        );
-
-        if plan.jobs.is_empty() {
+        plan.finish()
+    }
+    fn run_render_jobs(&mut self, jobs: Vec<RenderJob>, diagram_concurrency: usize) {
+        if jobs.is_empty() {
             self.is_loading = false;
             return;
         }
@@ -78,7 +99,7 @@ impl PreviewPane {
 
         let concurrency = diagram_concurrency.max(1);
         super::render_workers::spawn_render_workers(
-            plan.jobs,
+            jobs,
             tx,
             current_cancel_token,
             self.repaint_ctx.clone(),

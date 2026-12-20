@@ -27,11 +27,7 @@ impl GlobalWorkspaceService {
                 }
             }
             let loaded = result.lock().ok().and_then(|mut result| result.take());
-            if generation == self.reload_generation
-                && !self.save_queue.has_error_for(&self.queue_prefix)
-                && !self
-                    .enqueue_failed
-                    .load(std::sync::atomic::Ordering::Acquire)
+            if self.is_reload_current(generation)
                 && let Some(loaded) = loaded
             {
                 self.state = loaded;
@@ -42,6 +38,14 @@ impl GlobalWorkspaceService {
         }
 
         self.schedule_reload_if_ready();
+    }
+
+    fn is_reload_current(&self, generation: u64) -> bool {
+        generation == self.reload_generation
+            && !self.save_queue.has_error_for(&self.queue_prefix)
+            && !self
+                .enqueue_failed
+                .load(std::sync::atomic::Ordering::Acquire)
     }
 
     fn schedule_reload_if_ready(&mut self) {

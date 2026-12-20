@@ -5,7 +5,7 @@ use eframe::egui;
 
 impl KatanaApp {
     pub fn show_splash(&mut self, ctx: &egui::Context) {
-        if let Some(start) = self.splash_start {
+        if let Some(start) = self.presentation.splash_start {
             let elapsed = start.elapsed().as_secs_f32();
             let is_loading = self.state.workspace.is_loading;
             let dismissed = crate::views::splash::SplashOverlay::new(
@@ -16,7 +16,7 @@ impl KatanaApp {
             .show(ctx);
             if dismissed {
                 ctx.request_repaint();
-                self.splash_start = None;
+                self.presentation.splash_start = None;
             }
         }
     }

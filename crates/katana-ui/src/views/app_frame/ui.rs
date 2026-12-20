@@ -14,43 +14,53 @@ impl<'a> MainPanels<'a> {
 
     pub fn show(self, ui: &mut egui::Ui) {
         let app = self.app;
+        Self::render_status_and_panels(ui, app, self.theme_colors);
+    }
 
-        let theme_colors = self.theme_colors;
-        let export_filenames: Vec<String> = app
+    fn render_status_and_panels(
+        ui: &mut egui::Ui,
+        app: &mut KatanaApp,
+        theme_colors: &katana_platform::theme::ThemeColors,
+    ) {
+        Self::render_status_section(ui, app);
+        Self::render_frame_panels(ui, app, theme_colors);
+    }
+
+    fn render_status_section(ui: &mut egui::Ui, app: &mut KatanaApp) {
+        let export_filenames = app
             .export_tasks
             .iter()
             .map(|t| t.filename.clone())
-            .collect();
-
+            .collect::<Vec<_>>();
         let mut resolved_status_ref = app.state.layout.status_message.as_ref();
-        let settings_err_tuple;
-        if let Some(err) = app.state.config.workspace_save_error.as_ref().or(app
+        let settings_err_tuple = app
             .state
             .config
-            .settings_save_error
-            .as_ref())
-        {
-            settings_err_tuple = (err.clone(), crate::app_state::StatusType::Error);
-            resolved_status_ref = Some(&settings_err_tuple);
+            .workspace_save_error
+            .as_ref()
+            .or(app.state.config.settings_save_error.as_ref())
+            .map(|err| (err.clone(), crate::app_state::StatusType::Error));
+        if let Some(ref tuple) = settings_err_tuple {
+            resolved_status_ref = Some(tuple);
         }
-
-        let is_dirty = app.state.is_dirty();
-        let total_problems = app.state.status_bar_problem_count();
-
-        let action = Self::render_status_bar(
+        if let Some(action) = Self::render_status_bar(
             ui,
             resolved_status_ref,
             &export_filenames,
-            is_dirty,
-            total_problems,
-        );
-        if let Some(a) = action {
-            app.pending_action = a;
+            app.state.is_dirty(),
+            app.state.status_bar_problem_count(),
+        ) {
+            app.pending_action = action;
         }
-
         crate::views::panels::problems::ProblemsPanel::new(&mut app.state, &mut app.pending_action)
             .show(ui);
+    }
 
+    fn render_frame_panels(
+        ui: &mut egui::Ui,
+        app: &mut KatanaApp,
+        theme_colors: &katana_platform::theme::ThemeColors,
+    ) {
         WindowTitle::new(app).show(ui);
         GlobalMenuBar::new(app).show(ui);
         TitleBar::new(app, theme_colors).show(ui);
@@ -87,50 +97,46 @@ impl AppFrameOps {
         let mut unprocessed_commands = Vec::new();
 
         for cmd in commands {
-            let open = match &cmd {
-                egui::OutputCommand::OpenUrl(o) => o,
-                _ => {
-                    unprocessed_commands.push(cmd);
-                    continue;
-                }
-            };
-
-            let url = &open.url;
-            if url.starts_with("http://")
-                || url.starts_with("https://")
-                || url.starts_with("mailto:")
-            {
+            if let Some(cmd) = Self::process_url_command(ctx, app, cmd) {
                 unprocessed_commands.push(cmd);
-                continue;
             }
-
-            if url.starts_with("Katana://Command/SwitchDemoLanguage?lang=") {
-                let lang = url
-                    .strip_prefix("Katana://Command/SwitchDemoLanguage?lang=")
-                    .unwrap();
-                app.process_action(ctx, AppAction::SwitchDemoLanguage(lang.to_string()));
-                continue;
-            }
-
-            if url.starts_with("Katana://") {
-                app.process_action(
-                    ctx,
-                    AppAction::SelectDocument(std::path::PathBuf::from(url)),
-                );
-                continue;
-            }
-
-            let mut path = std::path::PathBuf::from(url);
-            if path.is_relative()
-                && let Some(parent) = app
-                    .state
-                    .active_document()
-                    .and_then(|doc| doc.path.parent())
-            {
-                path = parent.join(path);
-            }
-            app.process_action(ctx, AppAction::SelectDocument(path));
         }
         ctx.output_mut(|o| o.commands.extend(unprocessed_commands));
+    }
+
+    fn process_url_command(
+        ctx: &egui::Context,
+        app: &mut KatanaApp,
+        cmd: egui::OutputCommand,
+    ) -> Option<egui::OutputCommand> {
+        let egui::OutputCommand::OpenUrl(open) = &cmd else {
+            return Some(cmd);
+        };
+        let url = &open.url;
+        if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+            return Some(cmd);
+        }
+        if let Some(lang) = url.strip_prefix("Katana://Command/SwitchDemoLanguage?lang=") {
+            app.process_action(ctx, AppAction::SwitchDemoLanguage(lang.to_string()));
+            return None;
+        }
+        if url.starts_with("Katana://") {
+            app.process_action(
+                ctx,
+                AppAction::SelectDocument(std::path::PathBuf::from(url)),
+            );
+            return None;
+        }
+        let mut path = std::path::PathBuf::from(url);
+        if path.is_relative()
+            && let Some(parent) = app
+                .state
+                .active_document()
+                .and_then(|doc| doc.path.parent())
+        {
+            path = parent.join(path);
+        }
+        app.process_action(ctx, AppAction::SelectDocument(path));
+        None
     }
 }

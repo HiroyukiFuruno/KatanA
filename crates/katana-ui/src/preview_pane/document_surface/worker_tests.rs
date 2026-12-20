@@ -3,12 +3,14 @@ use super::source::DocumentSurfaceSource;
 use super::worker::{DocumentWorkerCommand, DocumentWorkerEvent};
 use katana_document_viewer::{
     DocumentFitMode, DocumentFrame, DocumentSessionEvent, DocumentSurfaceFrame,
-    DocumentViewerCommand, DocumentViewerEvent, DocumentViewerState, PdfRenderedPage,
-    ViewerCapabilities, ViewerDocumentFormat, ViewerImageSurface,
+    DocumentViewerCommand, DocumentViewerState, PdfRenderedPage, ViewerCapabilities,
+    ViewerDocumentFormat, ViewerImageSurface,
 };
 
 #[path = "worker_filter_tests.rs"]
 mod filter_tests;
+#[path = "worker_order_tests.rs"]
+mod worker_order_tests;
 
 fn representative_pdf_source() -> DocumentSurfaceSource {
     DocumentSurfaceSource::remote(
@@ -164,62 +166,6 @@ fn current_frame_accepts_frame_and_border_cache_together() {
     surface.apply_event(&ctx, frame_event(surface.generation, accepted.clone()));
     assert_eq!(surface.border_cache, accepted);
     assert!(surface.frame.is_some());
-}
-
-#[test]
-fn document_worker_applies_queued_commands_in_order() {
-    let generation = 7;
-    let (command_tx, command_rx) = std::sync::mpsc::channel();
-    command_tx
-        .send(DocumentWorkerCommand::Viewer(DocumentViewerCommand::Fit(
-            DocumentFitMode::Width,
-        )))
-        .expect("fit command");
-    command_tx
-        .send(DocumentWorkerCommand::Viewer(
-            DocumentViewerCommand::SetZoom(1.25),
-        ))
-        .expect("zoom command");
-    drop(command_tx);
-    let (event_tx, event_rx) = std::sync::mpsc::channel();
-
-    super::worker::run(
-        generation,
-        representative_pdf_source(),
-        command_rx,
-        event_tx,
-        eframe::egui::Context::default(),
-        Default::default(),
-    );
-
-    let events = event_rx.try_iter().collect::<Vec<_>>();
-    assert_eq!(events.len(), 3);
-    let session_events = events
-        .into_iter()
-        .map(|event| match event {
-            DocumentWorkerEvent::Frame {
-                generation: event_generation,
-                frame,
-                session_event,
-                ..
-            } => {
-                assert_eq!(event_generation, generation);
-                assert_eq!(frame.format, ViewerDocumentFormat::Pdf);
-                session_event
-            }
-            DocumentWorkerEvent::Failure { failure, .. } => {
-                panic!("document worker failed: {failure}")
-            }
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        session_events,
-        vec![
-            DocumentSessionEvent::None,
-            DocumentSessionEvent::Viewer(DocumentViewerEvent::FitChanged(DocumentFitMode::Width)),
-            DocumentSessionEvent::Viewer(DocumentViewerEvent::ZoomChanged(1.25)),
-        ]
-    );
 }
 
 #[test]

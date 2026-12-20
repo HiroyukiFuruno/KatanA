@@ -9,9 +9,7 @@ use notify::{Event, EventKind, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
 const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];
-
 fn add_target(targets: &mut Targets, loader: &LocalImageLoader, path: &Path) {
     targets.insert(
         path.to_path_buf(),
@@ -22,7 +20,6 @@ fn add_target(targets: &mut Targets, loader: &LocalImageLoader, path: &Path) {
         }],
     );
 }
-
 fn add_watched_path(loader: &LocalImageLoader, path: &Path) {
     loader
         .inner
@@ -31,7 +28,6 @@ fn add_watched_path(loader: &LocalImageLoader, path: &Path) {
         .expect("watched paths lock")
         .insert(path.to_path_buf());
 }
-
 fn register_directory(
     watcher: &mut ImageWatcher,
     watched_dirs: &mut HashSet<PathBuf>,
@@ -42,7 +38,6 @@ fn register_directory(
         .expect("native directory watch");
     watched_dirs.insert(directory.to_path_buf());
 }
-
 struct Fixture {
     _root: tempfile::TempDir,
     _live_root: tempfile::TempDir,
@@ -56,7 +51,6 @@ struct Fixture {
     watched_dirs: HashSet<PathBuf>,
     targets: Targets,
 }
-
 impl Fixture {
     fn paths() -> (
         tempfile::TempDir,
@@ -129,97 +123,5 @@ impl Fixture {
     }
 }
 
-#[test]
-fn removed_directory_scope_preserves_unrelated_targets_and_file_removal() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let mut fixture = Fixture::new();
-    let exact = fixture
-        .exact_path
-        .parent()
-        .expect("exact parent")
-        .to_path_buf();
-    let unrelated = fixture
-        .unrelated_path
-        .parent()
-        .expect("unrelated parent")
-        .to_path_buf();
-    DirectoryRecovery::recover(
-        &Event::new(EventKind::Remove(notify::event::RemoveKind::Folder)).add_path(exact.clone()),
-        &mut fixture.watcher,
-        &mut fixture.watched_dirs,
-        &fixture.targets,
-    );
-    fixture.exact_loader.poll(0);
-    fixture.descendant_loader.poll(0);
-    fixture.unrelated_loader.poll(0);
-    assert!(!fixture.watched_dirs.contains(&exact));
-    assert!(
-        !fixture
-            .watched_dirs
-            .contains(fixture.descendant_path.parent().expect("descendant parent"))
-    );
-    assert!(fixture.watched_dirs.contains(&unrelated));
-    assert!(
-        fixture
-            .exact_loader
-            .watch_error(&fixture.exact_path)
-            .is_some()
-    );
-    assert!(
-        fixture
-            .descendant_loader
-            .watch_error(&fixture.descendant_path)
-            .is_some()
-    );
-    assert!(
-        !fixture
-            .exact_loader
-            .inner
-            .watched_paths
-            .lock()
-            .expect("exact watched paths lock")
-            .contains(&fixture.exact_path)
-    );
-    assert!(
-        !fixture
-            .descendant_loader
-            .inner
-            .watched_paths
-            .lock()
-            .expect("descendant watched paths lock")
-            .contains(&fixture.descendant_path)
-    );
-    assert!(
-        fixture
-            .unrelated_loader
-            .watch_error(&fixture.unrelated_path)
-            .is_none()
-    );
-    assert!(fixture.targets.contains_key(&fixture.unrelated_path));
-
-    let mut file_only_dirs = HashSet::from([unrelated]);
-    DirectoryRecovery::recover(
-        &Event::new(EventKind::Remove(notify::event::RemoveKind::File))
-            .add_path(fixture.unrelated_path.clone()),
-        &mut fixture.watcher,
-        &mut file_only_dirs,
-        &fixture.targets,
-    );
-    assert!(file_only_dirs.contains(fixture.unrelated_path.parent().expect("unrelated parent")));
-    assert!(
-        fixture
-            .unrelated_loader
-            .watch_error(&fixture.unrelated_path)
-            .is_none()
-    );
-
-    notify_error(&mut fixture.targets, "genuine backend failure".to_owned());
-    fixture.unrelated_loader.poll(0);
-    assert_eq!(
-        fixture
-            .unrelated_loader
-            .watch_error(&fixture.unrelated_path)
-            .as_deref(),
-        Some("genuine backend failure")
-    );
-}
+#[path = "directory_removal_tests.rs"]
+mod removal;

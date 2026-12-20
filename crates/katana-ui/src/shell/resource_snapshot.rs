@@ -89,22 +89,7 @@ impl UiResourceSnapshot {
             html_observations: Vec::new(),
         };
         for preview in &app.tab_previews {
-            let (html_surfaces, html_frames, html_textures) =
-                preview.pane.html_browser_resource_counts();
-            let (document_surfaces, document_frames, document_textures) =
-                preview.pane.document_resource_counts();
-            snapshot.host.html_surfaces += html_surfaces;
-            snapshot.host.document_surfaces += document_surfaces;
-            snapshot.host.frames += html_frames + document_frames;
-            snapshot.host.textures += html_textures + document_textures;
-            snapshot.host.cache_entries += preview.pane.sections.len()
-                + preview.pane.image_cache.len()
-                + preview.pane.viewer_states.len();
-            if let Some((uri, generation)) = preview.pane.document_resource_identity() {
-                snapshot
-                    .document_surfaces
-                    .push(DocumentSurfaceIdentity { uri, generation });
-            }
+            snapshot.count_preview(preview);
         }
         (
             snapshot,
@@ -112,6 +97,23 @@ impl UiResourceSnapshot {
         )
     }
 
+    fn count_preview(&mut self, preview: &super::TabPreviewCache) {
+        let (html_surfaces, html_frames, html_textures) =
+            preview.pane.html_browser_resource_counts();
+        let (document_surfaces, document_frames, document_textures) =
+            preview.pane.document_resource_counts();
+        self.host.html_surfaces += html_surfaces;
+        self.host.document_surfaces += document_surfaces;
+        self.host.frames += html_frames + document_frames;
+        self.host.textures += html_textures + document_textures;
+        self.host.cache_entries += preview.pane.sections.len()
+            + preview.pane.image_cache.len()
+            + preview.pane.viewer_states.len();
+        if let Some((uri, generation)) = preview.pane.document_resource_identity() {
+            self.document_surfaces
+                .push(DocumentSurfaceIdentity { uri, generation });
+        }
+    }
     pub(crate) fn capture_for_receipt(app: &KatanaApp) -> Result<(Self, u64), String> {
         let started = Instant::now();
         let (mut snapshot, _) = Self::capture(app);

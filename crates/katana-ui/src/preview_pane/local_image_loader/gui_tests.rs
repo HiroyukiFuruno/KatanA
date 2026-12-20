@@ -1,10 +1,14 @@
 use super::*;
-use crate::preview_pane::{ImageLogicOps, ViewerState};
+use crate::preview_pane::{ImageLogicOps, ViewerState, ViewerTextureIdentity};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+mod watch_retry;
+
 const READY_TEXTURE_TIMEOUT_SECS: u64 = 5;
+const IMAGE_WAIT_SECS: u64 = 5;
+const OPAQUE: u8 = 255;
 
 fn show_image(
     context: &egui::Context,
@@ -122,20 +126,7 @@ fn viewer_state_entry_repaints_and_replaces_texture_after_atomic_write() {
     let loader = LocalImageLoader::default();
     let context = egui::Context::default();
     let mut state = ViewerState::default();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while state.texture.is_none() && Instant::now() < deadline {
-        loader.poll(0);
-        show_image(&context, &loader, &path, &mut state);
-        std::thread::yield_now();
-    }
-    let initial_identity = state.texture_identity.expect("initial viewer texture");
-    let initial_texture = state.texture.as_ref().expect("initial texture").id();
-    settle_initial_repaints(&context);
-    assert!(
-        !context.has_requested_repaint(),
-        "initial image must settle before testing an idle GUI wakeup: {}",
-        super::watcher_overflow_tests::watch_state(&loader, &path)
-    );
+    let initial = load_initial_viewer_texture(&loader, &context, &path, &mut state);
     let repaint = Arc::new(AtomicBool::new(false));
     let callback_repaint = Arc::clone(&repaint);
     context.set_request_repaint_callback(move |_| {
@@ -143,154 +134,64 @@ fn viewer_state_entry_repaints_and_replaces_texture_after_atomic_write() {
     });
     repaint.store(false, Ordering::Release);
 
-    let replacement = directory.path().join("replacement.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 255, 0, 255]))
-        .save(&replacement)
-        .expect("replacement PNG");
-    std::fs::rename(replacement, &path).expect("atomic replacement");
-    let deadline = Instant::now() + Duration::from_secs(5);
+    replace_and_assert_repaint(
+        &directory, &path, &loader, &context, &mut state, initial, repaint,
+    );
+}
+
+fn load_initial_viewer_texture(
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+    path: &Path,
+    state: &mut ViewerState,
+) -> (ViewerTextureIdentity, egui::TextureId) {
+    let deadline = Instant::now() + Duration::from_secs(IMAGE_WAIT_SECS);
+    while state.texture.is_none() && Instant::now() < deadline {
+        loader.poll(0);
+        show_image(context, loader, path, state);
+        std::thread::yield_now();
+    }
+    let identity = state.texture_identity.expect("initial viewer texture");
+    let texture = state.texture.as_ref().expect("initial texture").id();
+    settle_initial_repaints(context);
+    assert!(!context.has_requested_repaint());
+    (identity, texture)
+}
+
+fn replace_and_assert_repaint(
+    directory: &tempfile::TempDir,
+    path: &Path,
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+    state: &mut ViewerState,
+    initial: (ViewerTextureIdentity, egui::TextureId),
+    repaint: Arc<AtomicBool>,
+) {
+    replace_fixture(directory, path);
+    let deadline = Instant::now() + Duration::from_secs(IMAGE_WAIT_SECS);
     while !repaint.load(Ordering::Acquire) && Instant::now() < deadline {
         std::thread::yield_now();
     }
-    assert!(
-        repaint.load(Ordering::Acquire),
-        "idle watcher must wake the GUI: egui_pending={}, {}",
-        context.has_requested_repaint(),
-        super::watcher_overflow_tests::watch_state(&loader, &path)
-    );
+    assert!(repaint.load(Ordering::Acquire));
     while Instant::now() < deadline {
         loader.poll(0);
-        show_image(&context, &loader, &path, &mut state);
-        if state.texture_identity != Some(initial_identity) && state.texture.is_some() {
+        show_image(context, loader, path, state);
+        if state.texture_identity != Some(initial.0) && state.texture.is_some() {
             break;
         }
         std::thread::yield_now();
     }
-    assert_ne!(state.texture_identity, Some(initial_identity));
+    assert_ne!(state.texture_identity, Some(initial.0));
     assert_ne!(
         state.texture.as_ref().expect("replacement texture").id(),
-        initial_texture
+        initial.1
     );
 }
 
-#[test]
-fn cached_regular_viewer_texture_drives_watch_retry_without_replacement() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let directory = tempfile::tempdir().expect("fixture directory");
-    let path = directory.path().join("image.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
-    let loader = LocalImageLoader::default();
-    let context = egui::Context::default();
-    let mut state = ViewerState::default();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while state.texture.is_none() && Instant::now() < deadline {
-        loader.poll(0);
-        show_image(&context, &loader, &path, &mut state);
-        std::thread::yield_now();
-    }
-    let initial = state.texture.as_ref().expect("initial texture").id();
-    seed_due_watch_failure(&loader, &path);
-    assert_eq!(retry_attempts(&loader, &path), 0);
-    show_image(&context, &loader, &path, &mut state);
-    assert_eq!(retry_attempts(&loader, &path), 1);
-    assert_eq!(
-        state.texture.as_ref().expect("cached texture").id(),
-        initial
-    );
-}
-
-#[test]
-fn cached_fullscreen_viewer_texture_drives_watch_retry_without_replacement() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let directory = tempfile::tempdir().expect("fixture directory");
-    let path = directory.path().join("image.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
-    let loader = LocalImageLoader::default();
-    let context = egui::Context::default();
-    let mut state = ViewerState::default();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while state.texture.is_none() && Instant::now() < deadline {
-        loader.poll(0);
-        show_fullscreen_image(&context, &loader, &path, &mut state);
-        std::thread::yield_now();
-    }
-    let initial = state.texture.clone().expect("initial texture");
-    seed_due_watch_failure(&loader, &path);
-    assert_eq!(retry_attempts(&loader, &path), 0);
-    show_fullscreen_image(&context, &loader, &path, &mut state);
-    assert_eq!(retry_attempts(&loader, &path), 1);
-    assert_eq!(
-        state.texture.as_ref().expect("cached texture").id(),
-        initial.id()
-    );
-}
-
-#[test]
-fn cached_loader_texture_drives_watch_retry_without_replacement() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let directory = tempfile::tempdir().expect("fixture directory");
-    let path = directory.path().join("image.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
-    let loader = LocalImageLoader::default();
-    let context = egui::Context::default();
-    let initial = wait_ready_texture(&loader, &context, &path);
-    seed_due_watch_failure(&loader, &path);
-    assert_eq!(retry_attempts(&loader, &path), 0);
-    let LocalTextureStatus::Ready(current) =
-        loader.texture(&context, &path, crate::theme_bridge::WHITE, 0)
-    else {
-        panic!("cached texture must remain ready");
-    };
-    assert_eq!(retry_attempts(&loader, &path), 1);
-    assert_eq!(current.id(), initial.id());
-}
-
-#[test]
-fn active_loader_texture_drives_watch_retry_without_replacement() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let directory = tempfile::tempdir().expect("fixture directory");
-    let path = directory.path().join("image.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
-    let loader = LocalImageLoader::default();
-    let context = egui::Context::default();
-    let initial = wait_ready_texture(&loader, &context, &path);
-    let key = RequestKey {
-        path: path.clone(),
-        background: crate::theme_bridge::WHITE,
-    };
-    loader
-        .inner
-        .cache
-        .lock()
-        .expect("cache lock")
-        .textures
-        .remove(&key);
-    {
-        let cache = loader.inner.cache.lock().expect("cache lock");
-        assert!(!cache.textures.contains_key(&key));
-        assert_eq!(
-            cache
-                .active_textures
-                .get(&key)
-                .map(|(texture, _)| texture.id()),
-            Some(initial.id())
-        );
-    }
-    seed_due_watch_failure(&loader, &path);
-    assert_eq!(retry_attempts(&loader, &path), 0);
-    let LocalTextureStatus::Ready(current) =
-        loader.texture(&context, &path, crate::theme_bridge::WHITE, 0)
-    else {
-        panic!("active texture must remain ready");
-    };
-    assert_eq!(retry_attempts(&loader, &path), 1);
-    assert_eq!(current.id(), initial.id());
+fn replace_fixture(directory: &tempfile::TempDir, path: &Path) {
+    let replacement = directory.path().join("replacement.png");
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, OPAQUE, 0, OPAQUE]))
+        .save(&replacement)
+        .expect("replacement PNG");
+    std::fs::rename(replacement, path).expect("atomic replacement");
 }

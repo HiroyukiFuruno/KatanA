@@ -27,25 +27,27 @@ impl UrlSourceBar {
                     action = Some(AppAction::OpenUrl(state.input.clone()));
                 }
 
-                if !state.history.is_empty() {
-                    egui::ComboBox::from_id_salt("url_source_history")
-                        .selected_text("...")
-                        .show_ui(ui, |ui| {
-                            for url in state.history.clone() {
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(false, &url)
-                                            .frame_when_inactive(true),
-                                    )
-                                    .clicked()
-                                {
-                                    state.input = url;
-                                }
-                            }
-                        });
-                }
+                Self::render_history(ui, state);
             })
             .show(ui);
         action
+    }
+
+    fn render_history(ui: &mut egui::Ui, state: &mut UrlTabState) {
+        if state.history.is_empty() {
+            return;
+        }
+        egui::ComboBox::from_id_salt("url_source_history")
+            .selected_text("...")
+            .show_ui(ui, |ui| {
+                for url in state.history.clone() {
+                    if ui
+                        .add(egui::Button::selectable(false, &url).frame_when_inactive(true))
+                        .clicked()
+                    {
+                        state.input = url;
+                    }
+                }
+            });
     }
 }

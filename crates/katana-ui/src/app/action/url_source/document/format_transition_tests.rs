@@ -35,8 +35,7 @@ fn source_at(format: BinaryDocumentFormat, source_url: &str) -> FetchedUrlSource
 
 mod queued_navigation_tests;
 
-#[test]
-fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
+fn pinned_group_with_html() -> (KatanaApp, PathBuf) {
     let mut app = app();
     let previous = PathBuf::from("Katana://URL/source.html");
     let mut document = Document::new(previous.clone(), String::new());
@@ -47,7 +46,6 @@ fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
         .open_documents
         .push(Document::new(PathBuf::from("other.md"), "other".to_owned()));
     app.state.initialize_tab_split_state(previous.clone());
-    let split = app.state.document.tab_split_states[0].state;
     app.state
         .document
         .tab_groups
@@ -58,6 +56,12 @@ fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
             collapsed: false,
             members: vec![previous.to_string_lossy().into_owned()],
         });
+    (app, previous)
+}
+#[test]
+fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
+    let (mut app, previous) = pinned_group_with_html();
+    let split = app.state.document.tab_split_states[0].state;
     app.apply_fetched_url_source(source(BinaryDocumentFormat::Pdf), Some(previous.clone()));
     let active = app.state.active_path().expect("active binary document");
     assert_eq!(
@@ -72,8 +76,11 @@ fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
         app.state.document.tab_groups[0].members,
         vec![active.to_string_lossy().into_owned()]
     );
+    assert_binary_preview(&app, &previous, &active);
+}
+fn assert_binary_preview(app: &KatanaApp, previous: &std::path::Path, active: &std::path::Path) {
     assert!(PreviewMenuAvailability::for_path(
-        Some(&active),
+        Some(active),
         PreviewMenu::Tools
     ));
     assert!(
@@ -84,7 +91,7 @@ fn binary_navigation_retags_html_target_without_reordering_or_unpinning() {
             .all(|tab| tab.path != previous)
     );
     assert_eq!(
-        app.state.url_tab.document_source_url_for_document(&active),
+        app.state.url_tab.document_source_url_for_document(active),
         Some("https://example.test/download")
     );
 }

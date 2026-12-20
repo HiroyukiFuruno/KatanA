@@ -31,6 +31,7 @@ def prepare_pin_fixture(root, fixture):
     for relative in (
         "scripts/ci/action_pin_fixture.py",
         "scripts/ci/test_ci_resource_contract.py",
+        "scripts/ci/ci_build_contract.py",
         "scripts/ci/test_windows_ci_observation_contract.py",
         "scripts/release/test-release-flow-contract.py",
         "scripts/release/test_native_test_inventory_wiring.py",

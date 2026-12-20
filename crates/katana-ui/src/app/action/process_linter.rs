@@ -11,7 +11,7 @@ impl KatanaApp {
     ) {
         let identity = LinterDocIdentity::for_current_language(&rule_id);
         let cache_key = identity.cache_key();
-        let content_opt = self.linter_docs_cache.get(&cache_key).cloned();
+        let content_opt = self.linter_docs.linter_docs_cache.get(&cache_key).cloned();
         if let Some(content) = content_opt {
             self.open_virtual_linter_doc(ctx, &identity, &content);
             return;
@@ -19,11 +19,10 @@ impl KatanaApp {
 
         let raw_url = identity.raw_url(&docs_url);
         let (tx, rx) = std::sync::mpsc::channel();
-        self.linter_doc_rx = Some(rx);
+        self.linter_docs.linter_doc_rx = Some(rx);
 
         let request = ehttp::Request::get(&raw_url);
         let ctx_clone = ctx.clone();
-        let cache_key_clone = cache_key.clone();
         let status_label = identity.status_label();
 
         self.state.layout.status_message = Some((
@@ -31,36 +30,35 @@ impl KatanaApp {
             StatusType::Info,
         ));
 
-        ehttp::fetch(request, move |result| match result {
-            Ok(response) => {
-                let res = if response.ok {
-                    match response.text() {
-                        Some(t) => Ok(t.to_string()),
-                        None => Err("Failed to decode response text".to_string()),
-                    }
-                } else {
-                    Err(format!("HTTP error: {}", response.status))
-                };
-                let _ = tx.send((cache_key_clone, res));
-                ctx_clone.request_repaint();
-            }
-            Err(err) => {
-                let _ = tx.send((cache_key_clone, Err(err)));
+        ehttp::fetch(request, move |result| {
+            let doc = result.and_then(Self::decode_linter_doc);
+            if tx.send((cache_key, doc)).is_ok() {
                 ctx_clone.request_repaint();
             }
         });
     }
 
+    fn decode_linter_doc(response: ehttp::Response) -> Result<String, String> {
+        if !response.ok {
+            return Err(format!("HTTP error: {}", response.status));
+        }
+        response
+            .text()
+            .map(str::to_owned)
+            .ok_or_else(|| "Failed to decode response text".to_owned())
+    }
+
     pub(crate) fn poll_linter_docs(&mut self, ctx: &eframe::egui::Context) {
-        if let Some(rx) = &self.linter_doc_rx {
+        if let Some(rx) = &self.linter_docs.linter_doc_rx {
             match rx.try_recv() {
                 Ok((cache_key, Ok(content))) => {
                     let identity = LinterDocIdentity::from_cache_key(&cache_key);
-                    self.linter_docs_cache
+                    self.linter_docs
+                        .linter_docs_cache
                         .insert(cache_key.clone(), content.clone());
                     self.state.layout.status_message = None;
                     self.open_virtual_linter_doc(ctx, &identity, &content);
-                    self.linter_doc_rx = None;
+                    self.linter_docs.linter_doc_rx = None;
                 }
                 Ok((cache_key, Err(err))) => {
                     let identity = LinterDocIdentity::from_cache_key(&cache_key);
@@ -68,11 +66,11 @@ impl KatanaApp {
                         format!("Failed to fetch {} docs: {}", identity.status_label(), err),
                         StatusType::Error,
                     ));
-                    self.linter_doc_rx = None;
+                    self.linter_docs.linter_doc_rx = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.linter_doc_rx = None;
+                    self.linter_docs.linter_doc_rx = None;
                 }
             }
         }

@@ -18,6 +18,8 @@ const RETRY_QUEUE_CAPACITY: usize = 8;
 
 #[path = "font_lookup_retry_tests.rs"]
 mod retry_tests;
+#[path = "font_lookup_test_helpers.rs"]
+mod test_helpers;
 
 #[cfg(test)]
 fn installed_context() -> egui::Context {
@@ -128,22 +130,9 @@ fn close_and_empty_request_cancel_pending_jobs_without_joining() {
 #[test]
 fn disconnected_job_is_typed_and_does_not_block_the_ui() {
     let ctx = installed_context();
-    let manager = DocumentFontLeaseManager::from_context(&ctx).expect("registry");
     let (events, results) = mpsc::channel();
     drop(events);
-    let mut lookup = DocumentFontLookup {
-        surface_generation: 0,
-        lookup_generation: 0,
-        requests: Vec::new(),
-        diagnostics: Vec::new(),
-        failure: None,
-        retry_pending: false,
-        lease: Some(manager.lease(&ctx)),
-        pending: Some(FontLookupJob {
-            cancelled: Arc::new(AtomicBool::new(false)),
-            results,
-        }),
-    };
+    let mut lookup = test_helpers::disconnected_lookup(&ctx, results);
     lookup.poll(SURFACE_GENERATION, &ctx);
     assert!(matches!(
         lookup.failure,
@@ -151,16 +140,7 @@ fn disconnected_job_is_typed_and_does_not_block_the_ui() {
     ));
     assert!(lookup.pending.is_none());
     assert!(lookup.lease().is_none());
-    let mut output = ctx.run_ui(Default::default(), |ui| {
-        ui.label(
-            &crate::i18n::I18nOps::get()
-                .preview
-                .spreadsheet_filter
-                .loading,
-        );
-    });
-    assert!(!output.shapes.is_empty());
-    output.textures_delta.clear();
+    test_helpers::paint_loading(&ctx);
 }
 
 #[test]
@@ -199,16 +179,7 @@ fn real_background_worker_returns_result_with_identity_while_ui_paints() {
         &ctx,
     )
     .expect("actual font lookup thread");
-    let mut output = ctx.run_ui(Default::default(), |ui| {
-        ui.label(
-            &crate::i18n::I18nOps::get()
-                .preview
-                .spreadsheet_filter
-                .loading,
-        );
-    });
-    assert!(!output.shapes.is_empty());
-    output.textures_delta.clear();
+    test_helpers::paint_loading(&ctx);
     let result = job
         .results
         .recv_timeout(RESULT_DEADLINE)

@@ -7,11 +7,7 @@ impl HtmlBrowserSurface {
     pub(crate) fn navigate(&mut self, source: HtmlBrowserSource) {
         let origin = source.origin.as_str().to_owned();
         let Some(adapter) = self.adapter.as_ref() else {
-            self.pending_source = Some(source);
-            self.document_origin = Some(origin.clone());
-            self.pending_navigation_urls.clear();
-            self.error = None;
-            self.record_navigation(origin);
+            self.navigate_pending(source, origin);
             return;
         };
         let navigation = match HtmlBrowserNavigation::new(source) {
@@ -37,6 +33,13 @@ impl HtmlBrowserSurface {
         self.await_frame();
     }
 
+    fn navigate_pending(&mut self, source: HtmlBrowserSource, origin: String) {
+        self.pending_source = Some(source);
+        self.document_origin = Some(origin.clone());
+        self.pending_navigation_urls.clear();
+        self.error = None;
+        self.record_navigation(origin);
+    }
     pub(super) fn navigation_history(&self) -> Vec<String> {
         self.navigation_history.iter().cloned().collect()
     }

@@ -10,7 +10,37 @@ import sys
 from pathlib import Path
 
 
+V51 = ("0.22.51", "v0-22-51-dependency-refresh")
 PHASE_ALLOWLISTS = {
+    V51: {
+        "strict": set(),
+        # WHY: 実行中の push と後続の審査・公開の成否を先に記録しない。
+        "pr-bootstrap": {"4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "4.11"},
+        "release-artifact-pending": {"4.7", "4.8", "4.9", "4.10", "4.11"},
+        "post-release-evidence": {"4.10", "4.11"},
+    },
+    ("0.22.38", "v0-22-38-multi-format-document-viewer"): {
+        "strict": set(),
+        "pr-bootstrap": {"5.7", "7.5", "7.6", "7.7", "8.2", "8.4"},
+    },
+    ("0.22.39", "v0-22-39-office2pdf-official-intake"): {
+        "strict": set(),
+        "pr-bootstrap": {"3.1", "3.2", "3.3", "4.1"},
+        "release-artifact-pending": {"4.1"},
+        "post-release-evidence": set(),
+    },
+    ("0.22.40", "v0-22-40-pptx-external-hyperlink-intake"): {
+        "strict": set(),
+        "pr-bootstrap": {"3.3", "4.2", "4.3", "5.1"},
+        "release-artifact-pending": {"5.1"},
+        "post-release-evidence": set(),
+    },
+    ("0.22.41", "v0-22-41-document-viewer-defects"): {
+        "strict": set(),
+        "pr-bootstrap": set(),
+        "release-artifact-pending": set(),
+        "post-release-evidence": set(),
+    },
     ("0.22.47", "v0-22-47-katana-contained-fixes"): {
         "strict": set(),
         "pr-bootstrap": {"6.2", "6.3", "6.4", "6.5", "6.6", "6.7"},
@@ -57,6 +87,25 @@ PHASE_ALLOWLISTS = {
 }
 
 
+def validate_refresh(tasks: Path, parser: argparse.ArgumentParser) -> None:
+    required = {"1.1", "1.2", "1.3", "2.1", "2.2", "2.3", "2.4", "2.5", "3.1"}
+    required.update(f"4.{index}" for index in range(1, 12))
+    seen = set()
+    for line in tasks.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\s*-\s*\[([^\]])\]\s+(?:(\d+\.\d+)\b)?", line)
+        if not match:
+            continue
+        status, number = match.groups()
+        if not number and status not in "xX/":
+            parser.error("unresolved feedback")
+        if number:
+            if number in seen:
+                parser.error("duplicate release task")
+            seen.add(number)
+    if not required.issubset(seen):
+        parser.error("missing release task")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("version")
@@ -78,6 +127,15 @@ def main() -> int:
     if tasks_path.resolve() != expected_tasks.resolve():
         parser.error("phase exceptions are restricted to the canonical tasks.md path")
 
+    if binding == V51:
+        if args.mode == "post-release-evidence" and not expected_tasks.exists():
+            from archive_51 import published_tasks
+
+            tasks_path = published_tasks()
+            args.mode = "strict"
+        elif tasks_path.is_symlink() or expected_tasks.resolve() != expected_tasks:
+            parser.error("canonical task location must not use symlinks")
+        validate_refresh(tasks_path, parser)
     if binding == ("0.22.47", "v0-22-47-katana-contained-fixes"):
         for line in tasks_path.read_text(encoding="utf-8").splitlines():
             if (re.match(r"^\s*-\s*\[([^xX/])\]\s+", line)

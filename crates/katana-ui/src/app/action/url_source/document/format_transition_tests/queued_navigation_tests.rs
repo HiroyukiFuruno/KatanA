@@ -35,6 +35,17 @@ fn enqueue_pending_request(
     sender
 }
 
+mod outcomes;
+fn app_with_html_document() -> (crate::shell::KatanaApp, PathBuf) {
+    let mut app = app();
+    let html_path = PathBuf::from("Katana://URL/source.html");
+    app.state
+        .document
+        .open_documents
+        .push(Document::new(html_path.clone(), "html"));
+    (app, html_path)
+}
+
 #[test]
 fn queued_binary_responses_follow_clean_target_migration() {
     let ctx = egui::Context::default();
@@ -44,12 +55,7 @@ fn queued_binary_responses_follow_clean_target_migration() {
         (BinaryDocumentFormat::Pdf, BinaryDocumentFormat::Docx),
         (BinaryDocumentFormat::Docx, BinaryDocumentFormat::Pdf),
     ] {
-        let mut app = app();
-        let html_path = PathBuf::from("Katana://URL/source.html");
-        app.state
-            .document
-            .open_documents
-            .push(Document::new(html_path.clone(), "html"));
+        let (mut app, html_path) = app_with_html_document();
         let first_url = format!("https://example.test/first.{}", first_format.extension());
         let second_url = format!("https://example.test/second.{}", format.extension());
         let first_sender = enqueue_pending_request(&mut app, html_path.clone(), &first_url);
@@ -65,24 +71,7 @@ fn queued_binary_responses_follow_clean_target_migration() {
 
         app.poll_url_source(&ctx);
 
-        let migrated = super::super::remote_document_path(
-            if first_format == format {
-                &first_url
-            } else {
-                &second_url
-            },
-            format.extension(),
-        );
-        assert_eq!(app.state.document.open_documents.len(), 1);
-        assert_eq!(app.state.document.open_documents[0].path, migrated);
-        assert!(app.state.document.scroll_to_active_tab);
-        assert_eq!(
-            app.state
-                .url_tab
-                .document_source_url_for_document(&migrated),
-            Some(second_url.as_str())
-        );
-        assert!(app.state.url_tab.pending_url_requests.is_empty());
+        outcomes::binary(&app, first_format, format, &first_url, &second_url);
     }
 }
 
@@ -107,27 +96,7 @@ fn queued_html_response_migrates_binary_target_back_to_html_identity() {
 
     app.poll_url_source(&ctx);
 
-    let html_target = super::super::remote_document_path(second_url, "html");
-    assert_eq!(app.state.document.open_documents.len(), 1);
-    assert_eq!(app.state.active_path(), Some(html_target.clone()));
-    assert_eq!(
-        app.state.document.open_documents[0].buffer,
-        "<html><body>second response HTML</body></html>"
-    );
-    assert!(app.state.document.open_documents[0].is_pinned);
-    assert_eq!(
-        app.state
-            .url_tab
-            .source_for_document(&html_target)
-            .map(|html| html.source_url.as_str()),
-        Some(second_url)
-    );
-    assert_eq!(
-        BinaryDocumentFormat::from_path(&html_target),
-        None,
-        "HTML response must not retain the prior PDF identity"
-    );
-    assert!(app.state.url_tab.pending_url_requests.is_empty());
+    outcomes::html(&app, second_url);
 }
 
 #[test]
@@ -135,30 +104,19 @@ fn closing_migrated_target_cancels_retargeted_pending_request() {
     use crate::app::action::ActionOps;
     use crate::app_state::AppAction;
 
+    const FIRST: &str = "https://example.test/first.pdf";
     let ctx = egui::Context::default();
-    let mut app = app();
-    let html_path = PathBuf::from("Katana://URL/source.html");
-    app.state
-        .document
-        .open_documents
-        .push(Document::new(html_path.clone(), "html"));
-    let first_sender = enqueue_pending_request(
-        &mut app,
-        html_path.clone(),
-        "https://example.test/first.pdf",
-    );
+    let (mut app, html_path) = app_with_html_document();
+    let first_sender = enqueue_pending_request(&mut app, html_path.clone(), FIRST);
     let _second_sender =
         enqueue_pending_request(&mut app, html_path, "https://example.test/second.pdf");
     first_sender
-        .send(Ok(source_at(
-            BinaryDocumentFormat::Pdf,
-            "https://example.test/first.pdf",
-        )))
+        .send(Ok(source_at(BinaryDocumentFormat::Pdf, FIRST)))
         .expect("first response");
 
     app.poll_url_source(&ctx);
 
-    let migrated = super::super::remote_document_path("https://example.test/first.pdf", "pdf");
+    let migrated = super::super::remote_document_path(FIRST, "pdf");
     assert_eq!(app.state.url_tab.pending_url_requests.len(), 1);
     assert_eq!(
         app.state.url_tab.pending_url_requests[0].target_document,
@@ -192,14 +150,6 @@ fn preserved_dirty_or_collision_target_does_not_retarget_pending_request() {
 
         app.apply_fetched_url_source(source(BinaryDocumentFormat::Pdf), Some(html_path.clone()));
 
-        assert_eq!(
-            app.state.url_tab.pending_url_requests[0].target_document,
-            Some(html_path.clone())
-        );
-        assert!(
-            app.state.document.open_documents.iter().any(|document| {
-                document.path == html_path && document.buffer == "preserved html"
-            })
-        );
+        outcomes::preserved(&app, html_path);
     }
 }

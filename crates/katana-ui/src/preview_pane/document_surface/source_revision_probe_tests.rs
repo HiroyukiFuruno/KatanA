@@ -43,22 +43,22 @@ fn cancellation_after_real_stream_read_remains_visible() {
     assert_eq!(error.operation, "read");
 }
 
+use std::io::{Error, ErrorKind, Read};
+
+struct FirstErrorReader {
+    error: Option<ErrorKind>,
+    payload: std::io::Cursor<&'static [u8]>,
+}
+impl Read for FirstErrorReader {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(error) = self.error.take() {
+            return Err(Error::new(error, "first read"));
+        }
+        self.payload.read(buffer)
+    }
+}
 #[test]
 fn interrupted_read_retries_but_cancellation_error_does_not() {
-    use std::io::{Error, ErrorKind, Read};
-
-    struct FirstErrorReader {
-        error: Option<ErrorKind>,
-        payload: std::io::Cursor<&'static [u8]>,
-    }
-    impl Read for FirstErrorReader {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            if let Some(error) = self.error.take() {
-                return Err(Error::new(error, "first read"));
-            }
-            self.payload.read(buffer)
-        }
-    }
     let path = std::path::Path::new("interrupted.pdf");
     let payload = b"%PDF-1.7";
     let reader = FirstErrorReader {

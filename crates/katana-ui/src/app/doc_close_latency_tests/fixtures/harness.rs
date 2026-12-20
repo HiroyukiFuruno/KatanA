@@ -48,35 +48,27 @@ pub(in crate::app::doc_close_latency_tests) fn make_harness_with_profile(
         let icon_settings = settings.settings().icon.clone();
         crate::IconRegistry::install_pack_by_id(&cc.egui_ctx, &icon_pack, &icon_settings);
 
-        let mut state = crate::app_state::AppState::new(
+        let state = crate::app_state::AppState::new(
             AiProviderRegistry::new(),
             PluginRegistry::new(),
             settings,
             super::image_profiles::cache(profile, &settings_directory),
         );
-        state.config.settings.settings_mut().terms_accepted_version =
-            Some(crate::about_info::APP_VERSION.to_string());
-        state
-            .config
-            .settings
-            .settings_mut()
-            .updates
-            .previous_app_version = Some(crate::about_info::APP_VERSION.to_string());
-        state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
-            katana_platform::workspace::InMemoryWorkspaceRepository::default(),
-        ));
-        let _ = state.config.try_save_settings();
-        let mut app = KatanaApp::new(state);
-        app.skip_splash();
-        app.disable_update_check_for_test();
-        app.disable_changelog_popup_for_test();
-        app
+
+        isolated_app(state)
     })
 }
 
-pub(in crate::app::doc_close_latency_tests) fn await_html_frame(
-    harness: &mut Harness<'_, KatanaApp>,
-) -> u64 {
+fn configure_app(state: &mut crate::app_state::AppState) {
+    let settings = state.config.settings.settings_mut();
+    settings.terms_accepted_version = Some(crate::about_info::APP_VERSION.to_string());
+    settings.updates.previous_app_version = Some(crate::about_info::APP_VERSION.to_string());
+    state.global_workspace = katana_platform::workspace::GlobalWorkspaceService::new(Box::new(
+        katana_platform::workspace::InMemoryWorkspaceRepository::default(),
+    ));
+    let _ = state.config.try_save_settings();
+}
+fn start_html_frame(harness: &mut Harness<'_, KatanaApp>) {
     for _ in 0..HTML_INITIAL_FRAME_STEPS {
         harness.step();
     }
@@ -100,6 +92,11 @@ pub(in crate::app::doc_close_latency_tests) fn await_html_frame(
             .expect("active HTML preview");
         let _ = preview.pane.start_html_browser_for_test(viewport);
     }
+}
+pub(in crate::app::doc_close_latency_tests) fn await_html_frame(
+    harness: &mut Harness<'_, KatanaApp>,
+) -> u64 {
+    start_html_frame(harness);
     let context = harness.ctx.clone();
     harness
         .state_mut()
@@ -191,4 +188,13 @@ fn assert_worker_deadline(harness: &mut Harness<'_, KatanaApp>, deadline: Instan
         harness.state().document_lifecycle_resources_for_test(),
         harness.state().preview_resource_counts_for_test()
     );
+}
+
+fn isolated_app(mut state: crate::app_state::AppState) -> KatanaApp {
+    configure_app(&mut state);
+    let mut app = KatanaApp::new(state);
+    app.skip_splash();
+    app.disable_update_check_for_test();
+    app.disable_changelog_popup_for_test();
+    app
 }

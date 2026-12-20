@@ -39,11 +39,20 @@ impl DocumentSurface {
             return;
         };
 
-        show_controls(self, ui, &frame);
+        self.show_frame_controls(ui, &frame);
+        self.paint_visible_frame(ui, &frame);
+        self.frame = Some(frame);
+    }
+    fn show_frame_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &katana_document_viewer::DocumentFrame,
+    ) {
+        show_controls(self, ui, frame);
         /* WHY: Place diagnostics before allocating the grid so it cannot overlap the bottom tab input region. */
-        show_diagnostics(ui, &frame);
+        show_diagnostics(ui, frame);
         ui.add_space(DOCUMENT_DIAGNOSTIC_GAP);
-        super::page_navigation::show(self, ui, &frame);
+        super::page_navigation::show(self, ui, frame);
         let sheet_tab_height = sheet_tab_rail_height(frame.format);
         if sheet_tab_height > 0.0 {
             let rail_frame = egui::Frame::side_top_panel(ui.style()).inner_margin(
@@ -53,8 +62,14 @@ impl DocumentSurface {
                 .resizable(false)
                 .exact_size(sheet_tab_height)
                 .frame(rail_frame)
-                .show_inside(ui, |ui| show_sheet_tabs(self, ui, &frame));
+                .show_inside(ui, |ui| show_sheet_tabs(self, ui, frame));
         }
+    }
+    fn paint_visible_frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &katana_document_viewer::DocumentFrame,
+    ) {
         let painted = if frame.surface.grid().is_some() {
             super::painter_grid::paint_with_filters_and_fonts(
                 ui,
@@ -73,29 +88,37 @@ impl DocumentSurface {
             )
             .map(|commands| (commands, Vec::new()))
         };
-        let (commands, filter_commands) = match painted {
-            Ok(value) => value,
-            Err(error) => {
-                let failure = DocumentFailure::new(
-                    DocumentFailureLayer::KatanaHost,
-                    "paint spreadsheet borders",
-                    self.source.uri.clone(),
-                    Some(self.source.format),
-                    error.to_string(),
-                );
-                failure.log();
-                self.failure = Some(failure);
-                self.frame = Some(frame);
-                return;
-            }
-        };
+        match painted {
+            Ok((commands, filter_commands)) => self.queue_frame_commands(commands, filter_commands),
+            Err(error) => self.fail_paint("paint spreadsheet borders", error),
+        }
+    }
+    fn queue_frame_commands(
+        &mut self,
+        commands: Vec<DocumentSurfaceCommand>,
+        filter_commands: Vec<katana_document_viewer::SpreadsheetFilterCommand>,
+    ) {
         for command in commands {
             self.queue_surface(command);
         }
         for command in filter_commands {
             self.queue(DocumentWorkerCommand::SpreadsheetFilter(command));
         }
-        self.frame = Some(frame);
+    }
+    pub(super) fn fail_paint(
+        &mut self,
+        operation: &'static str,
+        error: super::painter_grid_borders_paint::BorderPaintError,
+    ) {
+        let failure = DocumentFailure::new(
+            DocumentFailureLayer::KatanaHost,
+            operation,
+            self.source.uri.clone(),
+            Some(self.source.format),
+            error.to_string(),
+        );
+        failure.log();
+        self.failure = Some(failure);
     }
 
     pub(super) fn queue(&mut self, command: DocumentWorkerCommand) {

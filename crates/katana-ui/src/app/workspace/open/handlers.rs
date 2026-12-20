@@ -22,9 +22,12 @@ impl WorkspaceOpenHandlersOps {
             ),
             crate::app_state::StatusType::Info,
         ));
+        Self::start_explorer_load(app, path);
+    }
+
+    fn start_explorer_load(app: &mut KatanaApp, path: std::path::PathBuf) {
         let (tx, rx) = std::sync::mpsc::channel();
         app.explorer_rx = Some(rx);
-        let path_clone = path.clone();
         if let Some(token) = &app.state.workspace.cancel_token {
             token.store(true, std::sync::atomic::Ordering::Relaxed);
         }
@@ -37,7 +40,7 @@ impl WorkspaceOpenHandlersOps {
         std::thread::spawn(move || {
             let fs = katana_platform::FilesystemService::new();
             let result = fs.open_workspace(
-                &path_clone,
+                &path,
                 &settings.ignored_directories,
                 settings.max_depth,
                 &visible_exts,
@@ -45,7 +48,7 @@ impl WorkspaceOpenHandlersOps {
                 new_token,
                 &in_memory_dirs,
             );
-            let _ = tx.send((ExplorerLoadType::Open, path_clone, result));
+            let _ = tx.send((ExplorerLoadType::Open, path, result));
         });
     }
 
@@ -54,6 +57,26 @@ impl WorkspaceOpenHandlersOps {
         _path: std::path::PathBuf,
         ws: katana_core::workspace::Workspace,
     ) {
+        Self::set_open_success_status(app, &ws);
+        app.state.workspace.set_data(Some(ws));
+        Self::reset_open_documents(app);
+        let path_str = app
+            .state
+            .workspace
+            .data
+            .as_ref()
+            .unwrap()
+            .root
+            .display()
+            .to_string();
+        let (to_open, active_idx) = WorkspaceOpenSessionOps::restore_session_tabs(app, &path_str);
+        WorkspaceOpenSessionOps::apply_session_tabs(app, to_open, active_idx, path_str);
+        if let Some(path) = app.pending_workspace_file_open.take() {
+            app.handle_select_document(path, true);
+        }
+    }
+
+    fn set_open_success_status(app: &mut KatanaApp, ws: &katana_core::workspace::Workspace) {
         let name = ws.name().unwrap_or("unknown").to_string();
         app.state.layout.status_message = Some((
             crate::i18n::I18nOps::tf(
@@ -62,7 +85,9 @@ impl WorkspaceOpenHandlersOps {
             ),
             crate::app_state::StatusType::Success,
         ));
-        app.state.workspace.set_data(Some(ws));
+    }
+
+    fn reset_open_documents(app: &mut KatanaApp) {
         /* WHY: 復元完了はaction外でも選択を置換するため、旧URL要求の選択権を破棄する。 */
         app.state.url_tab.selection_owner = std::sync::Arc::new(());
         /* WHY: 同じパスを復元しても旧ワークスペースの応答は新しい文書へ適用しない。 */
@@ -78,19 +103,5 @@ impl WorkspaceOpenHandlersOps {
         app.state.document.tab_split_states.clear();
         app.state.document.recently_closed_tabs.clear();
         app.state.search.clear_workspace_scoped_results();
-        let path_str = app
-            .state
-            .workspace
-            .data
-            .as_ref()
-            .unwrap()
-            .root
-            .display()
-            .to_string();
-        let (to_open, active_idx) = WorkspaceOpenSessionOps::restore_session_tabs(app, &path_str);
-        WorkspaceOpenSessionOps::apply_session_tabs(app, to_open, active_idx, path_str);
-        if let Some(path) = app.pending_workspace_file_open.take() {
-            app.handle_select_document(path, true);
-        }
     }
 }

@@ -38,6 +38,58 @@ impl ShortcutKeyOps {
 
 fn parse_key(s: &str) -> Option<egui::Key> {
     match s {
+        "0" => Some(egui::Key::Num0),
+        "1" => Some(egui::Key::Num1),
+        "2" => Some(egui::Key::Num2),
+        "3" => Some(egui::Key::Num3),
+        "4" => Some(egui::Key::Num4),
+        "5" => Some(egui::Key::Num5),
+        "6" => Some(egui::Key::Num6),
+        "7" => Some(egui::Key::Num7),
+        "8" => Some(egui::Key::Num8),
+        "9" => Some(egui::Key::Num9),
+        "space" => Some(egui::Key::Space),
+        "enter" => Some(egui::Key::Enter),
+        "esc" | "escape" => Some(egui::Key::Escape),
+        "tab" => Some(egui::Key::Tab),
+        "backspace" => Some(egui::Key::Backspace),
+        "delete" => Some(egui::Key::Delete),
+        "up" => Some(egui::Key::ArrowUp),
+        "down" => Some(egui::Key::ArrowDown),
+        "left" => Some(egui::Key::ArrowLeft),
+        "right" => Some(egui::Key::ArrowRight),
+
+        _ => parse_symbol(s),
+    }
+}
+fn parse_symbol(s: &str) -> Option<egui::Key> {
+    match s {
+        "," => Some(egui::Key::Comma),
+        "." => Some(egui::Key::Period),
+        "/" => Some(egui::Key::Slash),
+        "\\" | "¥" => Some(egui::Key::Backslash),
+        "-" => Some(egui::Key::Minus),
+        "=" => Some(egui::Key::Equals),
+        ";" | "semicolon" => Some(egui::Key::Semicolon),
+        ":" | "colon" => Some(egui::Key::Colon),
+        "{" => Some(egui::Key::OpenCurlyBracket),
+        "}" => Some(egui::Key::CloseCurlyBracket),
+        "[" => Some(egui::Key::OpenBracket),
+        "]" => Some(egui::Key::CloseBracket),
+        "`" => Some(egui::Key::Backtick),
+        "@" => Some(egui::Key::OpenBracket),
+        "^" => Some(egui::Key::Equals),
+        "_" => Some(egui::Key::Minus),
+        "|" => Some(egui::Key::Pipe),
+        "?" => Some(egui::Key::Questionmark),
+        "!" => Some(egui::Key::Exclamationmark),
+        "\"" | "'" | "quote" => Some(egui::Key::Quote),
+
+        _ => parse_letter(s),
+    }
+}
+fn parse_letter(s: &str) -> Option<egui::Key> {
+    match s {
         "a" => Some(egui::Key::A),
         "b" => Some(egui::Key::B),
         "c" => Some(egui::Key::C),
@@ -64,46 +116,6 @@ fn parse_key(s: &str) -> Option<egui::Key> {
         "x" => Some(egui::Key::X),
         "y" => Some(egui::Key::Y),
         "z" => Some(egui::Key::Z),
-        "0" => Some(egui::Key::Num0),
-        "1" => Some(egui::Key::Num1),
-        "2" => Some(egui::Key::Num2),
-        "3" => Some(egui::Key::Num3),
-        "4" => Some(egui::Key::Num4),
-        "5" => Some(egui::Key::Num5),
-        "6" => Some(egui::Key::Num6),
-        "7" => Some(egui::Key::Num7),
-        "8" => Some(egui::Key::Num8),
-        "9" => Some(egui::Key::Num9),
-        "," => Some(egui::Key::Comma),
-        "." => Some(egui::Key::Period),
-        "/" => Some(egui::Key::Slash),
-        "\\" | "¥" => Some(egui::Key::Backslash),
-        "-" => Some(egui::Key::Minus),
-        "=" => Some(egui::Key::Equals),
-        ";" | "semicolon" => Some(egui::Key::Semicolon),
-        ":" | "colon" => Some(egui::Key::Colon),
-        "{" => Some(egui::Key::OpenCurlyBracket),
-        "}" => Some(egui::Key::CloseCurlyBracket),
-        "[" => Some(egui::Key::OpenBracket),
-        "]" => Some(egui::Key::CloseBracket),
-        "`" => Some(egui::Key::Backtick),
-        "@" => Some(egui::Key::OpenBracket),
-        "^" => Some(egui::Key::Equals),
-        "_" => Some(egui::Key::Minus),
-        "space" => Some(egui::Key::Space),
-        "enter" => Some(egui::Key::Enter),
-        "esc" | "escape" => Some(egui::Key::Escape),
-        "tab" => Some(egui::Key::Tab),
-        "|" => Some(egui::Key::Pipe),
-        "?" => Some(egui::Key::Questionmark),
-        "!" => Some(egui::Key::Exclamationmark),
-        "\"" | "'" | "quote" => Some(egui::Key::Quote),
-        "backspace" => Some(egui::Key::Backspace),
-        "delete" => Some(egui::Key::Delete),
-        "up" => Some(egui::Key::ArrowUp),
-        "down" => Some(egui::Key::ArrowDown),
-        "left" => Some(egui::Key::ArrowLeft),
-        "right" => Some(egui::Key::ArrowRight),
         _ => None,
     }
 }
@@ -113,17 +125,7 @@ impl ShortcutKeyOps {
         let key = shortcut.logical_key;
         let modifiers = shortcut.modifiers;
 
-        if matches!(
-            key,
-            egui::Key::ArrowUp
-                | egui::Key::ArrowDown
-                | egui::Key::ArrowLeft
-                | egui::Key::ArrowRight
-                | egui::Key::Backspace
-                | egui::Key::Delete
-                | egui::Key::Enter
-                | egui::Key::Tab
-        ) {
+        if Self::editor_navigation_key(key) {
             return true;
         }
 
@@ -147,6 +149,20 @@ impl ShortcutKeyOps {
                 | egui::Key::X
                 | egui::Key::Y
                 | egui::Key::Z
+        )
+    }
+
+    fn editor_navigation_key(key: egui::Key) -> bool {
+        matches!(
+            key,
+            egui::Key::ArrowUp
+                | egui::Key::ArrowDown
+                | egui::Key::ArrowLeft
+                | egui::Key::ArrowRight
+                | egui::Key::Backspace
+                | egui::Key::Delete
+                | egui::Key::Enter
+                | egui::Key::Tab
         )
     }
 }

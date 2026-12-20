@@ -9,7 +9,7 @@ pub use super::types::ImageLogicOps;
 
 mod options;
 pub(crate) use options::LocalImageDisplayOptions;
-
+mod texture;
 impl ImageLogicOps {
     pub(crate) fn show_local_image_with_context(
         ui: &mut egui::Ui,
@@ -19,102 +19,42 @@ impl ImageLogicOps {
         options: LocalImageDisplayOptions<'_>,
         draw_background: impl FnOnce(&mut egui::Ui, egui::Rect, bool),
     ) -> Option<egui::Rect> {
-        let LocalImageDisplayOptions {
-            loading_context,
-            mut viewer_state,
+        let mut viewer_state = options.viewer_state;
+        let fullscreen_request = options.fullscreen_request;
+        let request = Self::texture_request(ui, path, id, loader, options.loading_context);
+        let (texture_handle, size) = match request.load(ui, viewer_state.as_deref_mut()) {
+            Ok(value) => value?,
+            Err(error) => {
+                return Some(
+                    ui.label(&crate::i18n::I18nOps::get().preview.missing_image)
+                        .on_hover_text(error)
+                        .rect,
+                );
+            }
+        };
+        Some(Self::paint_local(
+            ui,
+            request,
+            texture_handle,
+            size,
+            viewer_state,
             fullscreen_request,
-        } = options;
-        let preview_background = super::image_background::ImageBackgroundOps::preview_background(
-            ui.ctx(),
-            ui.visuals().window_fill(),
-        );
-        loader.set_repaint_context(ui.ctx());
-        let texture_handle = if let Some(state) = viewer_state.as_mut() {
-            let identity =
-                ViewerTextureIdentity::local_file_revision(path, loader.path_revision(path));
-            let identity_changed = state.texture_identity != Some(identity);
-            state.prepare_texture(identity, preview_background);
-            if identity_changed
-                || state.texture.is_none()
-                || state.texture_background != Some(preview_background)
-            {
-                match super::local_image_loader::LocalImageTexture::load_for_viewer(
-                    ui.ctx(),
-                    format!("local_image_{id}"),
-                    path,
-                    preview_background,
-                    loader,
-                ) {
-                    super::local_image_loader::LocalTextureStatus::Ready(texture) => {
-                        loader.trace_texture_queued(path, texture.id());
-                        texture.apply_to_viewer(state, preview_background, identity);
-                        loader.release_active_image(path, preview_background);
-                    }
-                    super::local_image_loader::LocalTextureStatus::Pending => {
-                        ui.ctx()
-                            .request_repaint_after(std::time::Duration::from_millis(
-                                IMAGE_LOADING_REPAINT_INTERVAL_MS,
-                            ));
-                        let loading = crate::widgets::LoadingPresentation::new(
-                            crate::widgets::LoadingState::Pending,
-                            crate::widgets::LoadingLabel::RenderingKind("image"),
-                        );
-                        loading_context.show_indicator(ui, &loading);
-                    }
-                    super::local_image_loader::LocalTextureStatus::Failed(error) => {
-                        state.texture = None;
-                        state.texture_source_size = None;
-                        state.texture_background = None;
-                        return Some(
-                            ui.label(&crate::i18n::I18nOps::get().preview.missing_image)
-                                .on_hover_text(error)
-                                .rect,
-                        );
-                    }
-                }
-            } else {
-                loader.retry_watch(path);
-            }
-            state.texture.clone().map(|texture| {
-                let size = state
-                    .texture_source_size
-                    .unwrap_or_else(|| texture.size_vec2());
-                (texture, size)
-            })
-        } else {
-            match loader.texture(ui.ctx(), path, preview_background, id) {
-                super::local_image_loader::LocalTextureStatus::Ready(texture) => {
-                    Some((texture.handle, texture.source_size))
-                }
-                super::local_image_loader::LocalTextureStatus::Pending => {
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(
-                            IMAGE_LOADING_REPAINT_INTERVAL_MS,
-                        ));
-                    let loading = crate::widgets::LoadingPresentation::new(
-                        crate::widgets::LoadingState::Pending,
-                        crate::widgets::LoadingLabel::RenderingKind("image"),
-                    );
-                    loading_context.show_indicator(ui, &loading);
-                    None
-                }
-                super::local_image_loader::LocalTextureStatus::Failed(error) => {
-                    return Some(
-                        ui.label(&crate::i18n::I18nOps::get().preview.missing_image)
-                            .on_hover_text(error)
-                            .rect,
-                    );
-                }
-            }
-        };
-
-        let (texture_handle, width, height) = match texture_handle {
-            Some((texture, size)) => (texture, size.x, size.y),
-            None => {
-                return None;
-            }
-        };
-
+            draw_background,
+        ))
+    }
+    fn paint_local(
+        ui: &mut egui::Ui,
+        request: texture::TextureRequest<'_>,
+        texture_handle: egui::TextureHandle,
+        size: Vec2,
+        mut viewer_state: Option<&mut ViewerState>,
+        fullscreen_request: Option<&mut Option<usize>>,
+        draw_background: impl FnOnce(&mut egui::Ui, egui::Rect, bool),
+    ) -> egui::Rect {
+        let (width, height) = (size.x, size.y);
+        let texture::TextureRequest {
+            loader, path, id, ..
+        } = request;
         let max_w = ui.available_width();
         let base_scale = (max_w / width).min(1.0);
 
@@ -124,6 +64,29 @@ impl ImageLogicOps {
         let base_size = Vec2::new(width * base_scale, height * base_scale);
         let zoomed_size = base_size * zoom;
 
+        let (container_rect, response) = Self::image_response(ui, base_size, max_w, path);
+        draw_background(ui, container_rect, response.hovered());
+        Self::interact_image(ui, &response, viewer_state.as_deref_mut());
+        let x_offset = (max_w - base_size.x).max(0.0) / 2.0;
+        let image_pos = container_rect.min + egui::vec2(x_offset, 0.0) + pan;
+        let image_rect = egui::Rect::from_min_size(image_pos, zoomed_size);
+
+        ui.painter().with_clip_rect(container_rect).image(
+            texture_handle.id(),
+            image_rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            crate::theme_bridge::WHITE,
+        );
+        loader.trace_mesh_added(path, texture_handle.id());
+
+        Self::image_controls(ui, container_rect, viewer_state, id, fullscreen_request)
+    }
+    fn image_response(
+        ui: &mut egui::Ui,
+        base_size: Vec2,
+        max_w: f32,
+        path: &std::path::Path,
+    ) -> (egui::Rect, egui::Response) {
         let (container_rect, response) = ui.allocate_exact_size(
             Vec2::new(
                 max_w,
@@ -145,9 +108,14 @@ impl ImageLogicOps {
             }
         });
 
-        draw_background(ui, container_rect, response.hovered());
-
-        if let Some(state) = viewer_state.as_mut()
+        (container_rect, response)
+    }
+    fn interact_image(
+        ui: &egui::Ui,
+        response: &egui::Response,
+        viewer_state: Option<&mut ViewerState>,
+    ) {
+        if let Some(state) = viewer_state
             && response.hovered()
         {
             let zoom_delta = ui.input(|i| i.zoom_delta());
@@ -158,19 +126,14 @@ impl ImageLogicOps {
                 state.pan += response.drag_delta();
             }
         }
-
-        let x_offset = (max_w - base_size.x).max(0.0) / 2.0;
-        let image_pos = container_rect.min + egui::vec2(x_offset, 0.0) + pan;
-        let image_rect = egui::Rect::from_min_size(image_pos, zoomed_size);
-
-        ui.painter().with_clip_rect(container_rect).image(
-            texture_handle.id(),
-            image_rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            crate::theme_bridge::WHITE,
-        );
-        loader.trace_mesh_added(path, texture_handle.id());
-
+    }
+    fn image_controls(
+        ui: &mut egui::Ui,
+        container_rect: egui::Rect,
+        viewer_state: Option<&mut ViewerState>,
+        id: usize,
+        fullscreen_request: Option<&mut Option<usize>>,
+    ) -> egui::Rect {
         if let Some(state) = viewer_state {
             #[cfg(feature = "screenshot-test-hooks")]
             crate::preview_pane::overlay_inspection::PreviewOverlayInspectionOps::increment(
@@ -188,9 +151,33 @@ impl ImageLogicOps {
             }
             let controls_rect =
                 crate::diagram_controller::DiagramControllerOps::draw_controls_below(ui, state);
-            return Some(container_rect.union(controls_rect));
+            return container_rect.union(controls_rect);
         }
 
-        Some(container_rect)
+        container_rect
+    }
+}
+
+impl ImageLogicOps {
+    fn texture_request<'a>(
+        ui: &egui::Ui,
+        path: &'a std::path::Path,
+        id: usize,
+        loader: &'a super::local_image_loader::LocalImageLoader,
+        loading_context: LocalImageLoadingContext,
+    ) -> texture::TextureRequest<'a> {
+        let preview_background = super::image_background::ImageBackgroundOps::preview_background(
+            ui.ctx(),
+            ui.visuals().window_fill(),
+        );
+        loader.set_repaint_context(ui.ctx());
+
+        texture::TextureRequest {
+            path,
+            loader,
+            id,
+            preview_background,
+            loading_context,
+        }
     }
 }

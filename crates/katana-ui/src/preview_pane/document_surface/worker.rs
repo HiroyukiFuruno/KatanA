@@ -51,30 +51,10 @@ pub(super) fn run(
         return;
     }
     let started_at = std::time::Instant::now();
-    let mut session = match super::worker_session::open_session(&mut source, &output.cancellation) {
-        Ok(Some(session)) => session,
-        Ok(None) => return,
-        Err(failure) => {
-            super::worker_border_projection::send_failure(
-                generation,
-                failure,
-                &output.events,
-                &output.repaint,
-            );
-            return;
-        }
+    let Some(mut session) = start_session(generation, &mut source, &output) else {
+        return;
     };
-    super::debug_log::DebugLog::write(
-        "document_session_opened",
-        format_args!(
-            "generation={} format={} elapsed_ms={} cancelled={} uri={}",
-            generation,
-            source.format.extension(),
-            started_at.elapsed().as_millis(),
-            output.cancellation.is_cancelled(),
-            source.uri
-        ),
-    );
+    log_opened(generation, &source, started_at, &output);
     /* WHY: open中にタブが閉じられていたら、不要な初回rasterと罫線準備へ進まない。 */
     if !output.cancellation.is_cancelled() {
         process_commands(generation, &mut session, commands, &output, &source);
@@ -91,6 +71,43 @@ pub(super) fn run(
     );
 }
 
+fn start_session(
+    generation: u64,
+    source: &mut DocumentSurfaceSource,
+    output: &WorkerOutput,
+) -> Option<DocumentSession> {
+    match super::worker_session::open_session(source, &output.cancellation) {
+        Ok(session) => session,
+
+        Err(failure) => {
+            super::worker_border_projection::send_failure(
+                generation,
+                failure,
+                &output.events,
+                &output.repaint,
+            );
+            None
+        }
+    }
+}
+fn log_opened(
+    generation: u64,
+    source: &DocumentSurfaceSource,
+    started_at: std::time::Instant,
+    output: &WorkerOutput,
+) {
+    super::debug_log::DebugLog::write(
+        "document_session_opened",
+        format_args!(
+            "generation={} format={} elapsed_ms={} cancelled={} uri={}",
+            generation,
+            source.format.extension(),
+            started_at.elapsed().as_millis(),
+            output.cancellation.is_cancelled(),
+            source.uri
+        ),
+    );
+}
 fn process_commands(
     generation: u64,
     session: &mut DocumentSession,
@@ -107,6 +124,15 @@ fn process_commands(
     ) {
         return;
     }
+    receive_commands(generation, session, commands, output, source);
+}
+fn receive_commands(
+    generation: u64,
+    session: &mut DocumentSession,
+    commands: Receiver<DocumentWorkerCommand>,
+    output: &WorkerOutput,
+    source: &DocumentSurfaceSource,
+) {
     while let Ok(command) = commands.recv() {
         if output.cancellation.is_cancelled() {
             return;

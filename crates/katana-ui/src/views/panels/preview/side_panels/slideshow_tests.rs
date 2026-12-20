@@ -140,6 +140,17 @@ fn markdown_and_pptx_slideshow_remain_available() {
     }
 }
 
+fn side_panel_frame(ctx: &egui::Context, app: &mut KatanaApp) -> Vec<egui::ViewportCommand> {
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        PreviewSidePanels::new(app).show(ui);
+    });
+    output.textures_delta.clear();
+    output
+        .viewport_output
+        .values()
+        .flat_map(|viewport| viewport.commands.iter().cloned())
+        .collect()
+}
 #[test]
 fn side_panel_unavailable_slideshow_restores_once_and_preserves_fullscreen() {
     for (path, label) in [
@@ -151,42 +162,29 @@ fn side_panel_unavailable_slideshow_restores_once_and_preserves_fullscreen() {
         (Some("manual.pdf"), "manual.pdf"),
     ] {
         for was_fullscreen in [false, true] {
-            let mut app = make_app();
-            if let Some(path) = path {
-                app.state
-                    .document
-                    .open_documents
-                    .push(katana_core::document::Document::new_empty(path));
-                app.state.document.active_doc_idx = Some(0);
-            }
-            app.state.layout.show_slideshow = true;
-            app.state.layout.was_os_fullscreen_before_slideshow = was_fullscreen;
-            let ctx = egui::Context::default();
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                PreviewSidePanels::new(&mut app).show(ui);
-            });
-            output.textures_delta.clear();
-            let commands: Vec<_> = output
-                .viewport_output
-                .values()
-                .flat_map(|viewport| viewport.commands.iter().cloned())
-                .collect();
-            assert!(!app.state.layout.show_slideshow, "{label}");
-            assert_eq!(
-                count_fullscreen(&commands, false),
-                usize::from(!was_fullscreen)
-            );
-
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                PreviewSidePanels::new(&mut app).show(ui);
-            });
-            output.textures_delta.clear();
-            let commands: Vec<_> = output
-                .viewport_output
-                .values()
-                .flat_map(|viewport| viewport.commands.iter().cloned())
-                .collect();
-            assert_eq!(count_fullscreen(&commands, false), 0, "{label}");
+            check_restoration(path, label, was_fullscreen);
         }
     }
+}
+fn check_restoration(path: Option<&str>, label: &str, was_fullscreen: bool) {
+    let mut app = make_app();
+    if let Some(path) = path {
+        app.state
+            .document
+            .open_documents
+            .push(katana_core::document::Document::new_empty(path));
+        app.state.document.active_doc_idx = Some(0);
+    }
+    app.state.layout.show_slideshow = true;
+    app.state.layout.was_os_fullscreen_before_slideshow = was_fullscreen;
+    let ctx = egui::Context::default();
+    let commands = side_panel_frame(&ctx, &mut app);
+    assert!(!app.state.layout.show_slideshow, "{label}");
+    assert_eq!(
+        count_fullscreen(&commands, false),
+        usize::from(!was_fullscreen)
+    );
+
+    let commands = side_panel_frame(&ctx, &mut app);
+    assert_eq!(count_fullscreen(&commands, false), 0, "{label}");
 }

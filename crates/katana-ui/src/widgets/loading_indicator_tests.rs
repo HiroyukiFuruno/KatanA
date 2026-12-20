@@ -26,6 +26,13 @@ fn pending_indicator_uses_content_height_before_following_body() {
     output.drop_without_applying_deltas();
 
     let (loading_rect, following_body_rect) = measured.expect("real egui layout ran");
+    assert_loading_row_bounds(loading_rect, following_body_rect);
+}
+
+fn assert_loading_row_bounds(
+    loading_rect: eframe::egui::Rect,
+    following_body_rect: eframe::egui::Rect,
+) {
     assert!(
         loading_rect.height() <= MAX_LOADING_ROW_HEIGHT,
         "inline loading row consumed {} points in a {} point viewport",

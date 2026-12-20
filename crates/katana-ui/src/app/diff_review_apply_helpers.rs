@@ -105,6 +105,17 @@ impl KatanaApp {
         };
 
         let removed_path = self.state.document.open_documents.remove(idx).path;
+        self.remove_lint_fix_review_tab_references(&review_path, &removed_path);
+        self.update_active_document_after_close(idx);
+        self.state.diagnostics.remove_file_diagnostics(&review_path);
+        self.state
+            .diagnostics
+            .remove_file_diagnostics(&removed_path);
+        self.state.document.cleanup_empty_groups();
+        self.save_workspace_state();
+    }
+
+    fn remove_lint_fix_review_tab_references(&mut self, review_path: &Path, removed_path: &Path) {
         let path_string = review_path.to_string_lossy().to_string();
         let removed_path_string = removed_path.to_string_lossy().to_string();
         for group in &mut self.state.document.tab_groups {
@@ -124,20 +135,5 @@ impl KatanaApp {
             .document
             .tab_split_states
             .retain(|state| !crate::app::LintFixReviewPath::is_review_path(&state.path));
-        self.state.document.active_doc_idx = if self.state.document.open_documents.is_empty() {
-            None
-        } else {
-            let mut active_idx = self.state.document.active_doc_idx.unwrap_or(0);
-            if idx <= active_idx {
-                active_idx = active_idx.saturating_sub(1);
-            }
-            Some(active_idx.min(self.state.document.open_documents.len() - 1))
-        };
-        self.state.diagnostics.remove_file_diagnostics(&review_path);
-        self.state
-            .diagnostics
-            .remove_file_diagnostics(&removed_path);
-        self.state.document.cleanup_empty_groups();
-        self.save_workspace_state();
     }
 }

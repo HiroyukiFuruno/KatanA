@@ -3,14 +3,20 @@ use notify::{Config, Event, Watcher};
 #[cfg(any(windows, test))]
 mod directory_watch;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod mac_directory;
+#[cfg(target_os = "macos")]
+mod vnode;
+#[cfg(target_os = "macos")]
+pub(super) use mac_directory::ImageWatcher;
+#[cfg(not(any(windows, target_os = "macos")))]
 use notify::RecommendedWatcher;
 #[cfg(any(windows, test))]
 use std::time::Duration;
 
 #[cfg(windows)]
 pub(super) type ImageWatcher = directory_watch::DirectoryWatcher;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(super) type ImageWatcher = RecommendedWatcher;
 
 #[cfg(any(windows, test))]

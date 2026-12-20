@@ -3,120 +3,99 @@ use super::ffi;
 
 #[cfg(all(target_os = "macos", not(test)))]
 pub(super) fn update_from_i18n() {
-    let msgs = crate::i18n::I18nOps::get();
-    let preferences = format!("{}…", msgs.menu.settings);
-    unsafe {
-        update_menu_strings(
-            &msgs.menu.file,
-            &msgs.menu.open_workspace,
-            &msgs.action.open_file,
-            &msgs.menu.save,
-            &msgs.menu.settings,
-            &preferences,
-            &msgs.menu.language,
-            &msgs.menu.about,
-            &msgs.menu.quit,
-            &msgs.menu.check_updates,
-            &msgs.menu.help,
-            &msgs.menu.release_notes,
-            &msgs.menu.command_palette,
-            &msgs.menu.view,
-            &msgs.menu.demo,
-            &msgs.menu.welcome_screen,
-            &msgs.menu.user_guide,
-            &msgs.menu.close_workspace,
-            &msgs.search.command_explorer,
-            &msgs.search.command_refresh_explorer,
-            &msgs.search.command_close_all,
-            &msgs.menu.github,
-            &msgs.action.refresh_document,
-            &msgs.menu.zoom_in,
-            &msgs.menu.zoom_out,
-        );
-    }
+    MenuLabels::current().update();
 }
-
 #[cfg(all(target_os = "macos", not(test)))]
-#[allow(clippy::too_many_arguments)]
-unsafe fn update_menu_strings(
-    file: &str,
-    open_workspace: &str,
-    open_file: &str,
-    save: &str,
-    settings: &str,
-    preferences: &str,
-    language: &str,
-    about: &str,
-    quit: &str,
-    check_updates: &str,
-    help: &str,
-    release_notes: &str,
-    command_palette: &str,
-    view: &str,
-    demo: &str,
-    welcome_screen: &str,
-    user_guide: &str,
-    close_workspace: &str,
-    explorer: &str,
-    refresh_explorer: &str,
-    close_all: &str,
-    github: &str,
-    refresh_document: &str,
-    zoom_in: &str,
-    zoom_out: &str,
-) {
-    let mk = |s: &str| std::ffi::CString::new(s).unwrap_or_default();
-    let c_file = mk(file);
-    let c_open_workspace = mk(open_workspace);
-    let c_open_file = mk(open_file);
-    let c_save = mk(save);
-    let c_settings = mk(settings);
-    let c_preferences = mk(preferences);
-    let c_language = mk(language);
-    let c_about = mk(about);
-    let c_quit = mk(quit);
-    let c_check_updates = mk(check_updates);
-    let c_help = mk(help);
-    let c_release_notes = mk(release_notes);
-    let c_command_palette = mk(command_palette);
-    let c_view = mk(view);
-    let c_demo = mk(demo);
-    let c_welcome = mk(welcome_screen);
-    let c_guide = mk(user_guide);
-    let c_close_workspace = mk(close_workspace);
-    let c_explorer = mk(explorer);
-    let c_refresh_explorer = mk(refresh_explorer);
-    let c_close_all = mk(close_all);
-    let c_github = mk(github);
-    let c_refresh_document = mk(refresh_document);
-    let c_zoom_in = mk(zoom_in);
-    let c_zoom_out = mk(zoom_out);
-
-    ffi::katana_update_menu_strings(
-        c_file.as_ptr(),
-        c_open_workspace.as_ptr(),
-        c_open_file.as_ptr(),
-        c_save.as_ptr(),
-        c_settings.as_ptr(),
-        c_preferences.as_ptr(),
-        c_language.as_ptr(),
-        c_about.as_ptr(),
-        c_quit.as_ptr(),
-        c_check_updates.as_ptr(),
-        c_help.as_ptr(),
-        c_release_notes.as_ptr(),
-        c_command_palette.as_ptr(),
-        c_view.as_ptr(),
-        c_demo.as_ptr(),
-        c_welcome.as_ptr(),
-        c_guide.as_ptr(),
-        c_close_workspace.as_ptr(),
-        c_explorer.as_ptr(),
-        c_refresh_explorer.as_ptr(),
-        c_close_all.as_ptr(),
-        c_github.as_ptr(),
-        c_refresh_document.as_ptr(),
-        c_zoom_in.as_ptr(),
-        c_zoom_out.as_ptr(),
-    );
+struct MenuLabels {
+    file: std::ffi::CString,
+    open_workspace: std::ffi::CString,
+    open_file: std::ffi::CString,
+    save: std::ffi::CString,
+    settings: std::ffi::CString,
+    preferences: std::ffi::CString,
+    language: std::ffi::CString,
+    about: std::ffi::CString,
+    quit: std::ffi::CString,
+    check_updates: std::ffi::CString,
+    help: std::ffi::CString,
+    release_notes: std::ffi::CString,
+    command_palette: std::ffi::CString,
+    view: std::ffi::CString,
+    demo: std::ffi::CString,
+    welcome_screen: std::ffi::CString,
+    user_guide: std::ffi::CString,
+    close_workspace: std::ffi::CString,
+    explorer: std::ffi::CString,
+    refresh_explorer: std::ffi::CString,
+    close_all: std::ffi::CString,
+    github: std::ffi::CString,
+    refresh_document: std::ffi::CString,
+    zoom_in: std::ffi::CString,
+    zoom_out: std::ffi::CString,
+}
+#[cfg(all(target_os = "macos", not(test)))]
+impl MenuLabels {
+    fn current() -> Self {
+        let msgs = crate::i18n::I18nOps::get();
+        let mk = |s: &str| std::ffi::CString::new(s).unwrap_or_default();
+        Self {
+            file: mk(&msgs.menu.file),
+            open_workspace: mk(&msgs.menu.open_workspace),
+            open_file: mk(&msgs.action.open_file),
+            save: mk(&msgs.menu.save),
+            settings: mk(&msgs.menu.settings),
+            preferences: mk(&format!("{}…", msgs.menu.settings)),
+            language: mk(&msgs.menu.language),
+            about: mk(&msgs.menu.about),
+            quit: mk(&msgs.menu.quit),
+            check_updates: mk(&msgs.menu.check_updates),
+            help: mk(&msgs.menu.help),
+            release_notes: mk(&msgs.menu.release_notes),
+            command_palette: mk(&msgs.menu.command_palette),
+            view: mk(&msgs.menu.view),
+            demo: mk(&msgs.menu.demo),
+            welcome_screen: mk(&msgs.menu.welcome_screen),
+            user_guide: mk(&msgs.menu.user_guide),
+            close_workspace: mk(&msgs.menu.close_workspace),
+            explorer: mk(&msgs.search.command_explorer),
+            refresh_explorer: mk(&msgs.search.command_refresh_explorer),
+            close_all: mk(&msgs.search.command_close_all),
+            github: mk(&msgs.menu.github),
+            refresh_document: mk(&msgs.action.refresh_document),
+            zoom_in: mk(&msgs.menu.zoom_in),
+            zoom_out: mk(&msgs.menu.zoom_out),
+        }
+    }
+    /* WHY: すべての文字列をネイティブ側の呼び出しが終わるまで保持する。 */
+    fn update(&self) {
+        unsafe {
+            ffi::katana_update_menu_strings(
+                self.file.as_ptr(),
+                self.open_workspace.as_ptr(),
+                self.open_file.as_ptr(),
+                self.save.as_ptr(),
+                self.settings.as_ptr(),
+                self.preferences.as_ptr(),
+                self.language.as_ptr(),
+                self.about.as_ptr(),
+                self.quit.as_ptr(),
+                self.check_updates.as_ptr(),
+                self.help.as_ptr(),
+                self.release_notes.as_ptr(),
+                self.command_palette.as_ptr(),
+                self.view.as_ptr(),
+                self.demo.as_ptr(),
+                self.welcome_screen.as_ptr(),
+                self.user_guide.as_ptr(),
+                self.close_workspace.as_ptr(),
+                self.explorer.as_ptr(),
+                self.refresh_explorer.as_ptr(),
+                self.close_all.as_ptr(),
+                self.github.as_ptr(),
+                self.refresh_document.as_ptr(),
+                self.zoom_in.as_ptr(),
+                self.zoom_out.as_ptr(),
+            );
+        }
+    }
 }

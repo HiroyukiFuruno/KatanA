@@ -4,7 +4,6 @@ use super::side_panels::{
 };
 use crate::shell_ui::TOC_PANEL_DEFAULT_WIDTH;
 use eframe::egui;
-
 #[inline]
 fn toc_hover_id() -> egui::Id {
     egui::Id::new("toc_hover_open")
@@ -14,7 +13,6 @@ fn toc_hover_id() -> egui::Id {
 fn toc_cooldown_id() -> egui::Id {
     egui::Id::new("toc_hover_cooldown")
 }
-
 impl<'a> PreviewSidePanels<'a> {
     pub(super) fn render_toc(&mut self, ui: &mut egui::Ui) {
         let toc_visible = self.app.state.config.settings.settings().layout.toc_visible;
@@ -23,17 +21,32 @@ impl<'a> PreviewSidePanels<'a> {
         }
 
         let show_toc = self.app.state.layout.show_toc;
-
-        /* WHY: Pinned mode — render TOC as a SidePanel that pushes content aside.
-         * Hover state is not relevant here; cooldown is set at the click site in
-         * side_panels.rs so that hover does not re-open immediately after unpinning. */
         if show_toc {
             let doc_path = self.app.state.active_document().map(|d| d.path.clone());
             self.render_toc_as_panel(ui, doc_path.as_deref());
             return;
         }
-
-        /* show_toc=false: hover handling */
+        self.render_toc_hover(ui);
+    }
+    fn render_toc_hover(&mut self, ui: &mut egui::Ui) {
+        let Some(anim) = self.hover_animation(ui) else {
+            return;
+        };
+        let Some(panel_rect) = self.hover_rect(anim) else {
+            return;
+        };
+        crate::widgets::InteractionFacade::consume_rect(
+            ui,
+            "preview_toc_hover_overlay_input_blocker",
+            panel_rect,
+        );
+        let doc_path = self.app.state.active_document().map(|d| d.path.clone());
+        let (area, clicked_line) =
+            self.render_toc_hover_area(ui, panel_rect, anim, doc_path.as_deref());
+        self.apply_toc_click_scroll(clicked_line);
+        self.update_hover_visibility(ui, area.response.rect);
+    }
+    fn hover_animation(&self, ui: &egui::Ui) -> Option<f32> {
         let hover_pos = ui.input(|i| i.pointer.hover_pos());
         let over_btn = self
             .toc_btn_rect
@@ -51,21 +64,17 @@ impl<'a> PreviewSidePanels<'a> {
         }
         let toc_hover_open = should_open || current_open;
         if !toc_hover_open {
-            return;
+            return None;
         }
         let anim = ctx.animate_bool_with_time(
             egui::Id::new("toc_panel_hover_anim"),
             true,
             PANEL_ANIM_SPEED,
         );
-        if anim == 0.0 {
-            return;
-        }
-
-        let sidebar_rect = match self.sidebar_rect {
-            Some(r) => r,
-            None => return,
-        };
+        (anim != 0.0).then_some(anim)
+    }
+    fn hover_rect(&self, anim: f32) -> Option<egui::Rect> {
+        let sidebar_rect = self.sidebar_rect?;
         let panel_x = sidebar_rect.left() - PANEL_WIDTH * anim - POPUP_GAP;
         let panel_y = sidebar_rect.top();
         let panel_height = sidebar_rect.height();
@@ -73,99 +82,63 @@ impl<'a> PreviewSidePanels<'a> {
             egui::pos2(panel_x, panel_y),
             egui::vec2(PANEL_WIDTH, panel_height),
         );
-        crate::widgets::InteractionFacade::consume_rect(
-            ui,
-            "preview_toc_hover_overlay_input_blocker",
-            panel_rect,
-        );
-        let animation_f32 = anim;
-        let mut clicked_line = None;
-        let doc_path = self.app.state.active_document().map(|d| d.path.clone());
-        let area_resp = egui::Area::new(egui::Id::new("preview_toc_hover_overlay"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(egui::pos2(panel_x, panel_y))
-            .show(ui.ctx(), |ui| {
-                let mut window_fill = ui.visuals().window_fill();
-                window_fill = window_fill.gamma_multiply(animation_f32);
-                let shadow_color = crate::theme_bridge::ThemeBridgeOps::from_black_alpha(
-                    (animation_f32 * (POPUP_SHADOW_ALPHA as f32)) as u8,
-                );
-                let frame = egui::Frame::window(ui.style())
-                    .fill(window_fill)
-                    .shadow(egui::Shadow {
-                        color: shadow_color,
-                        ..Default::default()
-                    })
-                    .inner_margin(egui::Margin::same(POPUP_PADDING))
-                    .corner_radius(POPUP_ROUNDING);
-                frame.show(ui, |ui| {
-                    ui.set_width(PANEL_WIDTH);
-                    ui.set_min_height(panel_height);
-                    if let Some(ref path) = doc_path
-                        && let Some(preview) =
-                            self.app.tab_previews.iter_mut().find(|p| &p.path == path)
-                    {
-                        let (cl, _, _) = crate::views::panels::toc::TocPanel::new(
-                            &mut preview.pane,
-                            &mut self.app.state,
-                        )
-                        .show(ui);
-                        clicked_line = cl;
-                    }
-                });
-            });
-        self.apply_toc_click_scroll(clicked_line);
-        let mut keep_open = false;
-        if let Some(pos) = ui.input(|i| i.pointer.hover_pos()) {
-            let over_overlay = area_resp
-                .response
-                .rect
-                .expand(PANEL_HOVER_MARGIN)
-                .contains(pos);
-            let over_toc_btn = self
-                .toc_btn_rect
-                .is_some_and(|r| r.expand(PANEL_HOVER_MARGIN).contains(pos));
-            if over_overlay || over_toc_btn {
-                keep_open = true;
-            }
-        }
-        if !keep_open && ui.input(|i| i.pointer.hover_pos().is_some()) {
+        Some(panel_rect)
+    }
+    fn update_hover_visibility(&self, ui: &egui::Ui, rect: egui::Rect) {
+        let Some(pos) = ui.input(|i| i.pointer.hover_pos()) else {
+            return;
+        };
+        let over_overlay = rect.expand(PANEL_HOVER_MARGIN).contains(pos);
+        let over_toc_btn = self
+            .toc_btn_rect
+            .is_some_and(|r| r.expand(PANEL_HOVER_MARGIN).contains(pos));
+        if !over_overlay && !over_toc_btn {
             ui.ctx().data_mut(|d| d.insert_temp(toc_hover_id(), false));
         }
     }
 
+    fn render_toc_hover_area(
+        &mut self,
+        ui: &mut egui::Ui,
+        panel_rect: egui::Rect,
+        animation: f32,
+        doc_path: Option<&std::path::Path>,
+    ) -> (egui::InnerResponse<()>, Option<usize>) {
+        let mut clicked_line = None;
+        let area = egui::Area::new(egui::Id::new("preview_toc_hover_overlay"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(panel_rect.min)
+            .show(ui.ctx(), |ui| {
+                let fill = ui.visuals().window_fill().gamma_multiply(animation);
+                let shadow = crate::theme_bridge::ThemeBridgeOps::from_black_alpha(
+                    (animation * (POPUP_SHADOW_ALPHA as f32)) as u8,
+                );
+                egui::Frame::window(ui.style())
+                    .fill(fill)
+                    .shadow(egui::Shadow {
+                        color: shadow,
+                        ..Default::default()
+                    })
+                    .inner_margin(egui::Margin::same(POPUP_PADDING))
+                    .corner_radius(POPUP_ROUNDING)
+                    .show(ui, |ui| {
+                        ui.set_width(PANEL_WIDTH);
+                        ui.set_min_height(panel_rect.height());
+                        clicked_line = self.toc_contents(ui, doc_path);
+                    });
+            });
+        (area, clicked_line)
+    }
+
     fn render_toc_as_panel(&mut self, ui: &mut egui::Ui, doc_path: Option<&std::path::Path>) {
         use katana_platform::settings::TocPosition;
-        let position = self
-            .app
-            .state
-            .config
-            .settings
-            .settings()
-            .layout
-            .toc_position;
+        let settings = &self.app.state.config.settings;
+        let position = settings.settings().layout.toc_position;
         let panel = match position {
             TocPosition::Left => egui::Panel::left("toc_panel"),
             TocPosition::Right => egui::Panel::right("toc_panel"),
         };
-        let mut clicked_line = None;
-        let response = panel
-            .frame(crate::views::panels::toc::TocPanel::panel_frame(
-                &ui.ctx().global_style(),
-            ))
-            .default_size(TOC_PANEL_DEFAULT_WIDTH)
-            .show_inside(ui, |ui| {
-                if let Some(path) = doc_path
-                    && let Some(preview) = self.app.tab_previews.iter_mut().find(|p| p.path == path)
-                {
-                    let (cl, _, _) = crate::views::panels::toc::TocPanel::new(
-                        &mut preview.pane,
-                        &mut self.app.state,
-                    )
-                    .show(ui);
-                    clicked_line = cl;
-                }
-            });
+        let (response, clicked_line) = self.render_toc_panel(ui, panel, doc_path);
         let edge = match position {
             TocPosition::Left => [
                 response.response.rect.right_top(),
@@ -179,5 +152,30 @@ impl<'a> PreviewSidePanels<'a> {
         ui.painter()
             .line_segment(edge, ui.visuals().window_stroke());
         self.apply_toc_click_scroll(clicked_line);
+    }
+
+    fn render_toc_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        panel: egui::Panel,
+        doc_path: Option<&std::path::Path>,
+    ) -> (egui::InnerResponse<()>, Option<usize>) {
+        let mut clicked_line = None;
+        let response = panel
+            .frame(crate::views::panels::toc::TocPanel::panel_frame(
+                &ui.ctx().global_style(),
+            ))
+            .default_size(TOC_PANEL_DEFAULT_WIDTH)
+            .show_inside(ui, |ui| {
+                clicked_line = self.toc_contents(ui, doc_path);
+            });
+        (response, clicked_line)
+    }
+    fn toc_contents(&mut self, ui: &mut egui::Ui, path: Option<&std::path::Path>) -> Option<usize> {
+        let path = path?;
+        let preview = self.app.tab_previews.iter_mut().find(|p| p.path == path)?;
+        crate::views::panels::toc::TocPanel::new(&mut preview.pane, &mut self.app.state)
+            .show(ui)
+            .0
     }
 }

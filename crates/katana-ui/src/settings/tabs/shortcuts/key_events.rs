@@ -16,31 +16,13 @@ impl KeyEventsOps {
             let mut result_shortcut = None;
 
             for e in &input.events {
-                match e {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers: ev_modifiers,
-                        repeat: false,
-                        ..
-                    } => {
-                        let (cancel, confirm, res) =
-                            Self::process_key_event(*key, *ev_modifiers, is_mac);
-                        should_cancel |= cancel;
-                        should_confirm |= confirm;
-                        if res.is_some() {
-                            result_shortcut = res;
-                        }
-                    }
-                    egui::Event::Text(text) => {
-                        if let Some(res) = Self::process_text_event(text, input.modifiers, is_mac) {
-                            result_shortcut = Some(res);
-                        }
-                    }
-                    _ => {}
+                let (cancel, confirm, shortcut) = Self::parse_event(e, input.modifiers, is_mac);
+                should_cancel |= cancel;
+                should_confirm |= confirm;
+                if shortcut.is_some() {
+                    result_shortcut = shortcut;
                 }
             }
-
             /* WHY: Always consume key events to block app-level reactions during recording */
             input
                 .events
@@ -50,6 +32,38 @@ impl KeyEventsOps {
         })
     }
 
+    fn parse_event(
+        e: &egui::Event,
+        modifiers: egui::Modifiers,
+        is_mac: bool,
+    ) -> (bool, bool, Option<(String, egui::Modifiers)>) {
+        match e {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat: false,
+                ..
+            } => Self::process_key_event(*key, *modifiers, is_mac),
+            egui::Event::Text(text) => (
+                false,
+                false,
+                Self::process_text_event(text, modifiers, is_mac),
+            ),
+            _ => (false, false, None),
+        }
+    }
+    fn prefix(m: egui::Modifiers, is_mac: bool) -> Vec<String> {
+        let mut p = Vec::new();
+        if m.ctrl {
+            p.push(String::from(if is_mac { "ctrl" } else { "primary" }));
+        }
+        if m.mac_cmd {
+            p.push(String::from(if is_mac { "primary" } else { "win" }));
+        }
+
+        p
+    }
     fn process_key_event(
         key: egui::Key,
         m: egui::Modifiers,
@@ -65,13 +79,7 @@ impl KeyEventsOps {
         if ks.is_empty() {
             return (false, false, None);
         }
-        let mut p = Vec::new();
-        if m.ctrl {
-            p.push(String::from(if is_mac { "ctrl" } else { "primary" }));
-        }
-        if m.mac_cmd {
-            p.push(String::from(if is_mac { "primary" } else { "win" }));
-        }
+        let mut p = Self::prefix(m, is_mac);
         if m.shift {
             p.push(String::from("shift"));
         }
@@ -93,13 +101,7 @@ impl KeyEventsOps {
         ) {
             return None;
         }
-        let mut p = Vec::new();
-        if m.ctrl {
-            p.push(String::from(if is_mac { "ctrl" } else { "primary" }));
-        }
-        if m.mac_cmd {
-            p.push(String::from(if is_mac { "primary" } else { "win" }));
-        }
+        let mut p = Self::prefix(m, is_mac);
         if m.alt {
             p.push(String::from("alt"));
         }

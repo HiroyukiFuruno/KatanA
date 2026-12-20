@@ -70,6 +70,14 @@ fn one_tab_next_action_does_not_arm_page_focus() {
     }
 }
 
+fn focus_editor(ctx: &egui::Context, text: &mut String, editor_id: egui::Id) {
+    let mut output = ctx.run_ui(page_input(Vec::new()), |ui| {
+        ui.add(egui::TextEdit::singleline(text).id(editor_id))
+            .request_focus();
+    });
+    output.textures_delta.clear();
+    drop(output);
+}
 #[test]
 fn switching_to_text_document_keeps_existing_text_focus() {
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -79,13 +87,7 @@ fn switching_to_text_document_keeps_existing_text_focus() {
     let mut app = app_with_documents(&path);
     let editor_id = egui::Id::new("tab-activation-text-editor");
     let mut text = String::new();
-    let mut output = ctx.run_ui(page_input(Vec::new()), |ui| {
-        ui.add(egui::TextEdit::singleline(&mut text).id(editor_id))
-            .request_focus();
-    });
-    output.textures_delta.clear();
-    drop(output);
-
+    focus_editor(&ctx, &mut text, editor_id);
     app.process_action(&ctx, AppAction::SelectNextTab);
 
     assert_eq!(app.state.active_path(), Some(path.clone()));

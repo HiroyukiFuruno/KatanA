@@ -27,21 +27,26 @@ impl RowDiagnosticsRenderer {
             return false;
         }
 
-        const WEIGHT_ERROR: u8 = 3;
-        const WEIGHT_WARNING: u8 = 2;
-        const WEIGHT_INFO: u8 = 1;
+        let icon_color = Self::diagnostic_color(ui, &line_diagnostics);
+        Self::render_diagnostic_icon(ui, params, line_number, &line_diagnostics, icon_color)
+    }
 
-        let icon_color = line_diagnostics
+    fn diagnostic_color(
+        ui: &egui::Ui,
+        diagnostics: &[&katana_markdown_linter::rules::markdown::MarkdownDiagnostic],
+    ) -> egui::Color32 {
+        const ERROR_PRIORITY: usize = 3;
+        diagnostics
             .iter()
             .map(|d| d.severity)
-            .max_by_key(|s| match s {
-                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Error => WEIGHT_ERROR,
-                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Warning => {
-                    WEIGHT_WARNING
+            .max_by_key(|severity| match severity {
+                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Error => {
+                    ERROR_PRIORITY
                 }
-                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Info => WEIGHT_INFO,
+                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Warning => 2,
+                katana_markdown_linter::rules::markdown::DiagnosticSeverity::Info => 1,
             })
-            .map(|s| match s {
+            .map(|severity| match severity {
                 katana_markdown_linter::rules::markdown::DiagnosticSeverity::Error => {
                     ui.visuals().error_fg_color
                 }
@@ -52,8 +57,16 @@ impl RowDiagnosticsRenderer {
                     ui.visuals().text_color()
                 }
             })
-            .unwrap_or(ui.visuals().warn_fg_color);
+            .unwrap_or(ui.visuals().warn_fg_color)
+    }
 
+    fn render_diagnostic_icon(
+        ui: &mut egui::Ui,
+        params: RowDiagnosticsParams<'_>,
+        line_number: usize,
+        line_diagnostics: &[&katana_markdown_linter::rules::markdown::MarkdownDiagnostic],
+        icon_color: egui::Color32,
+    ) -> bool {
         let icon_rect = egui::Rect::from_min_size(
             egui::pos2(
                 params.ln_rect.min.x + ACTION_ICON_MARGIN,
@@ -73,8 +86,8 @@ impl RowDiagnosticsRenderer {
             ui,
             &icon_resp,
             line_number,
-            &line_diagnostics,
-            diagnostics,
+            line_diagnostics,
+            params.diagnostics,
             params.content,
             params.action,
         )

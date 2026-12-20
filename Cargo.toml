@@ -7,11 +7,15 @@ members = [
 ]
 resolver = "2"
 
+# Office の初回表示では本体と変換ワーカーを照合するため、開発・テスト時も SHA-256 を最適化する。
+[profile.dev.package."sha2@0.11"]
+opt-level = 3
+
 [profile.test.package.katana-render-runtime]
 opt-level = 2
 
 [workspace.package]
-version = "0.22.50"
+version = "0.22.51"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/HiroyukiFuruno/KatanA"
@@ -23,18 +27,18 @@ description = "A context-aware AI desktop application."
 fs4 = { version = "1.1", default-features = false }
 # UI
 eframe = { version = "=0.38.0", features = ["default"] }
-egui = "=0.38.0"
-egui_extras = { version = "=0.38.0", features = ["image", "file", "http", "svg", "svg_text"] }
+egui = "=0.38.1"
+egui_extras = { version = "=0.38.1", features = ["image", "file", "http", "svg", "svg_text"] }
 egui_commonmark = { version = "=0.27.0", default-features = false, features = ["better_syntax_highlighting", "load-images", "pulldown_cmark"] }
 egui_commonmark_backend = { path = "vendor/egui_commonmark_upstream/egui_commonmark_backend" }
 
 # Markdown
-comrak = { version = "0.59", default-features = false, features = ["shortcodes"] }
-katana-document-viewer = "=0.5.14"
-katana-render-runtime = "=0.4.25"
-katana-markdown-model = "0.2.4"
-katana-ast-lint = "0.5.3"
-katana-markdown-linter = "0.20.1"
+comrak = { version = "1.4", default-features = false, features = ["shortcodes"] }
+katana-document-viewer = "=0.5.16"
+katana-render-runtime = "=0.4.26"
+katana-markdown-model = "0.2.5"
+katana-ast-lint = "0.6.0"
+katana-markdown-linter = "0.20.4"
 
 # Serialization / config
 serde = { version = "1", features = ["derive"] }
@@ -51,9 +55,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Networking / Auto Update
 ureq = { version = "3.6", features = ["json"] }
 semver = "1.0"
-zip = "9.2"
-tar = "0.4.46"
-flate2 = "1.1.10"
+zip = "9.10"
+tar = "0.4.47"
+flate2 = "1.1.11"
 
 # Testing
 tempfile = "3"
@@ -61,19 +65,18 @@ syn = { version = "3", features = ["full", "visit"] }
 ignore = "0.4"
 
 # Diagram rendering
-resvg = "0.50"
-usvg = "0.50"
+resvg = "0.51"
+usvg = "0.51"
 tiny-skia = "0.12"
-epaint_default_fonts = { version = "=0.38.0", features = ["monochrome_emoji_fonts"] }
+epaint_default_fonts = { version = "=0.38.1", features = ["monochrome_emoji_fonts"] }
 mathjax_svg = "3.2.0"
 xml = "1.4"
 xmltree = "0.12"
 include_dir = "0.7.4"
-notify = "8.2.1"
+notify = "9.0.1"
 url = "2.5"
 
 [patch.crates-io]
-egui-file-dialog = { path = "vendor/egui-file-dialog" }
 egui_commonmark = { path = "vendor/egui_commonmark_upstream/egui_commonmark" }
 egui_commonmark_backend = { path = "vendor/egui_commonmark_upstream/egui_commonmark_backend" }
 egui-winit = { path = "vendor/egui-winit" }

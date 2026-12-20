@@ -39,43 +39,9 @@ fn migrates_preset_state_without_losing_existing_values() -> Result<(), String> 
 
     let migrated = Migration022To023.migrate(old);
     assert_eq!(value_at(&migrated, &["version"])?, "0.2.3");
-    assert_eq!(
-        value_at(&migrated, &["theme", "active_custom_theme"])?,
-        "My Theme"
-    );
-    assert_eq!(
-        value_at(&migrated, &["theme", "preset_state", "current", "source"])?,
-        "custom"
-    );
-    assert_eq!(
-        value_at(&migrated, &["theme", "preset_state", "base", "id"])?,
-        "KatanaDark"
-    );
-    assert_eq!(
-        value_at(&migrated, &["theme", "preset_state", "modified"])?,
-        &json!(true)
-    );
-    assert_eq!(value_at(&migrated, &["icon", "active_preset"])?, "My Icons");
-    assert_eq!(
-        value_at(&migrated, &["icon", "preset_state", "current", "source"])?,
-        "user"
-    );
-    assert_eq!(
-        value_at(&migrated, &["icon", "preset_state", "modified"])?,
-        &json!(true)
-    );
-    assert_eq!(
-        value_at(&migrated, &["linter", "rule_severity", "MD013"])?,
-        "ignore"
-    );
-    assert_eq!(
-        value_at(&migrated, &["linter", "preset_state", "base", "id"])?,
-        "katana"
-    );
-    assert_eq!(
-        value_at(&migrated, &["linter", "preset_state", "modified"])?,
-        &json!(true)
-    );
+    assert_migrated_theme(&migrated)?;
+    assert_migrated_icon(&migrated)?;
+    assert_migrated_linter(&migrated)?;
     Ok(())
 }
 
@@ -89,28 +55,72 @@ fn migrates_unmodified_builtin_state_as_not_modified() -> Result<(), String> {
     });
 
     let migrated = Migration022To023.migrate(old);
+    assert_unmodified_state(&migrated, "theme", "KatanaLight")?;
+    assert_unmodified_state(&migrated, "icon", "katana")?;
+    assert_unmodified_state(&migrated, "linter", "katana")?;
+    Ok(())
+}
+
+fn assert_migrated_theme(value: &serde_json::Value) -> Result<(), String> {
     assert_eq!(
-        value_at(&migrated, &["theme", "preset_state", "current", "id"])?,
-        "KatanaLight"
+        value_at(value, &["theme", "active_custom_theme"])?,
+        "My Theme"
     );
     assert_eq!(
-        value_at(&migrated, &["theme", "preset_state", "modified"])?,
-        &json!(false)
+        value_at(value, &["theme", "preset_state", "current", "source"])?,
+        "custom"
     );
     assert_eq!(
-        value_at(&migrated, &["icon", "preset_state", "current", "id"])?,
+        value_at(value, &["theme", "preset_state", "base", "id"])?,
+        "KatanaDark"
+    );
+    assert_eq!(
+        value_at(value, &["theme", "preset_state", "modified"])?,
+        &json!(true)
+    );
+    Ok(())
+}
+
+fn assert_migrated_icon(value: &serde_json::Value) -> Result<(), String> {
+    assert_eq!(value_at(value, &["icon", "active_preset"])?, "My Icons");
+    assert_eq!(
+        value_at(value, &["icon", "preset_state", "current", "source"])?,
+        "user"
+    );
+    assert_eq!(
+        value_at(value, &["icon", "preset_state", "modified"])?,
+        &json!(true)
+    );
+    Ok(())
+}
+
+fn assert_migrated_linter(value: &serde_json::Value) -> Result<(), String> {
+    assert_eq!(
+        value_at(value, &["linter", "rule_severity", "MD013"])?,
+        "ignore"
+    );
+    assert_eq!(
+        value_at(value, &["linter", "preset_state", "base", "id"])?,
         "katana"
     );
     assert_eq!(
-        value_at(&migrated, &["icon", "preset_state", "modified"])?,
-        &json!(false)
+        value_at(value, &["linter", "preset_state", "modified"])?,
+        &json!(true)
+    );
+    Ok(())
+}
+
+fn assert_unmodified_state(
+    value: &serde_json::Value,
+    section: &str,
+    preset: &str,
+) -> Result<(), String> {
+    assert_eq!(
+        value_at(value, &[section, "preset_state", "current", "id"])?,
+        preset
     );
     assert_eq!(
-        value_at(&migrated, &["linter", "preset_state", "current", "id"])?,
-        "katana"
-    );
-    assert_eq!(
-        value_at(&migrated, &["linter", "preset_state", "modified"])?,
+        value_at(value, &[section, "preset_state", "modified"])?,
         &json!(false)
     );
     Ok(())

@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 
 const WAIT_SECONDS: u64 = 5;
 const FIXTURE_PIXEL: image::Rgba<u8> = image::Rgba([255, 0, 0, 255]);
+const SECTION_INDEX: usize = 0;
+const SECTION_DEPTH: usize = 1;
+const SECTION_OFFSET: usize = 0;
 
 fn show_image(
     context: &egui::Context,
@@ -108,29 +111,46 @@ fn failed_section_image_marks_drawn_and_anchor() {
     let mut anchors = Vec::new();
     let mut anchors_ref = Some(&mut anchors);
     let mut viewer_states = vec![ViewerState::default()];
-
-    let mut output = context.run_ui(Default::default(), |ui| {
-        SectionImageOps::handle_local_image_section(
-            ui,
-            &path,
-            0,
-            &loader,
-            LocalImageLoadingContext::InlineMarkdown,
-            1,
-            0,
-            None,
-            Some(&mut viewer_states),
-            None,
-            &mut lifecycle_ref,
-            &mut anchors_ref,
-            None,
-            false,
-        );
-    });
-    output.textures_delta.clear();
+    render_failed_section(
+        &context,
+        &path,
+        &loader,
+        &mut viewer_states,
+        &mut lifecycle_ref,
+        &mut anchors_ref,
+    );
 
     assert!(lifecycle[0].is_drawn);
     assert_eq!(anchors.len(), 1);
     assert_eq!(anchors[0].0, 0..1);
     assert!(anchors[0].1.is_positive());
+}
+
+fn render_failed_section(
+    context: &egui::Context,
+    path: &Path,
+    loader: &super::local_image_loader::LocalImageLoader,
+    viewer_states: &mut Vec<ViewerState>,
+    lifecycle_ref: &mut Option<&mut Vec<SectionLifecycle>>,
+    anchors_ref: &mut Option<&mut Vec<(std::ops::Range<usize>, egui::Rect)>>,
+) {
+    let mut output = context.run_ui(Default::default(), |ui| {
+        SectionImageOps::handle_local_image_section(
+            ui,
+            path,
+            SECTION_INDEX,
+            loader,
+            LocalImageLoadingContext::InlineMarkdown,
+            SECTION_DEPTH,
+            SECTION_OFFSET,
+            None,
+            Some(&mut *viewer_states),
+            None,
+            lifecycle_ref,
+            anchors_ref,
+            None,
+            false,
+        );
+    });
+    output.textures_delta.clear();
 }

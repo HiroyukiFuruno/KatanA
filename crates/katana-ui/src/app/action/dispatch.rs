@@ -2,8 +2,10 @@ use crate::app::*;
 use crate::app_state::*;
 use crate::shell::*;
 
+mod document;
+mod panels;
+
 impl KatanaApp {
-    #[allow(clippy::too_many_lines)]
     pub(super) fn dispatch_action(&mut self, ctx: &egui::Context, action: AppAction) {
         let selected_document =
             crate::app::preview::keyboard_focus::PageNavigationFocusOps::selection_path(&action);
@@ -12,151 +14,10 @@ impl KatanaApp {
             AppAction::PickOpenFileInCurrentWorkspace | AppAction::PickOpenFileInNewWorkspace
         );
         let previous_active_path = self.state.active_path();
-        match &action {
-            AppAction::ShowMetaInfo(_)
-                if !crate::views::panels::preview::PreviewMenuAvailability::for_app(
-                    self,
-                    crate::views::panels::preview::PreviewMenu::Info,
-                ) =>
-            {
-                return;
-            }
-            AppAction::ExportDocument(_)
-                if !crate::views::panels::preview::PreviewMenuAvailability::for_app(
-                    self,
-                    crate::views::panels::preview::PreviewMenu::Export,
-                ) =>
-            {
-                return;
-            }
-            _ => {}
+        if !self.action_available(&action) {
+            return;
         }
-        match action {
-            AppAction::PickOpenWorkspace => {
-                if crate::shell_ui::ShellUiOps::is_headless() {
-                    self.pending_dialog_action = Some(AppAction::PickOpenWorkspace);
-                    self.file_dialog.pick_directory();
-                } else {
-                    self.handle_pick_open_workspace_result(
-                        crate::shell_ui::ShellUiOps::open_folder_dialog_result(),
-                    );
-                }
-            }
-            AppAction::OpenWorkspace(p) => self.handle_open_explorer(p),
-            AppAction::SelectWorkspaceTab(p) => self.handle_select_workspace_tab(p),
-            AppAction::CloseWorkspaceTab(p) => self.handle_close_workspace_tab(p),
-            AppAction::RefreshExplorer => self.handle_refresh_explorer(),
-            AppAction::CreateFsNode {
-                parent_dir,
-                is_dir,
-                target_path,
-            } => self.handle_action_create_fs_node(parent_dir, is_dir, target_path),
-            AppAction::RenameFsNode {
-                target_path,
-                new_path,
-            } => self.handle_action_rename_fs_node(target_path, new_path),
-            AppAction::DeleteFsNode { target_path } => {
-                self.handle_action_delete_fs_node(target_path)
-            }
-            AppAction::SelectDocument(p) => self.handle_action_select_document(p),
-            AppAction::SelectDocumentAndJump {
-                path,
-                line,
-                byte_range: _,
-            } => self.handle_action_select_and_jump(path, line),
-            AppAction::OpenMultipleDocuments(paths) => self.handle_action_open_multiple(paths),
-            AppAction::RemoveWorkspace(path) => self.handle_remove_explorer(path),
-            AppAction::RemoveWorkspaceHistory(path) => self.handle_remove_workspace_history(path),
-            AppAction::ShowStatusMessage(msg, status_type) => {
-                self.state.layout.status_message = Some((msg, status_type))
-            }
-            AppAction::CloseWorkspace => self.handle_action_close_workspace(),
-            AppAction::CloseDocument(idx) => self.handle_action_close_document(idx),
-            AppAction::CloseActiveDocument => {
-                if let Some(idx) = self.state.document.active_doc_idx {
-                    self.handle_action_close_document(idx);
-                }
-            }
-            AppAction::ForceCloseDocument(idx) => {
-                self.state.layout.pending_close_confirm = None;
-                self.force_close_document(idx);
-            }
-            AppAction::UpdateBuffer(c) => self.handle_update_buffer(c),
-            AppAction::ReplaceText { span, replacement } => {
-                self.handle_replace_text(ctx, span, replacement)
-            }
-            AppAction::ApplyLintFixes(fixes) => self.handle_apply_lint_fixes(ctx, fixes),
-            AppAction::ApplyLintFixesForFiles(batches) => {
-                self.handle_apply_lint_fixes_for_files(ctx, batches)
-            }
-            AppAction::ConfirmCurrentDiffReviewFile => {
-                self.handle_confirm_current_diff_review_file(ctx)
-            }
-            AppAction::RejectCurrentDiffReviewFile => self.handle_reject_current_diff_review_file(),
-            AppAction::RejectAllDiffReviewFiles => {
-                self.handle_reject_all_diff_review_files(ctx);
-            }
-            AppAction::ToggleTaskList {
-                global_index,
-                new_state,
-            } => self.handle_toggle_task_list(global_index, new_state),
-            AppAction::SaveDocument => self.handle_save_document(),
-            AppAction::RefreshDiagrams => self.handle_action_refresh_diagrams(ctx),
-            AppAction::RefreshDocument { is_manual } => {
-                if !crate::views::panels::preview::PreviewMenuAvailability::for_app(
-                    self,
-                    crate::views::panels::preview::PreviewMenu::Refresh,
-                ) {
-                    return;
-                }
-                self.handle_action_refresh_document(ctx, is_manual)
-            }
-            AppAction::ChangeLanguage(lang) => self.handle_action_change_language(lang),
-            AppAction::ToggleSettings => self.state.layout.show_settings ^= true,
-            AppAction::ToggleExportPanel => self.handle_toggle_panel("export"),
-            AppAction::ToggleStoryPanel => self.handle_toggle_panel("story"),
-            AppAction::ToggleToolsPanel => self.handle_toggle_panel("tools"),
-            AppAction::ToggleAbout => self.show_about = !self.show_about,
-            AppAction::ToggleToc => self.handle_toggle_panel("toc"),
-            AppAction::ToggleWorkspacePanel => self.handle_toggle_reload_panel("workspace"),
-            AppAction::ToggleExplorer => self.handle_toggle_reload_panel("explorer"),
-            AppAction::ToggleHistoryPanel => self.handle_toggle_reload_panel("history"),
-            AppAction::ToggleSearchModal => self.state.layout.show_search_modal ^= true,
-            AppAction::ToggleCommandPalette => self.state.command_palette.toggle(),
-            AppAction::ToggleKatanaCommandPalette => {
-                self.state.command_palette.toggle();
-                if self.state.command_palette.is_open {
-                    self.state.command_palette.current_query = ">".to_string();
-                }
-            }
-            AppAction::ToggleRailPopup(popup) => {
-                if self.state.layout.active_rail_popup == Some(popup) {
-                    self.state.layout.active_rail_popup = None;
-                } else {
-                    self.state.layout.active_rail_popup = Some(popup);
-                    /* WHY: Ensure the sidebar explorer remains visible when a rail panel opens. */
-                    self.state.layout.show_explorer = true;
-                }
-            }
-            AppAction::ToggleSlideshow => self.handle_action_toggle_slideshow(ctx),
-            AppAction::ToggleSlideshowHoverHighlight => {
-                if crate::views::panels::preview::PreviewMenuAvailability::for_app(
-                    self,
-                    crate::views::panels::preview::PreviewMenu::Story,
-                ) {
-                    self.state.layout.slideshow_hover_highlight ^= true;
-                }
-            }
-            AppAction::ToggleSlideshowShowDiagramControls => {
-                if crate::views::panels::preview::PreviewMenuAvailability::for_app(
-                    self,
-                    crate::views::panels::preview::PreviewMenu::Story,
-                ) {
-                    self.state.layout.slideshow_show_diagram_controls ^= true;
-                }
-            }
-            other => self.dispatch_secondary(ctx, other),
-        }
+        self.route_primary(ctx, action);
         crate::app::preview::keyboard_focus::PageNavigationFocusOps::finish_action(
             ctx,
             selected_document,
@@ -165,6 +26,32 @@ impl KatanaApp {
             self.state.active_path(),
             self.pending_workspace_file_open.as_deref(),
         );
+    }
+
+    fn action_available(&mut self, action: &AppAction) -> bool {
+        use crate::views::panels::preview::{PreviewMenu, PreviewMenuAvailability};
+        let menu = match action {
+            AppAction::ShowMetaInfo(_) => PreviewMenu::Info,
+            AppAction::ExportDocument(_) => PreviewMenu::Export,
+            AppAction::RefreshDocument { .. } => PreviewMenu::Refresh,
+            _ => return true,
+        };
+        PreviewMenuAvailability::for_app(self, menu)
+    }
+
+    fn route_primary(&mut self, ctx: &egui::Context, action: AppAction) {
+        if let Some(action) = self
+            .route_workspace_selection(action)
+            .and_then(|action| self.route_filesystem_edit(action))
+            .and_then(|action| self.route_document_selection(action))
+            .and_then(|action| self.route_editor_change(ctx, action))
+            .and_then(|action| self.route_document_status(ctx, action))
+            .and_then(|action| self.route_panel_toggle(action))
+            .and_then(|action| self.route_rail_popup(action))
+            .and_then(|action| self.route_slideshow(ctx, action))
+        {
+            self.dispatch_secondary(ctx, action);
+        }
     }
 
     fn handle_action_close_workspace(&mut self) {

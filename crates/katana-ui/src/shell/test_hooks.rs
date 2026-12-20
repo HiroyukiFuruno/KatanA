@@ -51,13 +51,13 @@ impl KatanaApp {
 
     #[doc(hidden)]
     pub fn disable_changelog_popup_for_test(&mut self) {
-        self.needs_changelog_display = false;
+        self.presentation.needs_changelog_display = false;
         self.show_update_dialog = false;
     }
 
     #[doc(hidden)]
     pub fn enable_changelog_popup_for_test(&mut self) {
-        self.needs_changelog_display = true;
+        self.presentation.needs_changelog_display = true;
     }
 
     #[doc(hidden)]
@@ -72,7 +72,7 @@ impl KatanaApp {
 
     #[doc(hidden)]
     pub fn needs_changelog_for_test(&self) -> bool {
-        self.needs_changelog_display
+        self.presentation.needs_changelog_display
     }
 
     #[doc(hidden)]

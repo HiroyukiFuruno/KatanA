@@ -16,6 +16,21 @@ impl KatanaApp {
             &action,
             AppAction::PickOpenFileInCurrentWorkspace | AppAction::PickOpenFileInNewWorkspace
         );
+        self.dispatch_dialog_selection(path, action);
+        if is_document_open {
+            let active_path = self
+                .state
+                .active_document()
+                .map(|document| document.path.as_path());
+            crate::app::preview::keyboard_focus::PageNavigationFocusOps::finish_file_dialog(
+                ctx,
+                &selected_path,
+                active_path,
+                self.pending_workspace_file_open.as_deref(),
+            );
+        }
+    }
+    fn dispatch_dialog_selection(&mut self, path: std::path::PathBuf, action: AppAction) {
         match action {
             AppAction::PickOpenWorkspace => {
                 self.handle_open_explorer(path);
@@ -42,18 +57,6 @@ impl KatanaApp {
                 self.perform_tool_export(&source, &ext, path, &doc_path);
             }
             _ => {}
-        }
-        if is_document_open {
-            let active_path = self
-                .state
-                .active_document()
-                .map(|document| document.path.as_path());
-            crate::app::preview::keyboard_focus::PageNavigationFocusOps::finish_file_dialog(
-                ctx,
-                &selected_path,
-                active_path,
-                self.pending_workspace_file_open.as_deref(),
-            );
         }
     }
 }

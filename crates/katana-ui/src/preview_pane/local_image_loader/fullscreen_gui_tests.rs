@@ -48,7 +48,10 @@ fn overwrite_and_wait(pane: &mut PreviewPane, context: &egui::Context, path: &Pa
         }
         std::thread::yield_now();
     }
-    panic!("regular preview must reload after fullscreen closes");
+    panic!(
+        "regular preview must reload after fullscreen closes: {}",
+        super::watcher_overflow_tests::watch_state(&pane.local_image_loader, path)
+    );
 }
 
 #[test]
@@ -63,6 +66,22 @@ fn fullscreen_close_preserves_regular_image_watch_and_reload() {
     let context = egui::Context::default();
     pane.viewer_states.push(ViewerState::default());
     wait_texture(&mut pane, &context, &path);
+    let texture = assert_fullscreen_close_keeps_texture(&mut pane, &context);
+    overwrite_and_wait(&mut pane, &context, &path);
+    assert_ne!(
+        pane.viewer_states[0]
+            .texture
+            .as_ref()
+            .expect("new texture")
+            .id(),
+        texture
+    );
+}
+
+fn assert_fullscreen_close_keeps_texture(
+    pane: &mut PreviewPane,
+    context: &egui::Context,
+) -> egui::TextureId {
     let generation = pane.local_image_loader.generation();
     let texture = pane.viewer_states[0]
         .texture
@@ -82,13 +101,5 @@ fn fullscreen_close_preserves_regular_image_watch_and_reload() {
             .id(),
         texture
     );
-    overwrite_and_wait(&mut pane, &context, &path);
-    assert_ne!(
-        pane.viewer_states[0]
-            .texture
-            .as_ref()
-            .expect("new texture")
-            .id(),
-        texture
-    );
+    texture
 }

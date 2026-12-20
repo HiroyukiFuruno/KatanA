@@ -57,9 +57,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn large_document_tree_scrolls_with_bounded_interactive_rows() {
-        let mut harness = Harness::builder()
+    fn explorer_harness() -> Harness<'static, ExplorerHarnessState> {
+        Harness::builder()
             .with_size(eframe::egui::vec2(320.0, 240.0))
             .build_ui_state(
                 |ui, state: &mut ExplorerHarnessState| {
@@ -75,35 +74,19 @@ mod tests {
                     .show(ui);
                 },
                 large_explorer_state(),
-            );
-
-        let initial_files = harness
+            )
+    }
+    fn visible_files(harness: &Harness<'_, ExplorerHarnessState>) -> Vec<String> {
+        harness
             .get_all_by_role(eframe::egui::accesskit::Role::Button)
             .filter_map(|node| node.accesskit_node().label())
             .filter(|label| label.starts_with("file "))
-            .collect::<Vec<_>>();
-        assert!(!initial_files.is_empty());
-        assert!(initial_files.len() <= 16);
-
-        let first_file = harness.get_by_label("file file-0.pdf");
-        for _ in 0..8 {
-            first_file.scroll_down();
-        }
-        harness.run();
-
-        let scrolled_files = harness
-            .get_all_by_role(eframe::egui::accesskit::Role::Button)
-            .filter_map(|node| node.accesskit_node().label())
-            .filter(|label| label.starts_with("file "))
-            .collect::<Vec<_>>();
-        assert!(!scrolled_files.is_empty());
-        assert!(scrolled_files.len() <= 16);
-        assert!(
-            !scrolled_files
-                .iter()
-                .any(|label| label == "file file-0.pdf")
-        );
-
+            .collect()
+    }
+    fn select_visible_file(
+        harness: &mut Harness<'_, ExplorerHarnessState>,
+        scrolled_files: &[String],
+    ) {
         let target_label = scrolled_files
             .iter()
             .find(|label| {
@@ -119,5 +102,28 @@ mod tests {
             &harness.state().action,
             AppAction::SelectDocument(path) if path == &expected
         ));
+    }
+    #[test]
+    fn large_document_tree_scrolls_with_bounded_interactive_rows() {
+        let mut harness = explorer_harness();
+        let initial_files = visible_files(&harness);
+        assert!(!initial_files.is_empty());
+        assert!(initial_files.len() <= 16);
+
+        let first_file = harness.get_by_label("file file-0.pdf");
+        for _ in 0..8 {
+            first_file.scroll_down();
+        }
+        harness.run();
+
+        let scrolled_files = visible_files(&harness);
+        assert!(!scrolled_files.is_empty());
+        assert!(scrolled_files.len() <= 16);
+        assert!(
+            !scrolled_files
+                .iter()
+                .any(|label| label == "file file-0.pdf")
+        );
+        select_visible_file(&mut harness, &scrolled_files);
     }
 }

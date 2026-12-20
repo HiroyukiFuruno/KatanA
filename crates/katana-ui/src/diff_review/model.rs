@@ -41,47 +41,41 @@ fn build_inline_lines(before: &[&str], after: &[&str]) -> Vec<DiffLine> {
     let mut after_index = 0;
 
     while before_index < before.len() && after_index < after.len() {
-        if before[before_index] == after[after_index] {
-            lines.push(DiffLine::unchanged(
-                before_index + FIRST_LINE_NUMBER,
-                after_index + FIRST_LINE_NUMBER,
-                before[before_index],
-            ));
+        let left = before[before_index];
+        let right = after[after_index];
+        let old_number = before_index + FIRST_LINE_NUMBER;
+        let new_number = after_index + FIRST_LINE_NUMBER;
+        if left == right {
+            lines.push(DiffLine::unchanged(old_number, new_number, left));
             before_index += 1;
             after_index += 1;
         } else if table[before_index + 1][after_index] >= table[before_index][after_index + 1] {
-            lines.push(DiffLine::removed(
-                before_index + FIRST_LINE_NUMBER,
-                before[before_index],
-            ));
+            lines.push(DiffLine::removed(old_number, left));
             before_index += 1;
         } else {
-            lines.push(DiffLine::added(
-                after_index + FIRST_LINE_NUMBER,
-                after[after_index],
-            ));
+            lines.push(DiffLine::added(new_number, right));
             after_index += 1;
         }
     }
-
-    while before_index < before.len() {
-        lines.push(DiffLine::removed(
-            before_index + FIRST_LINE_NUMBER,
-            before[before_index],
-        ));
-        before_index += 1;
-    }
-    while after_index < after.len() {
-        lines.push(DiffLine::added(
-            after_index + FIRST_LINE_NUMBER,
-            after[after_index],
-        ));
-        after_index += 1;
-    }
-
+    append_unpaired(&mut lines, before, before_index, DiffLine::removed);
+    append_unpaired(&mut lines, after, after_index, DiffLine::added);
     lines
 }
 
+fn append_unpaired(
+    lines: &mut Vec<DiffLine>,
+    source: &[&str],
+    start: usize,
+    line: fn(usize, &str) -> DiffLine,
+) {
+    lines.extend(
+        source
+            .iter()
+            .enumerate()
+            .skip(start)
+            .map(|(i, text)| line(i + FIRST_LINE_NUMBER, text)),
+    );
+}
 fn lcs_table(before: &[&str], after: &[&str]) -> Vec<Vec<usize>> {
     let mut table = vec![vec![0; after.len() + 1]; before.len() + 1];
 

@@ -14,15 +14,21 @@ pub struct OsCommandOps;
 
 impl OsCommandOps {
     pub fn lint(root: &Path) -> Vec<Violation> {
-        let mut violations = Vec::new();
         let (tx, rx) = std::sync::mpsc::channel();
-
-        /* WHY: Gather all keys from os_commands.json */
         let os_command_path = root.join("crates/katana-ui/resources/os_commands.json");
         let valid_keys = Self::load_valid_keys(&os_command_path);
+        Self::scan_files(&root.join("crates"), &valid_keys, &tx);
+        drop(tx);
+        let mut violations: Vec<_> = rx.into_iter().collect();
+        violations.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+        violations
+    }
 
-        /* WHY: Scan *.rs and *.md in crates/ */
-        let crates_dir = root.join("crates");
+    fn scan_files(
+        crates_dir: &Path,
+        valid_keys: &HashSet<String>,
+        tx: &std::sync::mpsc::Sender<Violation>,
+    ) {
         let walker = WalkBuilder::new(crates_dir)
             .types(
                 ignore::types::TypesBuilder::new()
@@ -34,10 +40,11 @@ impl OsCommandOps {
                     .unwrap(),
             )
             .build_parallel();
-
+        let valid_keys = valid_keys.clone();
+        let tx = tx.clone();
         walker.run(|| {
-            let tx = tx.clone();
             let valid_keys = valid_keys.clone();
+            let tx = tx.clone();
             Box::new(move |result| {
                 let Ok(entry) = result else {
                     return ignore::WalkState::Continue;
@@ -46,14 +53,6 @@ impl OsCommandOps {
                 ignore::WalkState::Continue
             })
         });
-
-        drop(tx);
-        for v in rx {
-            violations.push(v);
-        }
-
-        violations.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
-        violations
     }
 
     fn load_valid_keys(path: &Path) -> HashSet<String> {
@@ -85,32 +84,44 @@ impl OsCommandOps {
         };
 
         for (line_idx, line) in content.lines().enumerate() {
-            if line.contains(CMD_ICON) {
-                let _ = tx.send(Violation {
-                    file: path.to_path_buf(),
-                    line: line_idx + 1,
-                    column: 0,
-                    message: "Hardcoded shortcut cmd icon found. Use os_command.json standard mechanisms.".to_string(),
-                });
-            }
+            Self::check_line(line, path, line_idx, valid_keys, tx);
+        }
+    }
 
-            for banned in BANNED_MODIFIERS {
-                if line.contains(banned) {
-                    let _ = tx.send(Violation {
+    fn check_line(
+        line: &str,
+        path: &Path,
+        line_idx: usize,
+        valid_keys: &HashSet<String>,
+        tx: &std::sync::mpsc::Sender<Violation>,
+    ) {
+        if line.contains(CMD_ICON) {
+            let _ = tx.send(Violation {
+                file: path.to_path_buf(),
+                line: line_idx + 1,
+                column: 0,
+                message:
+                    "Hardcoded shortcut cmd icon found. Use os_command.json standard mechanisms."
+                        .to_string(),
+            });
+        }
+
+        for banned in BANNED_MODIFIERS {
+            if line.contains(banned) {
+                let _ = tx.send(Violation {
                         file: path.to_path_buf(),
                         line: line_idx + 1,
                         column: 0,
                         message: format!("Hardcoded shortcut modifier '{}' found. Use os_commands.json standard mechanisms.", banned),
                     });
-                }
             }
+        }
 
-            if path
-                .extension()
-                .is_some_and(|ext| ext == "md" || ext == "json")
-            {
-                Self::check_placeholders(line, valid_keys, path, line_idx, tx);
-            }
+        if path
+            .extension()
+            .is_some_and(|ext| ext == "md" || ext == "json")
+        {
+            Self::check_placeholders(line, valid_keys, path, line_idx, tx);
         }
     }
 

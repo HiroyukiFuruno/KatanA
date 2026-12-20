@@ -1,5 +1,3 @@
-use katana_core::document::Document;
-
 pub struct MetaInfoLogic;
 
 impl MetaInfoLogic {
@@ -25,42 +23,23 @@ impl MetaInfoLogic {
     }
 
     #[cfg(unix)]
-    /* WHY: Resolve Unix UID to username via getpwuid_r. */
     pub fn resolve_unix_owner(uid: u32) -> String {
-        use std::ffi::CStr;
-        /* WHY: Buffer size for getpwuid_r. */
-        const PWD_BUF_SIZE: usize = 512;
+        use nix::unistd::{Uid, User};
 
-        let mut buf = vec![0 as libc::c_char; PWD_BUF_SIZE];
-        let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();
-        let mut result: *mut libc::passwd = std::ptr::null_mut();
-        let ret = unsafe {
-            libc::getpwuid_r(
-                uid,
-                pwd.as_mut_ptr(),
-                buf.as_mut_ptr(),
-                buf.len(),
-                &mut result,
-            )
-        };
-
-        let Some(r) = (if ret == 0 {
-            unsafe { result.as_ref() }
-        } else {
-            None
-        }) else {
-            return uid.to_string();
-        };
-
-        if r.pw_name.is_null() {
-            return uid.to_string();
+        match User::from_uid(Uid::from_raw(uid)) {
+            Ok(Some(user)) => Self::owner_label(uid, &user.name),
+            Ok(None) | Err(_) => uid.to_string(),
         }
+    }
 
-        let Ok(name) = unsafe { CStr::from_ptr(r.pw_name) }.to_str() else {
-            return uid.to_string();
-        };
-
-        format!("{} ({})", name, uid)
+    #[cfg(unix)]
+    fn owner_label(uid: u32, name: &str) -> String {
+        /* WHY: nix が欠損や復号エラーを空文字や置換文字に変えた場合も、所有者は UID で示す。 */
+        if name.is_empty() || name.contains(char::REPLACEMENT_CHARACTER) {
+            uid.to_string()
+        } else {
+            format!("{name} ({uid})")
+        }
     }
 
     #[cfg(unix)]
@@ -92,5 +71,31 @@ impl MetaInfoLogic {
             .map(|&(bit, c)| if mode & bit != 0 { c } else { '-' })
             .collect();
         format!("{}{}", file_type, perm)
+    }
+}
+
+#[cfg(all(unix, test))]
+mod tests {
+    use super::MetaInfoLogic;
+
+    #[test]
+    fn unix_owner_matches_system_account() {
+        let output = std::process::Command::new("id")
+            .args(["-un", "0"])
+            .output()
+            .expect("run id");
+        assert!(output.status.success());
+        let name = std::str::from_utf8(&output.stdout).expect("account name");
+        assert_eq!(
+            MetaInfoLogic::resolve_unix_owner(0),
+            format!("{} (0)", name.trim_end())
+        );
+    }
+
+    #[test]
+    fn unix_owner_uses_uid_when_the_name_is_unreliable() {
+        for name in ["", "user\u{fffd}"] {
+            assert_eq!(MetaInfoLogic::owner_label(123, name), "123");
+        }
     }
 }

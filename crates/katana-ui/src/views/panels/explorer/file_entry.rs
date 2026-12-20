@@ -17,28 +17,33 @@ impl<'a, 'b, 'c> FileEntryNode<'a, 'b, 'c> {
         Self { entry, path, ctx }
     }
 
-    pub fn show(self, ui: &mut egui::Ui) {
-        let entry = self.entry;
-        let path = self.path;
-        let ctx = self.ctx;
-        let name = if ctx.is_flat_view {
-            crate::shell_logic::ShellLogicOps::relative_full_path(path, ctx.ws_root)
-        } else {
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("?")
-                .to_string()
-        };
-
+    pub fn show(mut self, ui: &mut egui::Ui) {
+        let name = self.name();
         let accessible_label = format!("file {}", name);
 
-        let is_active = ctx.active_path.is_some_and(|ap| ap == path);
+        let is_active = self.ctx.active_path.is_some_and(|ap| ap == self.path);
 
         let text_color = if is_active {
             ui.visuals().widgets.active.fg_stroke.color
         } else {
             ui.visuals().text_color()
         };
+        let (full_rect, resp, is_dragged) = Self::row_response(ui);
+        let icon = self.icon();
+        let drag_target_dir = self.drag(ui, &resp, full_rect, icon, is_dragged, accessible_label);
+        if ui.is_rect_visible(full_rect) {
+            crate::views::panels::explorer::file_entry_paint::FileEntryPaintOps::paint_background(
+                ui, full_rect, is_dragged, is_active,
+            );
+            crate::views::panels::explorer::file_entry_paint::FileEntryPaintOps::paint_row_content(
+                ui, full_rect, self.ctx, name, icon, text_color, is_active,
+            );
+        }
+
+        self.interact(&resp);
+        self.paint_target(ui, &resp, full_rect, is_dragged, drag_target_dir);
+    }
+    fn row_response(ui: &mut egui::Ui) -> (egui::Rect, egui::Response, bool) {
         let (full_rect, mut resp) = ui.allocate_at_least(
             egui::vec2(ui.available_width(), TREE_ROW_HEIGHT),
             egui::Sense::click_and_drag(),
@@ -49,13 +54,39 @@ impl<'a, 'b, 'c> FileEntryNode<'a, 'b, 'c> {
         } else {
             resp.on_hover_cursor(egui::CursorIcon::Grab)
         };
-        let icon = if entry.is_markdown() {
+        (full_rect, resp, is_dragged)
+    }
+    fn name(&self) -> String {
+        let path = self.path;
+        if self.ctx.is_flat_view {
+            crate::shell_logic::ShellLogicOps::relative_full_path(path, self.ctx.ws_root)
+        } else {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("?")
+                .to_string()
+        }
+    }
+    fn icon(&self) -> crate::icon::Icon {
+        let entry = self.entry;
+        if entry.is_markdown() {
             crate::icon::Icon::Markdown
         } else if entry.is_image() {
             crate::icon::Icon::Image
         } else {
             crate::icon::Icon::Document
-        };
+        }
+    }
+    fn drag(
+        &self,
+        ui: &mut egui::Ui,
+        resp: &egui::Response,
+        full_rect: egui::Rect,
+        icon: crate::icon::Icon,
+        is_dragged: bool,
+        accessible_label: String,
+    ) -> Option<std::path::PathBuf> {
+        let path = self.path;
         let drag_target_dir =
             egui::DragAndDrop::payload::<std::path::PathBuf>(ui.ctx()).and_then(|source_path| {
                 crate::views::panels::explorer::drag::ExplorerDragUi::resolve_drop_target_dir(
@@ -76,20 +107,17 @@ impl<'a, 'b, 'c> FileEntryNode<'a, 'b, 'c> {
                 path,
                 false,
                 full_rect,
-                ctx.ws_root,
+                self.ctx.ws_root,
                 icon,
             );
         }
 
-        if ui.is_rect_visible(full_rect) {
-            crate::views::panels::explorer::file_entry_paint::FileEntryPaintOps::paint_background(
-                ui, full_rect, is_dragged, is_active,
-            );
-            crate::views::panels::explorer::file_entry_paint::FileEntryPaintOps::paint_row_content(
-                ui, full_rect, ctx, name, icon, text_color, is_active,
-            );
-        }
-
+        drag_target_dir
+    }
+    fn interact(&mut self, resp: &egui::Response) {
+        let entry = self.entry;
+        let path = self.path;
+        let ctx = &mut *self.ctx;
         if !ctx.disable_context_menu {
             resp.context_menu(|ui| {
                 crate::views::panels::tree::TreeContextMenu::new(
@@ -104,13 +132,21 @@ impl<'a, 'b, 'c> FileEntryNode<'a, 'b, 'c> {
         }
 
         crate::views::panels::explorer::drag::ExplorerDragUi::apply_row_drop(
-            &resp, ctx.action, false, path,
+            resp, ctx.action, false, path,
         );
 
         if resp.clicked() {
             *ctx.action = crate::app_state::AppAction::SelectDocument(path.to_path_buf());
         }
-
+    }
+    fn paint_target(
+        &self,
+        ui: &mut egui::Ui,
+        resp: &egui::Response,
+        full_rect: egui::Rect,
+        is_dragged: bool,
+        drag_target_dir: Option<std::path::PathBuf>,
+    ) {
         if !ui.is_rect_visible(full_rect) {
             return;
         }
@@ -120,8 +156,8 @@ impl<'a, 'b, 'c> FileEntryNode<'a, 'b, 'c> {
                 ui,
                 full_rect,
                 &target_dir,
-                ctx,
-                &resp,
+                self.ctx,
+                resp,
                 is_dragged,
             );
         }

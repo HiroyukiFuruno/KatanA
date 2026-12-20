@@ -45,21 +45,12 @@ impl PreviewPane {
                 source,
                 lines,
             } => {
-                let reused =
+                new_sections.push(
                     diagram_iter
                         .next()
                         .cloned()
-                        .unwrap_or_else(|| RenderedSection::Error {
-                            kind: format!("{kind:?}"),
-                            _source: source.clone(),
-                            message: format!(
-                                "{} {}",
-                                crate::icon::Icon::Refresh.as_char(),
-                                "Please refresh the preview"
-                            ),
-                            source_lines: *lines,
-                        });
-                new_sections.push(reused);
+                        .unwrap_or_else(|| Self::missing_diagram(kind, source, *lines)),
+                );
             }
             PreviewSection::LocalImage { path, alt, lines } => {
                 let path_buf = std::path::PathBuf::from(path.trim_start_matches("file://"));
@@ -69,6 +60,23 @@ impl PreviewPane {
                     source_lines: *lines,
                 });
             }
+        }
+    }
+
+    fn missing_diagram(
+        kind: &katana_core::markdown::DiagramKind,
+        source: &str,
+        lines: usize,
+    ) -> RenderedSection {
+        RenderedSection::Error {
+            kind: format!("{kind:?}"),
+            _source: source.to_owned(),
+            message: format!(
+                "{} {}",
+                crate::icon::Icon::Refresh.as_char(),
+                "Please refresh the preview"
+            ),
+            source_lines: lines,
         }
     }
 }

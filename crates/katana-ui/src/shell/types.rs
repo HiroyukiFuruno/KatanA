@@ -36,7 +36,30 @@ pub enum UpdateInstallEvent {
     Finished(Result<katana_core::update::UpdatePreparation, katana_core::update::CheckUpdateError>),
 }
 
+#[derive(Default)]
+pub(crate) struct ShellPresentation {
+    pub(crate) needs_changelog_display: bool,
+    pub(crate) show_about: bool,
+    pub(crate) update_markdown_cache: egui_commonmark::CommonMarkCache,
+    pub(crate) cached_theme: Option<ThemeColors>,
+    pub(crate) cached_font_size: Option<f32>,
+    pub(crate) cached_font_family: Option<String>,
+    pub(crate) settings_preview: PreviewPane,
+    pub(crate) office_cache: crate::preview_pane::OfficeCache,
+    pub(crate) needs_splash: bool,
+    pub(crate) splash_start: Option<std::time::Instant>,
+    pub(crate) show_meta_info_for: Option<std::path::PathBuf>,
+}
+#[derive(Default)]
+pub(crate) struct LinterDocuments {
+    pub(crate) linter_doc_rx: Option<std::sync::mpsc::Receiver<(String, Result<String, String>)>>,
+    pub(crate) linter_docs_cache: std::collections::HashMap<String, String>,
+}
+
 pub struct KatanaApp {
+    pub(crate) presentation: ShellPresentation,
+    pub(crate) linter_docs: LinterDocuments,
+
     pub(crate) state: AppState,
     pub(crate) fs: FilesystemService,
     pub(crate) pending_action: AppAction,
@@ -53,24 +76,12 @@ pub struct KatanaApp {
     pub(crate) export_tasks: Vec<ExportTask>,
     pub(crate) pending_document_loads: std::collections::VecDeque<std::path::PathBuf>,
     pub(crate) pending_workspace_file_open: Option<std::path::PathBuf>,
-    pub(crate) linter_doc_rx: Option<std::sync::mpsc::Receiver<(String, Result<String, String>)>>,
-    pub(crate) linter_docs_cache: std::collections::HashMap<String, String>,
 
-    pub(crate) show_about: bool,
     pub(crate) show_update_dialog: bool,
-    pub(crate) update_markdown_cache: egui_commonmark::CommonMarkCache,
     pub(crate) update_notified: bool,
     pub about_icon: Option<egui::TextureHandle>,
-    pub(crate) cached_theme: Option<ThemeColors>,
-    pub(crate) cached_font_size: Option<f32>,
-    pub(crate) cached_font_family: Option<String>,
-    pub(crate) settings_preview: PreviewPane,
-    pub(crate) needs_splash: bool,
-    pub(crate) splash_start: Option<std::time::Instant>,
-    pub(crate) show_meta_info_for: Option<std::path::PathBuf>,
     pub(crate) pending_relaunch: Option<katana_core::update::UpdatePreparation>,
     pub(crate) changelog_sections: Vec<crate::changelog::ChangelogSection>,
-    pub(crate) needs_changelog_display: bool,
     pub(crate) old_app_version: Option<String>,
     /* WHY: Authoring — last known TextEdit cursor range (char-index based).
     Updated each frame by EditorContent before an action is dispatched. */

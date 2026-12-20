@@ -81,56 +81,7 @@ impl<'a> TocPanel<'a> {
             egui::ScrollArea::vertical()
                 .auto_shrink([false; 2])
                 .show(ui, |ui| {
-                    let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
-                    let now = ui.input(|i| i.time);
-                    let active_index = self.active_toc_index_from_anchor_state(row_height, now);
-                    active_index_out = Some(active_index);
-                    let auto_scroll_active_item = self.state.toc.should_auto_scroll();
-                    if auto_scroll_active_item {
-                        self.state.toc.consume_auto_scroll();
-                    }
-
-                    let ctx = TocRenderContext {
-                        items: &self.preview.outline_items,
-                        active_index,
-                        auto_scroll_active_item,
-                        show_vertical_lines: self
-                            .state
-                            .config
-                            .settings
-                            .settings()
-                            .layout
-                            .accordion_vertical_line,
-                        force_open: self.state.layout.toc_force_open,
-                    };
-
-                    let mut idx = 0;
-                    let mut next_scroll = None;
-                    while idx < ctx.items.len() {
-                        if let Some(scroll) = self.render_toc_item(ui, &ctx, &mut idx) {
-                            next_scroll = Some(scroll);
-                        }
-                    }
-
-                    /* WHY: Reset force_open after one frame of application */
-                    if self.state.layout.toc_force_open.is_some() {
-                        self.state.layout.toc_force_open = None;
-                    }
-
-                    if let Some(index) = next_scroll {
-                        self.preview.scroll_request = Some(index);
-                        Self::record_toc_click_anchor(
-                            &mut self.state.toc,
-                            &self.preview.anchor_map,
-                            index,
-                        );
-                        active_index_out = Some(index);
-                        if let Some(item) =
-                            self.preview.outline_items.iter().find(|i| i.index == index)
-                        {
-                            clicked_line = Some(item.line_start);
-                        }
-                    }
+                    self.render_toc_scroll(ui, &mut clicked_line, &mut active_index_out);
                 });
 
             /* WHY: Consume force_open after the frame */
@@ -138,6 +89,72 @@ impl<'a> TocPanel<'a> {
         });
 
         (clicked_line, active_index_out)
+    }
+
+    fn render_toc_scroll(
+        &mut self,
+        ui: &mut egui::Ui,
+        clicked_line: &mut Option<usize>,
+        active_index_out: &mut Option<usize>,
+    ) {
+        let active_index = self.active_toc_index(ui);
+        *active_index_out = Some(active_index);
+        let auto_scroll_active_item = self.state.toc.should_auto_scroll();
+        if auto_scroll_active_item {
+            self.state.toc.consume_auto_scroll();
+        }
+        let ctx = self.toc_render_context(active_index, auto_scroll_active_item);
+        let mut idx = 0;
+        let mut next_scroll = None;
+        while idx < ctx.items.len() {
+            if let Some(scroll) = self.render_toc_item(ui, &ctx, &mut idx) {
+                next_scroll = Some(scroll);
+            }
+        }
+        self.state.layout.toc_force_open = None;
+        if let Some(index) = next_scroll {
+            self.apply_toc_scroll(index, clicked_line, active_index_out);
+        }
+    }
+
+    fn active_toc_index(&mut self, ui: &egui::Ui) -> usize {
+        let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
+        let now = ui.input(|i| i.time);
+        self.active_toc_index_from_anchor_state(row_height, now)
+    }
+
+    fn toc_render_context(
+        &self,
+        active_index: usize,
+        auto_scroll_active_item: bool,
+    ) -> TocRenderContext<'_> {
+        TocRenderContext {
+            items: &self.preview.outline_items,
+            active_index,
+            auto_scroll_active_item,
+            show_vertical_lines: self
+                .state
+                .config
+                .settings
+                .settings()
+                .layout
+                .accordion_vertical_line,
+            force_open: self.state.layout.toc_force_open,
+        }
+    }
+
+    fn apply_toc_scroll(
+        &mut self,
+        index: usize,
+        clicked_line: &mut Option<usize>,
+        active_index_out: &mut Option<usize>,
+    ) {
+        self.preview.scroll_request = Some(index);
+        Self::record_toc_click_anchor(&mut self.state.toc, &self.preview.anchor_map, index);
+        *active_index_out = Some(index);
+        if let Some(item) = self.preview.outline_items.iter().find(|i| i.index == index) {
+            *clicked_line = Some(item.line_start);
+        }
     }
 
     fn render_header(&mut self, ui: &mut egui::Ui) {
@@ -151,29 +168,30 @@ impl<'a> TocPanel<'a> {
             egui::vec2(ui.available_width(), icon_min_size.y),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                let expand_label = crate::i18n::I18nOps::get().action.expand_all.clone();
-                let collapse_label = crate::i18n::I18nOps::get().action.collapse_all.clone();
-
-                if ui
-                    .add(Self::panel_icon_button(ui, crate::Icon::ExpandAll))
-                    .on_hover_text(expand_label)
-                    .clicked()
-                {
-                    self.state.layout.toc_force_open = Some(true);
-                }
-
-                if ui
-                    .add(Self::panel_icon_button(ui, crate::Icon::CollapseAll))
-                    .on_hover_text(collapse_label)
-                    .clicked()
-                {
-                    self.state.layout.toc_force_open = Some(false);
-                }
-
-                ui.add_space(HEADER_SPACING);
-                ui.heading(crate::i18n::I18nOps::get().toc.title.clone());
+                self.render_header_buttons(ui, HEADER_SPACING);
             },
         );
+    }
+
+    fn render_header_buttons(&mut self, ui: &mut egui::Ui, spacing: f32) {
+        let expand_label = crate::i18n::I18nOps::get().action.expand_all.clone();
+        let collapse_label = crate::i18n::I18nOps::get().action.collapse_all.clone();
+        if ui
+            .add(Self::panel_icon_button(ui, crate::Icon::ExpandAll))
+            .on_hover_text(expand_label)
+            .clicked()
+        {
+            self.state.layout.toc_force_open = Some(true);
+        }
+        if ui
+            .add(Self::panel_icon_button(ui, crate::Icon::CollapseAll))
+            .on_hover_text(collapse_label)
+            .clicked()
+        {
+            self.state.layout.toc_force_open = Some(false);
+        }
+        ui.add_space(spacing);
+        ui.heading(crate::i18n::I18nOps::get().toc.title.clone());
     }
 
     fn panel_icon_button(ui: &egui::Ui, icon: crate::Icon) -> egui::Button<'static> {

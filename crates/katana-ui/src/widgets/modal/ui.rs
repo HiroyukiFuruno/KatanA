@@ -80,74 +80,25 @@ impl<'a> Modal<'a> {
     ) -> Option<T> {
         let mut result: Option<T> = None;
         let dialog_width = self.width.unwrap_or(DEFAULT_DIALOG_WIDTH);
-        let window_controls = self.window_controls;
-        let has_controls = window_controls.is_some();
-        let fixed_size = self.fixed_size;
-        let content_width = fixed_size.map_or(dialog_width, |size| size.x);
 
-        let mut window = egui::Window::new(self.title)
-            .id(egui::Id::new(self.id))
-            .collapsible(false)
-            .default_width(dialog_width);
-        /* WHY: Allow resizing only when a fixed size (fullscreen) is supplied. */
-        if fixed_size.is_some() {
-            window = window.resizable(true);
-        } else {
-            window = window.resizable(false);
-        }
-        /* WHY: Position and other window setup handled below (keeps previous behavior). */
-        if has_controls {
-            window = window.title_bar(false);
-        }
-        if let Some(frame) = self.frame {
-            window = window.frame(frame);
-        }
-
+        let content_width = self.fixed_size.map_or(dialog_width, |size| size.x);
+        let window = self.configure_window(dialog_width);
         let response = window.show(ctx, |ui| {
             ui.set_max_width(content_width);
 
-            if has_controls {
-                let controls = window_controls.expect("modal controls are initialized");
-                if let Some(action) =
-                    Self::render_title_bar(ui, self.title, controls, &mut on_window_button)
-                {
-                    result = Some(action);
-                }
+            if let Some(controls) = self.window_controls {
+                result = Self::render_title_bar(ui, self.title, controls, &mut on_window_button);
                 ui.add_space(HEADER_TO_BODY_SPACING);
             }
-
             ui.vertical_centered(|ui| {
                 ui.set_max_width(content_width);
 
-                let header_result = header(ui);
-                if header_result.is_some() {
-                    result = header_result;
-                }
-
+                result = header(ui).or(result.take());
                 body(ui);
 
-                if let Some(ratio) = self.progress {
-                    ui.add_space(BODY_TO_BAR_SPACING);
-                    let mut bar = egui::ProgressBar::new(ratio).desired_width(self.bar_width);
-                    if self.show_pct {
-                        bar = bar.show_percentage();
-                    }
-                    ui.add(bar);
-                }
+                self.render_progress(ui);
             });
-
-            ui.add_space(BAR_TO_FOOTER_SPACING);
-            let mut footer_result = None;
-            crate::widgets::AlignCenter::new()
-                .shrink_to_fit(true)
-                .content(|ui| {
-                    ui.set_max_width(content_width);
-                    footer_result = footer(ui);
-                })
-                .show(ui);
-            if footer_result.is_some() {
-                result = footer_result;
-            }
+            result = Self::render_footer(ui, content_width, footer).or(result.take());
         });
         if let Some(response) = response {
             crate::widgets::InteractionFacade::register_hover_blocker(ctx, response.response.rect);
@@ -156,6 +107,47 @@ impl<'a> Modal<'a> {
         result
     }
 
+    fn configure_window(&self, dialog_width: f32) -> egui::Window<'a> {
+        let mut window = egui::Window::new(self.title)
+            .id(egui::Id::new(self.id))
+            .collapsible(false)
+            .default_width(dialog_width)
+            .resizable(self.fixed_size.is_some());
+        if self.window_controls.is_some() {
+            window = window.title_bar(false);
+        }
+        if let Some(frame) = self.frame {
+            window = window.frame(frame);
+        }
+        window
+    }
+    fn render_progress(&self, ui: &mut egui::Ui) {
+        if let Some(ratio) = self.progress {
+            ui.add_space(BODY_TO_BAR_SPACING);
+            let mut bar = egui::ProgressBar::new(ratio).desired_width(self.bar_width);
+            if self.show_pct {
+                bar = bar.show_percentage();
+            }
+            ui.add(bar);
+        }
+    }
+    fn render_footer<T>(
+        ui: &mut egui::Ui,
+        content_width: f32,
+        footer: impl FnOnce(&mut egui::Ui) -> Option<T>,
+    ) -> Option<T> {
+        ui.add_space(BAR_TO_FOOTER_SPACING);
+        let mut footer_result = None;
+        crate::widgets::AlignCenter::new()
+            .shrink_to_fit(true)
+            .content(|ui| {
+                ui.set_max_width(content_width);
+                footer_result = footer(ui);
+            })
+            .show(ui);
+
+        footer_result
+    }
     pub fn show_body_only(self, ctx: &egui::Context, body: impl FnOnce(&mut egui::Ui)) {
         self.show(ctx, body, |_ui| None::<()>);
     }

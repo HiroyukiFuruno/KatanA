@@ -78,72 +78,73 @@ pub(super) fn name_records(font: &FontRef<'_>) -> Vec<NameRecord> {
 }
 
 pub(super) fn with_distinct_family_aliases(mut bytes: Vec<u8>) -> Vec<u8> {
-    let font = FontRef::new(&bytes).expect("embedded font");
-    let mut localized_family_added = false;
-    let mut english_family_added = false;
-    for record in name_records(&font) {
-        let platform = record.platform;
-        let name_id = record.name_id;
-        if !matches!(
-            name_id,
-            FAMILY_NAME_ID | TYPOGRAPHIC_FAMILY_NAME_ID | SUBFAMILY_NAME_ID
-        ) {
+    let records = name_records(&FontRef::new(&bytes).expect("embedded font"));
+    let mut localized = false;
+    let mut english = false;
+    for record in records {
+        if !can_mark_family(&record, bytes.len()) {
             continue;
         }
-        let length = record.length;
-        let start = record.start;
-        if length == 0 || start + length > bytes.len() {
-            continue;
-        }
-        if name_id == SUBFAMILY_NAME_ID
-            && platform == PLATFORM_UNICODE
-            && !english_family_added
-            && length >= UTF16_CODE_UNIT_BYTES
-        {
-            bytes[record.header_offset + LANGUAGE_HIGH_OFFSET] = LANGUAGE_HIGH_BYTE;
-            bytes[record.header_offset + LANGUAGE_LOW_OFFSET] = ENGLISH_LANGUAGE_LOW_BYTE;
-            bytes[record.header_offset + NAME_ID_HIGH_OFFSET] = UTF16_HIGH_BYTE;
-            bytes[record.header_offset + NAME_ID_LOW_OFFSET] = FAMILY_NAME_ID as u8;
-            bytes[start] = UTF16_HIGH_BYTE;
-            bytes[start + 1] = b'L';
-            for chunk in bytes[start + UTF16_CODE_UNIT_BYTES..start + length]
-                .chunks_exact_mut(UTF16_CODE_UNIT_BYTES)
-            {
-                chunk.copy_from_slice(&[UTF16_HIGH_BYTE, ASCII_SPACE]);
-            }
-            english_family_added = true;
-            continue;
-        }
-        if name_id == FAMILY_NAME_ID
-            && platform == PLATFORM_UNICODE
-            && !localized_family_added
-            && length >= UTF16_CODE_UNIT_BYTES
-        {
-            bytes[record.header_offset + LANGUAGE_HIGH_OFFSET] = LANGUAGE_HIGH_BYTE;
-            bytes[record.header_offset + LANGUAGE_LOW_OFFSET] = JAPANESE_LANGUAGE_LOW_BYTE;
-            bytes[start] = JAPANESE_DAY_HIGH_BYTE;
-            bytes[start + 1] = JAPANESE_DAY_LOW_BYTE;
-            for chunk in bytes[start + UTF16_CODE_UNIT_BYTES..start + length]
-                .chunks_exact_mut(UTF16_CODE_UNIT_BYTES)
-            {
-                chunk.copy_from_slice(&[UTF16_HIGH_BYTE, ASCII_SPACE]);
-            }
-            localized_family_added = true;
-            continue;
-        }
-        let marker = if name_id == FAMILY_NAME_ID {
-            b'L'
+        let unicode = record.platform == PLATFORM_UNICODE && record.length >= UTF16_CODE_UNIT_BYTES;
+        if unicode && record.name_id == SUBFAMILY_NAME_ID && !english {
+            write_english_alias(&mut bytes, &record);
+            english = true;
+        } else if unicode && record.name_id == FAMILY_NAME_ID && !localized {
+            write_alias(
+                &mut bytes,
+                &record,
+                JAPANESE_LANGUAGE_LOW_BYTE,
+                [JAPANESE_DAY_HIGH_BYTE, JAPANESE_DAY_LOW_BYTE],
+            );
+            localized = true;
         } else {
-            b'T'
-        };
-        if platform == PLATFORM_UNICODE && length >= UTF16_CODE_UNIT_BYTES {
-            bytes[start] = UTF16_HIGH_BYTE;
-            bytes[start + 1] = marker;
-        } else if platform == 1 {
-            bytes[start] = marker;
+            mark_family(&mut bytes, &record, unicode);
         }
     }
     bytes
+}
+
+fn can_mark_family(record: &NameRecord, size: usize) -> bool {
+    matches!(
+        record.name_id,
+        FAMILY_NAME_ID | TYPOGRAPHIC_FAMILY_NAME_ID | SUBFAMILY_NAME_ID
+    ) && record.length > 0
+        && record.start + record.length <= size
+}
+
+fn write_english_alias(bytes: &mut [u8], record: &NameRecord) {
+    bytes[record.header_offset + NAME_ID_HIGH_OFFSET] = UTF16_HIGH_BYTE;
+    bytes[record.header_offset + NAME_ID_LOW_OFFSET] = FAMILY_NAME_ID as u8;
+    write_alias(
+        bytes,
+        record,
+        ENGLISH_LANGUAGE_LOW_BYTE,
+        [UTF16_HIGH_BYTE, b'L'],
+    );
+}
+
+fn write_alias(bytes: &mut [u8], record: &NameRecord, language: u8, word: [u8; 2]) {
+    bytes[record.header_offset + LANGUAGE_HIGH_OFFSET] = LANGUAGE_HIGH_BYTE;
+    bytes[record.header_offset + LANGUAGE_LOW_OFFSET] = language;
+    let name = &mut bytes[record.start..record.start + record.length];
+    name[..UTF16_CODE_UNIT_BYTES].copy_from_slice(&word);
+    for chunk in name[UTF16_CODE_UNIT_BYTES..].chunks_exact_mut(UTF16_CODE_UNIT_BYTES) {
+        chunk.copy_from_slice(&[UTF16_HIGH_BYTE, ASCII_SPACE]);
+    }
+}
+
+fn mark_family(bytes: &mut [u8], record: &NameRecord, unicode: bool) {
+    let marker = if record.name_id == FAMILY_NAME_ID {
+        b'L'
+    } else {
+        b'T'
+    };
+    if unicode {
+        bytes[record.start] = UTF16_HIGH_BYTE;
+        bytes[record.start + 1] = marker;
+    } else if record.platform == 1 {
+        bytes[record.start] = marker;
+    }
 }
 
 pub(super) fn name_table_layout(font: &FontRef<'_>) -> (usize, Vec<u8>, usize, usize) {

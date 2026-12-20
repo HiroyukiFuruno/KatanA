@@ -35,6 +35,15 @@ impl RepaintDriver {
         );
     }
 
+    fn assert_deadline(&self, now: Instant, started: Instant, deadline: Instant) {
+        assert!(
+            now < deadline,
+            "PNG on-demand repaint deadline exceeded: elapsed_ms={} callbacks={} next_due={:?}",
+            started.elapsed().as_secs_f64() * 1000.0,
+            self.callbacks,
+            self.next_due
+        );
+    }
     pub(super) fn wait_until_due(
         &mut self,
         context: &egui::Context,
@@ -46,13 +55,8 @@ impl RepaintDriver {
                 self.accept_callback(context, started, requested_at, info);
             }
             let now = Instant::now();
-            assert!(
-                now < deadline,
-                "PNG on-demand repaint deadline exceeded: elapsed_ms={} callbacks={} next_due={:?}",
-                started.elapsed().as_secs_f64() * 1000.0,
-                self.callbacks,
-                self.next_due
-            );
+
+            self.assert_deadline(now, started, deadline);
             if self.next_due.is_some_and(|due| due <= now) {
                 self.next_due = None;
                 return;

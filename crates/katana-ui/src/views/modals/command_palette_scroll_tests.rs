@@ -17,21 +17,7 @@ mod tests {
         /* WHY: Verify that displaying 100+ items triggers a scrollbar and doesn't break window constraints. */
         let mut state = CommandPaletteState::new();
         state.is_open = true;
-        let mut results = Vec::new();
-        for i in 0..100 {
-            results.push(CommandPaletteResult {
-                id: format!("dummy_{}", i),
-                label: format!("Dummy Command {}", i),
-                secondary_label: None,
-                shortcut: None,
-                score: 1.0,
-                kind: CommandPaletteResultKind::Action,
-                execute_payload: CommandPaletteExecutePayload::DispatchAppAction(
-                    AppAction::ToggleSettings,
-                ),
-            });
-        }
-        state.results = results;
+        state.results = dummy_results();
         let mut action = AppAction::ToggleCommandPalette; /* WHY: Check window constraints and layout bug. */
         let mut harness = Harness::builder().with_size(egui::vec2(600.0, 600.0)).build_ui(move |ui| {
             /* WHY: We need a top-level window, since CommandPaletteModal uses Window::new internally. */
@@ -59,21 +45,27 @@ mod tests {
         Let's just assert the window didn't become overwhelmingly huge, but using the Y offset check is the most direct verification of the egui layout bug. */
     }
 
+    fn dummy_results() -> Vec<CommandPaletteResult> {
+        (0..100)
+            .map(|i| CommandPaletteResult {
+                id: format!("dummy_{}", i),
+                label: format!("Dummy Command {}", i),
+                secondary_label: None,
+                shortcut: None,
+                score: 1.0,
+                kind: CommandPaletteResultKind::Action,
+                execute_payload: CommandPaletteExecutePayload::DispatchAppAction(
+                    AppAction::ToggleSettings,
+                ),
+            })
+            .collect()
+    }
+
     #[test]
     fn clicking_result_dispatches_action_and_closes_palette() {
         let mut state = CommandPaletteState::new();
         state.is_open = true;
-        state.results.push(CommandPaletteResult {
-            id: "toggle".to_string(),
-            label: "Toggle setting".to_string(),
-            secondary_label: None,
-            shortcut: None,
-            score: 1.0,
-            kind: CommandPaletteResultKind::Action,
-            execute_payload: CommandPaletteExecutePayload::DispatchAppAction(
-                AppAction::ToggleSettings,
-            ),
-        });
+        state.results.push(toggle_result());
         let action = std::rc::Rc::new(std::cell::RefCell::new(AppAction::None));
         let action_for_ui = action.clone();
         let open = std::rc::Rc::new(std::cell::RefCell::new(true));
@@ -98,5 +90,19 @@ mod tests {
 
         assert!(matches!(*action.borrow(), AppAction::ToggleSettings));
         assert!(!*open.borrow(), "clicking a result must close the palette");
+    }
+
+    fn toggle_result() -> CommandPaletteResult {
+        CommandPaletteResult {
+            id: "toggle".to_string(),
+            label: "Toggle setting".to_string(),
+            secondary_label: None,
+            shortcut: None,
+            score: 1.0,
+            kind: CommandPaletteResultKind::Action,
+            execute_payload: CommandPaletteExecutePayload::DispatchAppAction(
+                AppAction::ToggleSettings,
+            ),
+        }
     }
 }

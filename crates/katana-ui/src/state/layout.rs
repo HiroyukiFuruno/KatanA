@@ -69,42 +69,43 @@ impl Default for LayoutState {
 impl LayoutState {
     const DEFAULT_TOGGLE_Y: f32 = 60.0;
 
-    pub fn new() -> Self {
-        Self {
-            status_message: None,
-            show_workspace_panel: false,
-            show_explorer: true,
-            show_settings: false,
-            show_toc: false,
-            show_search_modal: false,
-            diff_review: None,
+    const INITIAL: Self = Self {
+        status_message: None,
+        show_workspace_panel: false,
+        show_explorer: true,
+        show_settings: false,
+        show_toc: false,
+        show_search_modal: false,
+        diff_review: None,
 
-            show_history_panel: false,
-            show_export_panel: false,
-            show_story_panel: false,
-            show_tools_panel: false,
-            workspace_toggle_y: Self::DEFAULT_TOGGLE_Y,
-            history_toggle_y: Self::DEFAULT_TOGGLE_Y,
-            scale_override: 1.0,
-            last_window_title: String::new(),
-            create_fs_node_modal: None,
-            rename_modal: None,
-            delete_modal: None,
-            move_modal: None,
-            pending_close_confirm: None,
-            rename_tab_group_modal: None,
-            inline_rename_group: None,
-            group_draft: None,
-            show_slideshow: false,
-            slideshow_page: 0,
-            was_os_fullscreen_before_slideshow: false,
-            slideshow_last_active_time: 0.0,
-            slideshow_settings_open: false,
-            slideshow_hover_highlight: false,
-            slideshow_show_diagram_controls: false,
-            active_rail_popup: None,
-            toc_force_open: None,
-        }
+        show_history_panel: false,
+        show_export_panel: false,
+        show_story_panel: false,
+        show_tools_panel: false,
+        workspace_toggle_y: Self::DEFAULT_TOGGLE_Y,
+        history_toggle_y: Self::DEFAULT_TOGGLE_Y,
+        scale_override: 1.0,
+        last_window_title: String::new(),
+        create_fs_node_modal: None,
+        rename_modal: None,
+        delete_modal: None,
+        move_modal: None,
+        pending_close_confirm: None,
+        rename_tab_group_modal: None,
+        inline_rename_group: None,
+        group_draft: None,
+        show_slideshow: false,
+        slideshow_page: 0,
+        was_os_fullscreen_before_slideshow: false,
+        slideshow_last_active_time: 0.0,
+        slideshow_settings_open: false,
+        slideshow_hover_highlight: false,
+        slideshow_show_diagram_controls: false,
+        active_rail_popup: None,
+        toc_force_open: None,
+    };
+    pub fn new() -> Self {
+        Self::INITIAL
     }
 
     pub fn diff_review_snapshot(&self) -> Option<DiffReviewSnapshot> {

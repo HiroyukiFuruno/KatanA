@@ -48,89 +48,64 @@ impl<'a> EditorContent<'a> {
             diagnostics,
         }
     }
-    pub fn show(self, ui: &mut egui::Ui) {
+    pub fn show(mut self, ui: &mut egui::Ui) {
+        let editor_font_size = Self::font_size(ui);
+        let Some(doc) = self.document else {
+            return;
+        };
+        let mut buffer = doc.buffer.clone();
+        let colors = EditorLogicOps::resolve_editor_colors(ui);
+        let (scroll_area, consuming_preview) = self.scroll_area();
+        let output = egui::Frame::NONE.fill(colors.0).show(ui, |ui| {
+            Self::apply_colors(ui, colors);
+            scroll_area.show(ui, |ui| {
+                let response = self.render_edit(ui, doc, &mut buffer, editor_font_size, colors);
+                EditorLogicOps::render_editor_padding(ui, self.scroll);
+                response
+            })
+        });
+        let (_response, anchors) = output.inner.inner.inner;
+        EditorLogicOps::update_scroll_sync(
+            self.scroll,
+            output.inner.content_size.y,
+            output.inner.inner_rect.height(),
+            output.inner.state.offset().y,
+            consuming_preview,
+            SCROLL_SYNC_DEAD_ZONE,
+            anchors,
+        );
+    }
+    fn font_size(ui: &egui::Ui) -> f32 {
         let mut editor_widget = types::MarkdownEditorWidget::new();
         let editor_config = types::MarkdownEditorWidget::frame_config(
             ui.style().text_styles[&egui::TextStyle::Monospace].size,
             ui.visuals().dark_mode,
         );
         editor_widget.apply_config(editor_config);
+        editor_widget.config().font_size
+    }
+    fn scroll_area(&self) -> (egui::ScrollArea, bool) {
+        let scroll = &self.scroll;
+        let mut scroll_area = egui::ScrollArea::vertical().id_salt("editor_scroll");
+        if scroll.scroll_to_line.is_some() || scroll.toc_scroll_to_line.is_some() {
+            scroll_area = scroll_area.animated(false);
+        }
 
-        let action = self.action;
-        let sync_scroll = self.sync_scroll;
-        let scroll = self.scroll;
-        let cursor_range_out = self.cursor_range_out;
-        let editor_font_size = editor_widget.config().font_size;
-        if let Some(doc) = self.document {
-            let mut buffer = doc.buffer.clone();
-
-            let colors: EditorColors = EditorLogicOps::resolve_editor_colors(ui);
-            let (
-                code_bg,
-                code_text,
-                code_selection,
-                current_line_bg,
-                hover_line_bg,
-                ln_text,
-                ln_active_text,
-            ) = colors;
-
-            let mut scroll_area = egui::ScrollArea::vertical().id_salt("editor_scroll");
-            if scroll.scroll_to_line.is_some() || scroll.toc_scroll_to_line.is_some() {
-                scroll_area = scroll_area.animated(false);
-            }
-
-            let consuming_preview = sync_scroll
-                && scroll.source == ScrollSource::Preview
-                && scroll.scroll_to_line.is_none();
-            if consuming_preview {
-                scroll_area = scroll_area.vertical_scroll_offset(
-                    scroll.mapper.logical_to_editor(scroll.logical_position),
-                );
-            }
-
-            let output = egui::Frame::NONE.fill(code_bg).show(ui, |ui| {
-                ui.style_mut().visuals.override_text_color = Some(code_text);
-                ui.style_mut().visuals.extreme_bg_color = code_bg;
-                if let Some(sel) = code_selection {
-                    ui.style_mut().visuals.selection.bg_fill = sel;
-                }
-
-                scroll_area.show(ui, |ui| {
-                    let horiz_response = super::text_edit::TextEditRenderer::render(
-                        ui,
-                        &mut buffer,
-                        doc,
-                        editor_font_size,
-                        self.workspace_root,
-                        scroll,
-                        action,
-                        sync_scroll,
-                        self.doc_search_matches,
-                        self.doc_search_active_index,
-                        cursor_range_out,
-                        self.pending_cursor,
-                        self.diagnostics,
-                        current_line_bg,
-                        hover_line_bg,
-                        ln_text,
-                        ln_active_text,
-                    );
-
-                    EditorLogicOps::render_editor_padding(ui, scroll);
-                    horiz_response
-                })
-            });
-            let (_response, anchors) = output.inner.inner.inner;
-            EditorLogicOps::update_scroll_sync(
-                scroll,
-                output.inner.content_size.y,
-                output.inner.inner_rect.height(),
-                output.inner.state.offset().y,
-                consuming_preview,
-                SCROLL_SYNC_DEAD_ZONE,
-                anchors,
-            );
+        let consuming_preview = self.sync_scroll
+            && scroll.source == ScrollSource::Preview
+            && scroll.scroll_to_line.is_none();
+        if consuming_preview {
+            scroll_area = scroll_area
+                .vertical_scroll_offset(scroll.mapper.logical_to_editor(scroll.logical_position));
+        }
+        (scroll_area, consuming_preview)
+    }
+    fn apply_colors(ui: &mut egui::Ui, colors: EditorColors) {
+        let (code_bg, code_text, code_selection, ..) = colors;
+        ui.style_mut().visuals.override_text_color = Some(code_text);
+        ui.style_mut().visuals.extreme_bg_color = code_bg;
+        if let Some(sel) = code_selection {
+            ui.style_mut().visuals.selection.bg_fill = sel;
         }
     }
 }

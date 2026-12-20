@@ -27,29 +27,36 @@ impl PreviewPane {
             return Vec::new();
         }
 
-        let mut actions = Vec::new();
-
-        ScrollArea::vertical()
+        let actions = ScrollArea::vertical()
             .auto_shrink([false; 2])
-            .show(ui, |ui| {
-                /* WHY: The scroll area must occupy the full preview width so the scrollbar
-                 * stays visually attached to the right-side toolbar. */
-                let inner_content_width = ui.available_width();
-                let child_rect = egui::Rect::from_min_size(
-                    ui.next_widget_position(),
-                    egui::vec2(inner_content_width, 0.0),
-                );
-                ui.scope_builder(
-                    egui::UiBuilder::new()
-                        .max_rect(child_rect)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                    |ui| {
-                        actions = self.render_sections(ui, None, None, None, None, false);
-                    },
-                );
-            });
+            .show(ui, |ui| self.render_scroll_content(ui))
+            .inner;
         self.render_fullscreen_modal(ui.ctx());
         actions
+    }
+
+    fn render_scroll_content(&mut self, ui: &mut egui::Ui) -> Vec<(usize, char)> {
+        /* WHY: The scroll area must occupy the full preview width so the scrollbar
+         * stays visually attached to the right-side toolbar. */
+        let inner_content_width = ui.available_width();
+        let child_rect = egui::Rect::from_min_size(
+            ui.next_widget_position(),
+            egui::vec2(inner_content_width, 0.0),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(child_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+            |ui| self.render_sections(ui, None, None, None, None, false),
+        )
+        .inner
+    }
+
+    fn prepare_surface(&mut self, ui: &egui::Ui) {
+        self.heading_anchors.clear();
+        self.block_anchors.clear();
+        self.visible_rect = Some(ui.clip_rect());
+        self.content_top_y = ui.next_widget_position().y;
     }
 
     pub fn show_content(
@@ -67,18 +74,12 @@ impl PreviewPane {
             return Vec::new();
         }
         if self.has_document_surface() {
-            self.heading_anchors.clear();
-            self.block_anchors.clear();
-            self.visible_rect = Some(ui.clip_rect());
-            self.content_top_y = ui.next_widget_position().y;
+            self.prepare_surface(ui);
             self.show_document_surface(ui);
             return Vec::new();
         }
         if self.has_html_browser() {
-            self.heading_anchors.clear();
-            self.block_anchors.clear();
-            self.visible_rect = Some(ui.clip_rect());
-            self.content_top_y = ui.next_widget_position().y;
+            self.prepare_surface(ui);
             self.show_html_browser(ui);
             return Vec::new();
         }
@@ -101,10 +102,7 @@ impl PreviewPane {
         search_active_index: Option<usize>,
         is_slideshow: bool,
     ) -> Vec<(usize, char)> {
-        self.visible_rect = Some(ui.clip_rect());
-        self.content_top_y = ui.next_widget_position().y;
-        self.heading_anchors.clear();
-        self.block_anchors.clear();
+        self.prepare_surface(ui);
         let mut fullscreen_request: Option<usize> = None;
         let actions = crate::preview_pane::SectionLogicOps::render_sections(
             ui,
@@ -129,13 +127,23 @@ impl PreviewPane {
             is_slideshow,
         );
 
+        self.finish_sections(ui, hovered_lines, fullscreen_request);
+        actions
+    }
+
+    fn finish_sections(
+        &mut self,
+        ui: &egui::Ui,
+        hovered_lines: Option<&mut Vec<std::ops::Range<usize>>>,
+        fullscreen_request: Option<usize>,
+    ) {
         crate::preview_pane::types::DocumentAnchorMapItem::sync_rects(
             &mut self.anchor_map,
             &self.heading_anchors,
             &self.block_anchors,
         );
 
-        if let Some(ref mut h) = hovered_lines {
+        if let Some(h) = hovered_lines {
             for item in &self.anchor_map {
                 if let Some(rect) = item.outer_rect
                     && ui.rect_contains_pointer(rect)
@@ -149,8 +157,6 @@ impl PreviewPane {
 
         let ctx = ui.ctx().clone();
         self.handle_fullscreen_request(fullscreen_request, Some(&ctx));
-
-        actions
     }
 }
 impl Drop for PreviewPane {

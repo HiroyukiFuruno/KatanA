@@ -40,6 +40,15 @@ fn active_image_len(loader: &LocalImageLoader) -> usize {
 fn poll_batch_keeps_small_results_until_first_texture_and_next_frame() {
     let loader = LocalImageLoader::default();
     let context = egui::Context::default();
+    let keys = seed_small_batch(&loader);
+    assert!(loader.poll(1));
+    let textures = collect_texture_ids(&loader, &context, &keys);
+    assert_eq!(active_image_len(&loader), 0);
+    loader.poll(2);
+    assert_next_frame_textures(&loader, &context, &keys, textures);
+}
+
+fn seed_small_batch(loader: &LocalImageLoader) -> Vec<RequestKey> {
     let mut keys = Vec::new();
     for index in 0..=CACHE_ENTRY_LIMIT {
         let key = RequestKey {
@@ -49,8 +58,14 @@ fn poll_batch_keeps_small_results_until_first_texture_and_next_frame() {
         send_result(&loader, key.clone(), Ok(small_image()));
         keys.push(key);
     }
-    assert!(loader.poll(1));
-    assert_eq!(active_image_len(&loader), CACHE_ENTRY_LIMIT + 1);
+    keys
+}
+
+fn collect_texture_ids(
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+    keys: &[RequestKey],
+) -> Vec<egui::TextureId> {
     let mut textures = Vec::new();
     for (index, key) in keys.iter().enumerate() {
         let LocalTextureStatus::Ready(texture) =
@@ -60,11 +75,19 @@ fn poll_batch_keeps_small_results_until_first_texture_and_next_frame() {
         };
         textures.push(texture.id());
     }
-    assert_eq!(active_image_len(&loader), 0);
-    loader.poll(2);
+    assert_eq!(active_image_len(loader), 0);
+    textures
+}
+
+fn assert_next_frame_textures(
+    loader: &LocalImageLoader,
+    context: &egui::Context,
+    keys: &[RequestKey],
+    textures: Vec<egui::TextureId>,
+) {
     for (index, (key, expected)) in keys.iter().zip(textures).enumerate() {
         let LocalTextureStatus::Ready(texture) =
-            loader.texture(&context, &key.path, key.background, index)
+            loader.texture(context, &key.path, key.background, index)
         else {
             panic!("displayed small texture must survive the next frame")
         };

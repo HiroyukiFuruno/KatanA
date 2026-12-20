@@ -42,6 +42,17 @@ impl ToolbarPopup {
             return;
         };
 
+        Self::render_popup(ui, action, response, galley, cursor_range, editor_focused);
+    }
+
+    fn render_popup(
+        ui: &mut egui::Ui,
+        action: &mut AppAction,
+        response: &egui::Response,
+        galley: &egui::text::Galley,
+        cursor_range: egui::text::CCursorRange,
+        editor_focused: bool,
+    ) {
         let cursor_rect = galley.pos_from_cursor(cursor_range.primary);
         let popup_pos = Self::popup_position(response.rect, cursor_rect, ui.ctx().content_rect());
         let has_selection = cursor_range.primary.index != cursor_range.secondary.index;
@@ -50,23 +61,11 @@ impl ToolbarPopup {
             Self::store_open(ui, false);
             return;
         }
-
         if editor_focused && super::code_block_menu::CodeBlockMenuPopupOps::is_open(ui) {
             super::code_block_menu::CodeBlockMenuPopupOps::set_open(ui, false);
         }
 
-        let area_response = egui::Area::new(egui::Id::new(POPUP_ID))
-            .order(egui::Order::Foreground)
-            .fixed_pos(popup_pos)
-            .show(ui.ctx(), |ui| {
-                egui::Frame::window(ui.style())
-                    .inner_margin(egui::Margin::same(POPUP_MARGIN))
-                    .show(ui, |ui| {
-                        super::toolbar::EditorToolbar::new(action, has_selection).show(ui);
-                    })
-                    .response
-                    .hovered()
-            });
+        let area_response = Self::render_toolbar_area(ui, action, popup_pos, has_selection);
         crate::widgets::InteractionFacade::consume_rect(
             ui,
             "editor_authoring_toolbar_popup_input_blocker",
@@ -78,6 +77,26 @@ impl ToolbarPopup {
                 || area_response.inner
                 || super::code_block_menu::CodeBlockMenuPopupOps::is_open(ui),
         );
+    }
+
+    fn render_toolbar_area(
+        ui: &mut egui::Ui,
+        action: &mut AppAction,
+        popup_pos: egui::Pos2,
+        has_selection: bool,
+    ) -> egui::InnerResponse<bool> {
+        egui::Area::new(egui::Id::new(POPUP_ID))
+            .order(egui::Order::Foreground)
+            .fixed_pos(popup_pos)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::window(ui.style())
+                    .inner_margin(egui::Margin::same(POPUP_MARGIN))
+                    .show(ui, |ui| {
+                        super::toolbar::EditorToolbar::new(action, has_selection).show(ui)
+                    })
+                    .response
+                    .hovered()
+            })
     }
 
     fn editor_has_input_focus(ui: &egui::Ui, response: &egui::Response) -> bool {

@@ -60,17 +60,7 @@ impl ActionOps for KatanaApp {
                     || katana_core::workspace::TreeEntry::path_is_html(&preview.path))
         });
         self.tab_previews.retain(|t| open_paths.contains(&t.path));
-        self.state
-            .url_tab
-            .document_tabs
-            .retain(|tab| open_paths.contains(&tab.document_path));
-        self.state.url_tab.pending_url_requests.retain(|request| {
-            request
-                .target_document
-                .as_ref()
-                .is_none_or(|path| open_paths.contains(path))
-        });
-        self.state.url_tab.is_loading = !self.state.url_tab.pending_url_requests.is_empty();
+        retain_open_url_tabs(&mut self.state.url_tab, &open_paths);
         closed_preview_memory::settle_after_cleanup(
             &mut self.closed_document_preview_memory_pending,
             removed_document_preview,
@@ -119,19 +109,11 @@ impl ActionOps for KatanaApp {
         crate::changelog::ChangelogOps::fetch_changelog(&lang, current_version, previous, tx);
         tracing::info!("Triggered ShowReleaseNotes background fetch.");
         let virtual_path = std::path::PathBuf::from(CHANGELOG_PATH);
-        if !self
-            .state
-            .document
-            .open_documents
-            .iter()
-            .any(|d| d.path == virtual_path)
-        {
-            self.state
-                .document
-                .open_documents
-                .push(katana_core::document::Document::new_empty(
-                    virtual_path.clone(),
-                ));
+        let documents = &mut self.state.document.open_documents;
+        if !documents.iter().any(|d| d.path == virtual_path) {
+            documents.push(katana_core::document::Document::new_empty(
+                virtual_path.clone(),
+            ));
         }
         self.handle_select_document(virtual_path, true);
     }
@@ -184,4 +166,20 @@ impl KatanaApp {
             StatusType::Error,
         ));
     }
+}
+
+fn retain_open_url_tabs(
+    url_tab: &mut UrlTabState,
+    open_paths: &std::collections::HashSet<&std::path::PathBuf>,
+) {
+    url_tab
+        .document_tabs
+        .retain(|tab| open_paths.contains(&tab.document_path));
+    url_tab.pending_url_requests.retain(|request| {
+        request
+            .target_document
+            .as_ref()
+            .is_none_or(|path| open_paths.contains(path))
+    });
+    url_tab.is_loading = !url_tab.pending_url_requests.is_empty();
 }

@@ -11,6 +11,11 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[path = "directory_recovery_error_tests/normalization_helpers.rs"]
+mod normalization_helpers;
+use normalization_helpers::assert_non_not_found_errors_remain;
+
+const WATCHED_DIRECTORIES: usize = 3;
 struct DispatchFixture {
     _root: tempfile::TempDir,
     old: PathBuf,
@@ -27,28 +32,12 @@ struct DispatchFixture {
 impl DispatchFixture {
     fn new() -> Self {
         let root = tempfile::tempdir().expect("dispatch fixture root");
-        let old = root.path().join("old");
-        let nested = old.join("nested");
-        let unrelated = root.path().join("unrelated");
-        std::fs::create_dir_all(&nested).expect("nested watched directory");
-        std::fs::create_dir_all(&unrelated).expect("unrelated watched directory");
-        let paths = [old, nested, unrelated]
-            .map(|path| std::fs::canonicalize(path).expect("canonical watched directory"));
-        let mut watcher = Backend::create(|_| {}).expect("image watcher");
-        let mut watched_dirs = HashSet::new();
-        for path in &paths {
-            watcher
-                .watch(path, RecursiveMode::NonRecursive)
-                .expect("watch fixture directory");
-            watched_dirs.insert(path.clone());
-        }
+        let paths = create_fixture_paths(root.path());
+        let (watcher, watched_dirs) = watch_fixture_paths(&paths);
         let exact = LocalImageLoader::default();
         let descendant = LocalImageLoader::default();
         let other = LocalImageLoader::default();
-        let mut targets = Targets::new();
-        add_target(&mut targets, &exact, &paths[0].join("exact.png"));
-        add_target(&mut targets, &descendant, &paths[1].join("nested.png"));
-        add_target(&mut targets, &other, &paths[2].join("other.png"));
+        let targets = fixture_targets(&paths, &exact, &descendant, &other);
         Self {
             _root: root,
             old: paths[0].clone(),
@@ -71,6 +60,41 @@ impl DispatchFixture {
             &mut self.targets,
         );
     }
+}
+
+fn create_fixture_paths(root: &Path) -> [PathBuf; WATCHED_DIRECTORIES] {
+    let old = root.join("old");
+    let nested = old.join("nested");
+    let unrelated = root.join("unrelated");
+    std::fs::create_dir_all(&nested).expect("nested watched directory");
+    std::fs::create_dir_all(&unrelated).expect("unrelated watched directory");
+    [old, nested, unrelated]
+        .map(|path| std::fs::canonicalize(path).expect("canonical watched directory"))
+}
+
+fn watch_fixture_paths(paths: &[PathBuf; WATCHED_DIRECTORIES]) -> (ImageWatcher, HashSet<PathBuf>) {
+    let mut watcher = Backend::create(|_| {}).expect("image watcher");
+    let mut watched_dirs = HashSet::new();
+    for path in paths {
+        watcher
+            .watch(path, RecursiveMode::NonRecursive)
+            .expect("watch fixture directory");
+        watched_dirs.insert(path.clone());
+    }
+    (watcher, watched_dirs)
+}
+
+fn fixture_targets(
+    paths: &[PathBuf; WATCHED_DIRECTORIES],
+    exact: &LocalImageLoader,
+    descendant: &LocalImageLoader,
+    other: &LocalImageLoader,
+) -> Targets {
+    let mut targets = Targets::new();
+    add_target(&mut targets, exact, &paths[0].join("exact.png"));
+    add_target(&mut targets, descendant, &paths[1].join("nested.png"));
+    add_target(&mut targets, other, &paths[2].join("other.png"));
+    targets
 }
 
 fn add_target(targets: &mut Targets, loader: &LocalImageLoader, path: &Path) {
@@ -144,30 +168,7 @@ fn only_empty_path_io_not_found_is_eligible_for_loss_normalization() {
     let watched_dirs = HashSet::from([missing.clone()]);
     let mut pathful_not_found = not_found();
     pathful_not_found.paths.push(missing.clone());
-    assert_error_preserved(
-        Error::io(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-        &watched_dirs,
-        |kind| matches!(kind, ErrorKind::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied),
-        &[],
-    );
-    assert_error_preserved(
-        Error::io(std::io::Error::from(std::io::ErrorKind::Other)),
-        &watched_dirs,
-        |kind| matches!(kind, ErrorKind::Io(io) if io.kind() == std::io::ErrorKind::Other),
-        &[],
-    );
-    assert_error_preserved(
-        Error::generic("opaque backend error"),
-        &watched_dirs,
-        |kind| matches!(kind, ErrorKind::Generic(message) if message == "opaque backend error"),
-        &[],
-    );
-    assert_error_preserved(
-        Error::path_not_found(),
-        &watched_dirs,
-        |kind| matches!(kind, ErrorKind::PathNotFound),
-        &[],
-    );
+    assert_non_not_found_errors_remain(&watched_dirs);
     assert_error_preserved(
         pathful_not_found,
         &watched_dirs,
@@ -175,6 +176,9 @@ fn only_empty_path_io_not_found_is_eligible_for_loss_normalization() {
         std::slice::from_ref(&missing),
     );
 }
+
+#[path = "directory_recovery_error_tests/dispatch_tests.rs"]
+mod dispatch_tests;
 
 #[test]
 fn successful_events_are_preserved() {
@@ -193,79 +197,4 @@ fn successful_events_are_preserved() {
         EventKind::Create(notify::event::CreateKind::Folder)
     );
     assert_eq!(normalized.paths, [path]);
-}
-
-#[test]
-fn repeated_anonymous_not_found_after_recovery_overflows_without_failing_live_targets() {
-    let mut fixture = DispatchFixture::new();
-    std::fs::remove_dir_all(&fixture.old).expect("remove nested watched root");
-
-    fixture.process(Err(not_found()));
-    assert!(!fixture.watched_dirs.contains(&fixture.old));
-    assert!(!fixture.watched_dirs.contains(&fixture.nested));
-    fixture.exact.poll(0);
-    fixture.descendant.poll(0);
-    fixture.other.poll(0);
-    assert!(
-        fixture
-            .exact
-            .watch_error(&fixture.old.join("exact.png"))
-            .is_some()
-    );
-    assert!(
-        fixture
-            .descendant
-            .watch_error(&fixture.nested.join("nested.png"))
-            .is_some()
-    );
-    assert!(fixture.watched_dirs.contains(&fixture.unrelated));
-    assert!(
-        fixture
-            .other
-            .watch_error(&fixture.unrelated.join("other.png"))
-            .is_none()
-    );
-    assert!(
-        fixture
-            .watched_dirs
-            .iter()
-            .all(|directory| directory.is_dir())
-    );
-
-    fixture.process(Err(not_found()));
-    fixture.other.poll(0);
-    assert!(fixture.watched_dirs.contains(&fixture.unrelated));
-    assert!(
-        fixture
-            .other
-            .watch_error(&fixture.unrelated.join("other.png"))
-            .is_none()
-    );
-}
-
-#[test]
-fn non_anonymous_errors_continue_to_fail_targets() {
-    let mut fixture = DispatchFixture::new();
-    let path = fixture.unrelated.join("other.png");
-    let missing = fixture._root.path().join("pathful-missing");
-    let mut pathful_not_found = not_found();
-    pathful_not_found.paths.push(missing);
-    let errors = [
-        Error::io(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-        Error::io(std::io::Error::from(std::io::ErrorKind::Other)),
-        Error::generic("opaque backend error"),
-        Error::path_not_found(),
-        pathful_not_found,
-    ];
-
-    for error in errors {
-        fixture.other.clear_watch_state(&path);
-        let expected = error.to_string();
-        fixture.process(Err(error));
-        fixture.other.poll(0);
-        assert_eq!(
-            fixture.other.watch_error(&path).as_deref(),
-            Some(expected.as_str())
-        );
-    }
 }

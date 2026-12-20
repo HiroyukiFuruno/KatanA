@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const TEST_BACKGROUND: egui::Color32 = crate::theme_bridge::WHITE;
-const WAIT_SECONDS: u64 = 5;
+pub(super) const WAIT_SECONDS: u64 = 5;
 pub(super) const RGBA_CHANNELS: usize = 4;
 const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];
 const GREEN_PIXEL: [u8; 4] = [0, 255, 0, 255];
@@ -73,49 +73,58 @@ fn atomic_replace_reloads_relative_path_without_touching_other_background() {
     let (root, path) = prepared_fixture_path(RED_PIXEL);
     let other_path = root.path().join("other.png");
     let sentinel_path = root.path().join("sentinel.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 255, 255]))
-        .save(&other_path)
-        .expect("unrelated PNG");
+    save_png(&other_path, BLUE_PIXEL);
+    save_png(&sentinel_path, RED_PIXEL);
     let loader = LocalImageLoader::default();
+    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    wait_ready(&loader, &path, crate::theme_bridge::BLACK, RED_PIXEL);
+    wait_ready(&loader, &other_path, TEST_BACKGROUND, BLUE_PIXEL);
+    wait_ready(&loader, &sentinel_path, TEST_BACKGROUND, RED_PIXEL);
+    #[cfg(target_os = "macos")]
+    synchronize_fixture(&loader, &root.path().join("ready.png"));
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     wait_ready(&loader, &path, crate::theme_bridge::BLACK, RED_PIXEL);
     wait_ready(&loader, &other_path, TEST_BACKGROUND, BLUE_PIXEL);
     let LocalImageStatus::Ready(other_image) = loader.request(&other_path, TEST_BACKGROUND) else {
         panic!("unrelated image must be cached");
     };
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 255, 255]))
-        .save(&sentinel_path)
-        .expect("sentinel PNG");
-    wait_ready(&loader, &sentinel_path, TEST_BACKGROUND, BLUE_PIXEL);
-    let revision = loader.path_revision(&path);
-    let sentinel_revision = loader.path_revision(&sentinel_path);
-    let _ = std::fs::read(&path).expect("access event source");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 255, 255, 255]))
-        .save(&sentinel_path)
-        .expect("sentinel change");
-    wait_revision(&loader, &sentinel_path, sentinel_revision);
-    assert_eq!(loader.path_revision(&path), revision);
+    assert_sentinel_is_unrelated(&loader, &path, &sentinel_path);
 
     let replacement = root.path().join("replacement.png");
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 255, 0, 255]))
-        .save(&replacement)
-        .expect("replacement PNG");
+    save_png(&replacement, GREEN_PIXEL);
     std::fs::rename(&replacement, root.path().join("image.png")).expect("atomic replacement");
     wait_ready(&loader, &path, TEST_BACKGROUND, GREEN_PIXEL);
     wait_ready(&loader, &path, crate::theme_bridge::BLACK, GREEN_PIXEL);
-    let LocalImageStatus::Ready(unchanged) = loader.request(&other_path, TEST_BACKGROUND) else {
+    assert_same_cached_image(&loader, &other_path, other_image);
+}
+
+fn assert_sentinel_is_unrelated(loader: &LocalImageLoader, path: &Path, sentinel_path: &Path) {
+    let revision = loader.path_revision(path);
+    let sentinel_revision = loader.path_revision(sentinel_path);
+    let _ = std::fs::read(path).expect("access event source");
+    const CYAN_PIXEL: [u8; 4] = [0, 255, 255, 255];
+    save_png(sentinel_path, CYAN_PIXEL);
+    wait_revision(loader, sentinel_path, sentinel_revision);
+    wait_ready(loader, sentinel_path, TEST_BACKGROUND, CYAN_PIXEL);
+    assert_eq!(loader.path_revision(path), revision);
+}
+
+fn assert_same_cached_image(
+    loader: &LocalImageLoader,
+    path: &Path,
+    initial: Arc<egui::ColorImage>,
+) {
+    let LocalImageStatus::Ready(current) = loader.request(path, TEST_BACKGROUND) else {
         panic!("unrelated image must remain cached");
     };
-    assert!(Arc::ptr_eq(&unchanged, &other_image));
+    assert!(Arc::ptr_eq(&current, &initial));
 }
 
 #[test]
 fn reset_drops_old_watch_generation_before_rerequest() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let (_root, path) = fixture_path();
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
-        .save(&path)
-        .expect("initial PNG");
+    save_png(&path, RED_PIXEL);
     let loader = LocalImageLoader::default();
     wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     loader
@@ -136,140 +145,24 @@ fn reset_drops_old_watch_generation_before_rerequest() {
             .expect("deferred errors lock")
             .is_empty()
     );
-    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 255, 0, 255]))
-        .save(&path)
-        .expect("reset PNG");
+    save_png(&path, GREEN_PIXEL);
     wait_ready(&loader, &path, TEST_BACKGROUND, GREEN_PIXEL);
 }
 
-#[test]
-fn successful_registration_clears_prior_watch_failure() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = prepared_fixture_path(RED_PIXEL);
-    let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
-    let generation = loader.generation();
-    loader
-        .inner
-        .invalidation_tx
-        .send(WatchEvent::Failed(
-            path.clone(),
-            "watch registration failed".to_owned(),
-            generation,
-        ))
-        .expect("failure event");
-    loader.poll(0);
-    assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
-        LocalImageStatus::Ready(_)
-    ));
-    loader
-        .inner
-        .invalidation_overflow
-        .store(true, std::sync::atomic::Ordering::Release);
-    loader.poll(0);
-    assert!(loader.watch_error(&path).is_some());
-    assert!(matches!(
-        loader.request(&path, TEST_BACKGROUND),
-        LocalImageStatus::Ready(_)
-    ));
-    loader
-        .inner
-        .invalidation_tx
-        .send(WatchEvent::Registered(path.clone(), generation))
-        .expect("registration event");
-    loader.poll(0);
-    assert!(loader.watch_error(&path).is_none());
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+#[path = "registration_tests.rs"]
+mod registration_tests;
+fn save_png(path: &Path, pixel: [u8; RGBA_CHANNELS]) {
+    image::RgbaImage::from_pixel(1, 1, image::Rgba(pixel))
+        .save(path)
+        .expect("fixture PNG");
 }
 
-#[test]
-fn watch_registration_failure_does_not_block_readable_image_request() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = prepared_fixture_path(RED_PIXEL);
-    let loader = LocalImageLoader::default();
-    let generation = loader.generation();
-    loader
-        .inner
-        .invalidation_tx
-        .send(WatchEvent::Failed(
-            path.clone(),
-            "watch registration failed".to_owned(),
-            generation,
-        ))
-        .expect("failure event");
-    loader.poll(0);
-
-    loader
-        .inner
-        .watch_errors
-        .lock()
-        .expect("watch failures lock")
-        .get_mut(&path)
-        .expect("watch failure")
-        .deadline = Instant::now() + Duration::from_secs(WAIT_SECONDS * 2);
-
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
-    assert!(loader.watch_error(&path).is_some());
-}
-
-#[test]
-fn repeated_watch_failures_preserve_ready_until_reregistered() {
-    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
-    let (_root, path) = prepared_fixture_path(RED_PIXEL);
-    let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
-    let LocalImageStatus::Ready(initial) = loader.request(&path, TEST_BACKGROUND) else {
-        panic!("initial image must be ready");
-    };
-    let generation = loader.generation();
-    let old_revision = loader.path_revision(&path);
-    for error in ["first failure", "second failure"] {
-        loader
-            .inner
-            .invalidation_tx
-            .send(WatchEvent::Failed(
-                path.clone(),
-                error.to_owned(),
-                generation,
-            ))
-            .expect("failure event");
-        loader.poll(0);
-        let LocalImageStatus::Ready(current) = loader.request(&path, TEST_BACKGROUND) else {
-            panic!("watch failure must not hide ready image");
-        };
-        assert!(Arc::ptr_eq(&initial, &current));
-    }
-    assert_eq!(loader.watch_error(&path).as_deref(), Some("second failure"));
-
-    image::RgbaImage::from_pixel(1, 1, image::Rgba(GREEN_PIXEL))
-        .save(&path)
-        .expect("updated PNG");
-    loader
-        .inner
-        .invalidation_tx
-        .send(WatchEvent::Registered(path.clone(), generation))
-        .expect("registration event");
-    loader.poll(0);
-    assert!(loader.watch_error(&path).is_none());
-    assert!(loader.path_revision(&path) > old_revision);
-    loader
-        .inner
-        .result_tx
-        .send(ResultMessage {
-            key: RequestKey {
-                path: path.clone(),
-                background: TEST_BACKGROUND,
-            },
-            generation,
-            revision: old_revision,
-            source_bytes: 0,
-            image: Ok(egui::ColorImage::new(
-                [1, 1],
-                vec![egui::Color32::from_rgba_unmultiplied(255, 0, 0, 255)],
-            )),
-        })
-        .expect("stale result");
-    loader.poll(0);
-    wait_ready(&loader, &path, TEST_BACKGROUND, GREEN_PIXEL);
+/* WHY: 初期作成通知が遅れても、未作成のマーカーへの通知とは区別できる。 */
+#[cfg(target_os = "macos")]
+fn synchronize_fixture(loader: &LocalImageLoader, marker: &Path) {
+    super::tests::wait_for_registration(loader, marker);
+    let revision = loader.path_revision(marker);
+    save_png(marker, BLUE_PIXEL);
+    wait_revision(loader, marker, revision);
+    wait_ready(loader, marker, TEST_BACKGROUND, BLUE_PIXEL);
 }

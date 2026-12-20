@@ -1,13 +1,11 @@
 use katana_document_viewer::{
-    DocumentSession, DocumentSessionConfig, DocumentViewport, OfficeWorkerConfig,
+    DocumentSession, DocumentSessionConfig, DocumentSessionError, DocumentViewport, ViewerSource,
 };
 
 use super::source::DocumentSurfaceSource;
 use super::types::{DocumentFailure, DocumentFailureLayer};
 use super::worker_cancellation::DocumentWorkerCancellation;
-use super::worker_support::{
-    INITIAL_VIEWPORT_HEIGHT, INITIAL_VIEWPORT_WIDTH, failure, office_worker_executable,
-};
+use super::worker_support::{INITIAL_VIEWPORT_HEIGHT, INITIAL_VIEWPORT_WIDTH, failure};
 
 pub(super) fn open_session(
     source: &mut DocumentSurfaceSource,
@@ -17,32 +15,49 @@ pub(super) fn open_session(
         return Ok(None);
     }
     let viewer_source = source.take_viewer_source()?;
-    super::debug_log::DebugLog::write(
-        "document_viewer_source_ready",
-        format_args!("format={}", source.format.extension()),
-    );
+    log_open_stage(source, "document_viewer_source_ready");
     let viewport = DocumentViewport::new(INITIAL_VIEWPORT_WIDTH, INITIAL_VIEWPORT_HEIGHT);
-    let config = session_config(source, viewport)?;
-    /* WHY: 検証中の取消を反映してから、中断APIのないnative openへ進む。 */
+    /* WHY: 埋め込みフォントの検査中に閉じた文書は変換プロセスを起動しない。 */
     if cancellation.is_cancelled() {
         return Ok(None);
     }
-    super::debug_log::DebugLog::write(
-        "document_session_native_open_begin",
-        format_args!("format={}", source.format.extension()),
-    );
-    DocumentSession::open(viewer_source, config)
-        .map(Some)
-        .map_err(|error| failure(source, "open", DocumentFailureLayer::KdvWorker, error))
+    log_open_stage(source, "document_session_native_open_begin");
+    let result = match viewer_source {
+        ViewerSource::Office(document) => {
+            return super::office_open::OfficeOpen {
+                source,
+                viewport,
+                cancellation,
+            }
+            .open(document);
+        }
+        pdf @ ViewerSource::Pdf(_) => {
+            DocumentSession::open(pdf, DocumentSessionConfig::new(viewport))
+        }
+    };
+    opened(source, result)
 }
 
-fn session_config(
-    source: &DocumentSurfaceSource,
-    viewport: DocumentViewport,
-) -> Result<DocumentSessionConfig, DocumentFailure> {
-    let config = DocumentSessionConfig::new(viewport);
-    if source.format == katana_core::document_source::BinaryDocumentFormat::Pdf {
-        return Ok(config);
-    }
-    Ok(config.office_worker(OfficeWorkerConfig::new(office_worker_executable(source)?)))
+fn log_open_stage(source: &DocumentSurfaceSource, stage: &'static str) {
+    super::debug_log::DebugLog::write(stage, format_args!("format={}", source.format.extension()));
 }
+
+pub(super) fn opened(
+    source: &DocumentSurfaceSource,
+    result: Result<DocumentSession, DocumentSessionError>,
+) -> Result<Option<DocumentSession>, DocumentFailure> {
+    match result {
+        Ok(session) => Ok(Some(session)),
+        Err(DocumentSessionError::Office(error)) if error.is_open_cancelled() => Ok(None),
+        Err(error) => Err(failure(
+            source,
+            "open",
+            DocumentFailureLayer::KdvWorker,
+            error,
+        )),
+    }
+}
+
+#[cfg(test)]
+#[path = "office_cancel_tests.rs"]
+mod office_cancel_tests;

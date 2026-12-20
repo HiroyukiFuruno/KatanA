@@ -80,22 +80,26 @@ fn subscriber_overflow_retries_watched_and_pending_paths() {
         .invalidation_overflow
         .store(true, std::sync::atomic::Ordering::Release);
     loader.poll(0);
+    assert_overflow_paths(&loader, &path, &pending_path);
+}
+
+fn assert_overflow_paths(loader: &LocalImageLoader, path: &Path, pending_path: &Path) {
     assert!(
-        loader.watch_error(&path).is_none(),
+        loader.watch_error(path).is_none(),
         "{}",
-        watch_state(&loader, &path)
+        watch_state(loader, path)
     );
     assert!(
-        loader.watch_error(&pending_path).is_none(),
+        loader.watch_error(pending_path).is_none(),
         "{}",
-        watch_state(&loader, &pending_path)
+        watch_state(loader, pending_path)
     );
-    for path in [&path, &pending_path] {
+    for current in [path, pending_path] {
         assert!(matches!(
-            loader.request(path, TEST_BACKGROUND),
+            loader.request(current, TEST_BACKGROUND),
             LocalImageStatus::Pending
         ));
     }
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
-    wait_ready(&loader, &pending_path, TEST_BACKGROUND, BLUE_PIXEL);
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
+    wait_ready(loader, pending_path, TEST_BACKGROUND, BLUE_PIXEL);
 }

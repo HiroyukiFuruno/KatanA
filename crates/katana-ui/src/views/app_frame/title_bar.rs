@@ -38,25 +38,7 @@ impl<'a> TitleBar<'a> {
     pub(crate) fn show(self, ui: &mut egui::Ui) {
         let app = self.app;
         let theme_colors = self.theme_colors;
-        let ws_root = app
-            .state
-            .workspace
-            .data
-            .as_ref()
-            .map(|ws| ws.root.as_path());
-        let title_text = match app.state.active_document() {
-            Some(doc) => {
-                let fname = doc.file_name().unwrap_or("");
-                let rel = ShellLogicOps::relative_full_path(&doc.path, ws_root);
-                ShellLogicOps::format_document_title(
-                    fname,
-                    &rel,
-                    &crate::i18n::I18nOps::get().menu.release_notes,
-                )
-            }
-            None => app.state.layout.last_window_title.clone(),
-        };
-
+        let title_text = Self::document_title(app);
         egui::Panel::top("app_title_bar").show_inside(ui, |ui| {
             crate::widgets::AlignCenter::new()
                 .shrink_to_fit(true)
@@ -70,5 +52,26 @@ impl<'a> TitleBar<'a> {
                 })
                 .show(ui);
         });
+    }
+
+    fn document_title(app: &KatanaApp) -> String {
+        let ws_root = app
+            .state
+            .workspace
+            .data
+            .as_ref()
+            .map(|ws| ws.root.as_path());
+        match app.state.active_document() {
+            Some(doc) => {
+                let fname = doc.file_name().unwrap_or("");
+                let rel = ShellLogicOps::relative_full_path(&doc.path, ws_root);
+                ShellLogicOps::format_document_title(
+                    fname,
+                    &rel,
+                    &crate::i18n::I18nOps::get().menu.release_notes,
+                )
+            }
+            None => app.state.layout.last_window_title.clone(),
+        }
     }
 }

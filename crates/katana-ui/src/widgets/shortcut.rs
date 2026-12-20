@@ -24,43 +24,49 @@ impl<'a> ShortcutWidget<'a> {
         }
         let parent_dir = ui.layout().main_dir();
 
-        let render_keys = |ui: &mut egui::Ui, is_rtl: bool| {
-            ui.spacing_mut().item_spacing.x = KEY_CAP_SEP;
-            let combos: Vec<_> = normalized.split(", ").collect();
-
-            if is_rtl {
-                for (i, combo) in combos.into_iter().rev().enumerate() {
-                    if i > 0 {
-                        ui.label(egui::RichText::new("/").weak().size(KEY_CAP_FONT_SIZE));
-                    }
-                    let parts: Vec<_> = combo.split('+').collect();
-                    for part in parts.into_iter().rev() {
-                        super::key_cap::KeyCapOps::draw_key_cap(ui, part.trim());
-                    }
-                }
-            } else {
-                for (i, combo) in combos.into_iter().enumerate() {
-                    if i > 0 {
-                        ui.label(egui::RichText::new("/").weak().size(KEY_CAP_FONT_SIZE));
-                    }
-                    for part in combo.split('+') {
-                        super::key_cap::KeyCapOps::draw_key_cap(ui, part.trim());
-                    }
-                }
-            }
-        };
-
         if parent_dir == egui::Direction::LeftToRight || parent_dir == egui::Direction::RightToLeft
         {
-            ui.scope(|ui| render_keys(ui, parent_dir == egui::Direction::RightToLeft))
-                .response
+            ui.scope(|ui| {
+                Self::render_keys(ui, &normalized, parent_dir == egui::Direction::RightToLeft)
+            })
+            .response
         } else {
             ui.allocate_ui_with_layout(
                 egui::vec2(0.0, 0.0),
                 egui::Layout::left_to_right(egui::Align::Center),
-                |ui| render_keys(ui, false),
+                |ui| Self::render_keys(ui, &normalized, false),
             )
             .response
+        }
+    }
+
+    fn render_keys(ui: &mut egui::Ui, normalized: &str, is_rtl: bool) {
+        ui.spacing_mut().item_spacing.x = KEY_CAP_SEP;
+
+        if is_rtl {
+            for (i, combo) in normalized.rsplit(", ").enumerate() {
+                Self::render_combo(ui, combo, i > 0, true);
+            }
+        } else {
+            for (i, combo) in normalized.split(", ").enumerate() {
+                Self::render_combo(ui, combo, i > 0, false);
+            }
+        }
+    }
+
+    fn render_combo(ui: &mut egui::Ui, combo: &str, add_separator: bool, reverse: bool) {
+        if add_separator {
+            ui.label(egui::RichText::new("/").weak().size(KEY_CAP_FONT_SIZE));
+        }
+        let parts = combo.split('+');
+        if reverse {
+            for part in parts.rev() {
+                super::key_cap::KeyCapOps::draw_key_cap(ui, part.trim());
+            }
+        } else {
+            for part in parts {
+                super::key_cap::KeyCapOps::draw_key_cap(ui, part.trim());
+            }
         }
     }
 

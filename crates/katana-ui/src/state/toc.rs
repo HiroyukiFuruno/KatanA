@@ -149,15 +149,9 @@ impl TocState {
             );
         }
 
-        if self.suppress_next_editor_or_preview_observation
-            && !self.suppressed_editor_or_preview_viewport_candidate_once
-            && !matches!(candidate.source, TocCurrentOrigin::PreviewHover)
-        {
-            self.suppressed_editor_or_preview_viewport_candidate_once = true;
-            self.clear_pending_candidate();
+        if self.suppress_first_observation(candidate.source) {
             return false;
         }
-
         if !self.should_apply_viewport_candidate(candidate.anchor_index, candidate.source) {
             return false;
         }
@@ -166,6 +160,26 @@ impl TocState {
             return false;
         }
 
+        self.record_viewport_anchor(candidate);
+        self.update_current(
+            candidate.anchor_index,
+            candidate.toc_index,
+            candidate.source,
+        )
+    }
+    fn suppress_first_observation(&mut self, source: TocCurrentOrigin) -> bool {
+        if self.suppress_next_editor_or_preview_observation
+            && !self.suppressed_editor_or_preview_viewport_candidate_once
+            && !matches!(source, TocCurrentOrigin::PreviewHover)
+        {
+            self.suppressed_editor_or_preview_viewport_candidate_once = true;
+            self.clear_pending_candidate();
+            return true;
+        }
+
+        false
+    }
+    fn record_viewport_anchor(&mut self, candidate: TocAnchorCandidate) {
         if self.suppress_next_editor_or_preview_observation
             && !matches!(candidate.source, TocCurrentOrigin::PreviewHover)
         {
@@ -182,11 +196,5 @@ impl TocState {
             }
             TocCurrentOrigin::TocClick => {}
         }
-
-        self.update_current(
-            candidate.anchor_index,
-            candidate.toc_index,
-            candidate.source,
-        )
     }
 }

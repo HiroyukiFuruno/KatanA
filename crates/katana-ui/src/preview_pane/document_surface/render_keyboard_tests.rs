@@ -43,6 +43,29 @@ pub(super) fn frame(
     }
 }
 
+fn key_input(key: egui::Key, modifiers: egui::Modifiers) -> egui::RawInput {
+    let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+    events.push(egui::Event::PointerMoved(egui::pos2(
+        POINTER_CENTER,
+        POINTER_CENTER,
+    )));
+    events.push(egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    });
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(100.0, 100.0),
+        )),
+        focused: true,
+        events,
+        ..Default::default()
+    }
+}
 fn dispatch_key(
     key: egui::Key,
     modifiers: egui::Modifiers,
@@ -61,27 +84,7 @@ fn dispatch_key(
     output.textures_delta.clear();
 
     let mut command = None;
-    let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
-    events.push(egui::Event::PointerMoved(egui::pos2(
-        POINTER_CENTER,
-        POINTER_CENTER,
-    )));
-    events.push(egui::Event::Key {
-        key,
-        physical_key: Some(key),
-        pressed: true,
-        repeat: false,
-        modifiers,
-    });
-    let input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(100.0, 100.0),
-        )),
-        focused: true,
-        events,
-        ..Default::default()
-    };
+    let input = key_input(key, modifiers);
     let mut output = ctx.run_ui(input, |ui| {
         if let Some(widget) = focused_widget {
             focus_widget(ui, widget, &mut text_buffer, false);
@@ -133,9 +136,7 @@ fn focused_document_routes_page_arrows_for_pdf_and_pptx() {
     );
 }
 
-#[test]
-fn page_navigation_ignores_unfocused_widgets_other_formats_modifiers_and_boundaries() {
-    let pdf = frame(ViewerDocumentFormat::Pdf, 0, PAGE_COUNT);
+fn assert_focus_preserved(pdf: &DocumentFrame) {
     for focused_widget in [
         "markdown-editor",
         "document-search",
@@ -147,16 +148,21 @@ fn page_navigation_ignores_unfocused_widgets_other_formats_modifiers_and_boundar
                 egui::Key::ArrowRight,
                 egui::Modifiers::default(),
                 Some(focused_widget),
-                &pdf
+                pdf
             ),
             None,
             "arrow key should remain owned by {focused_widget}"
         );
     }
     assert_eq!(
-        dispatch_key(egui::Key::ArrowRight, egui::Modifiers::SHIFT, None, &pdf),
+        dispatch_key(egui::Key::ArrowRight, egui::Modifiers::SHIFT, None, pdf),
         None
     );
+}
+#[test]
+fn page_navigation_ignores_unfocused_widgets_other_formats_modifiers_and_boundaries() {
+    let pdf = frame(ViewerDocumentFormat::Pdf, 0, PAGE_COUNT);
+    assert_focus_preserved(&pdf);
     assert_eq!(
         dispatch_key(
             egui::Key::ArrowRight,

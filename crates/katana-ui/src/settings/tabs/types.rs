@@ -25,47 +25,45 @@ impl ColorPropType {
         new_colors: &mut ThemeColors,
         label: &str,
     ) -> bool {
-        let mut changed = false;
-        match self {
-            ColorPropType::Rgb(get, apply) => {
-                let mut color =
-                    crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(get(new_colors));
-                let response = crate::widgets::LabeledColorPicker::new(label)
-                    .label_width(COLOR_GRID_LABEL_WIDTH)
-                    .spacing(SECTION_SPACING)
-                    .show_rgb(ui, &mut color);
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
-                });
-                if response.changed() {
-                    apply(
-                        new_colors,
-                        Rgb {
-                            r: color.r(),
-                            g: color.g(),
-                            b: color.b(),
-                        },
-                    );
-                    changed = true;
-                }
+        let mut color = match self {
+            Self::Rgb(get, _) => {
+                crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(get(new_colors))
             }
-            ColorPropType::Rgba(get, apply) => {
-                let mut color =
-                    crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(get(new_colors));
-                let response = crate::widgets::LabeledColorPicker::new(label)
-                    .label_width(COLOR_GRID_LABEL_WIDTH)
-                    .spacing(SECTION_SPACING)
-                    .show_rgba(ui, &mut color);
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
-                });
-                if response.changed() {
-                    let [r, g, b, a] = color.to_srgba_unmultiplied();
-                    apply(new_colors, Rgba { r, g, b, a });
-                    changed = true;
-                }
+            Self::Rgba(get, _) => {
+                crate::theme_bridge::ThemeBridgeOps::rgba_to_color32(get(new_colors))
+            }
+        };
+        let picker = crate::widgets::LabeledColorPicker::new(label)
+            .label_width(COLOR_GRID_LABEL_WIDTH)
+            .spacing(SECTION_SPACING);
+        let response = match self {
+            Self::Rgb(..) => picker.show_rgb(ui, &mut color),
+            Self::Rgba(..) => picker.show_rgba(ui, &mut color),
+        };
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+        });
+        if response.changed() {
+            self.apply_color(new_colors, color);
+        }
+        response.changed()
+    }
+    fn apply_color(&self, new_colors: &mut ThemeColors, color: egui::Color32) {
+        match self {
+            Self::Rgb(_, apply) => {
+                apply(
+                    new_colors,
+                    Rgb {
+                        r: color.r(),
+                        g: color.g(),
+                        b: color.b(),
+                    },
+                );
+            }
+            Self::Rgba(_, apply) => {
+                let [r, g, b, a] = color.to_srgba_unmultiplied();
+                apply(new_colors, Rgba { r, g, b, a });
             }
         }
-        changed
     }
 }

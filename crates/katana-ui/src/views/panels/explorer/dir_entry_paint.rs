@@ -54,16 +54,7 @@ impl DirectoryEntryPaintOps {
         );
         child_ui.spacing_mut().item_spacing.x = 0.0;
         child_ui.add_space(ctx.depth as f32 * TREE_INDENT_STEP);
-        let arrow_icon = if is_open {
-            crate::icon::Icon::ChevronDown
-        } else {
-            crate::icon::Icon::ChevronRight
-        };
-        let folder_icon = if is_open {
-            crate::icon::Icon::FolderOpen
-        } else {
-            crate::icon::Icon::FolderClosed
-        };
+        let (arrow_icon, folder_icon) = Self::icons(is_open);
         child_ui.visuals_mut().override_text_color = Some(file_tree_color);
         let img_arrow = arrow_icon.ui_image(&child_ui, crate::icon::IconSize::Small);
         child_ui.add(img_arrow);
@@ -80,6 +71,19 @@ impl DirectoryEntryPaintOps {
             .selectable(false)
             .truncate(),
         );
+    }
+    fn icons(is_open: bool) -> (crate::Icon, crate::Icon) {
+        let arrow_icon = if is_open {
+            crate::icon::Icon::ChevronDown
+        } else {
+            crate::icon::Icon::ChevronRight
+        };
+        let folder_icon = if is_open {
+            crate::icon::Icon::FolderOpen
+        } else {
+            crate::icon::Icon::FolderClosed
+        };
+        (arrow_icon, folder_icon)
     }
 
     pub(crate) fn paint_vertical_line(

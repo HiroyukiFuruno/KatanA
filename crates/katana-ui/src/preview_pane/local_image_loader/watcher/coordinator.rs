@@ -27,18 +27,17 @@ impl Coordinator {
             &request.path,
             None,
         );
+        self.enqueue(request, perf)
+    }
+
+    fn enqueue(
+        &self,
+        request: WatchRequest,
+        perf: Option<(ImageRequestTrace, PathBuf)>,
+    ) -> Result<(), String> {
         self.request_tx
             .try_send(WatchCommand::Watch(request))
-            .map(|()| {
-                if let Some((trace, path)) = perf {
-                    ImagePerf::emit(
-                        Some(trace),
-                        "watch_queued",
-                        &path,
-                        format_args!("accepted=true"),
-                    );
-                }
-            })
+            .map(|()| emit_queued(perf))
             .map_err(|error| format!("image watcher queue unavailable: {error}"))
     }
 
@@ -46,6 +45,17 @@ impl Coordinator {
         if let Err(error) = self.request_tx.try_send(WatchCommand::Clear(owner)) {
             tracing::warn!(%error, "local image watcher clear request dropped");
         }
+    }
+}
+
+fn emit_queued(perf: Option<(ImageRequestTrace, PathBuf)>) {
+    if let Some((trace, path)) = perf {
+        ImagePerf::emit(
+            Some(trace),
+            "watch_queued",
+            &path,
+            format_args!("accepted=true"),
+        );
     }
 }
 

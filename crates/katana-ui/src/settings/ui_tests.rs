@@ -19,17 +19,20 @@ const SETTINGS_TAB_KEYS: [&str; 9] = [
     "linter",
 ];
 
+fn settings_state() -> crate::app_state::AppState {
+    crate::app_state::AppState::new(
+        AiProviderRegistry::new(),
+        PluginRegistry::new(),
+        katana_platform::SettingsService::default(),
+        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
+    )
+}
 #[test]
 fn advanced_settings_table_is_rendered() {
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1024.0, 768.0))
         .build_ui(|ui| {
-            let mut state = crate::app_state::AppState::new(
-                AiProviderRegistry::new(),
-                PluginRegistry::new(),
-                katana_platform::SettingsService::default(),
-                std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
-            );
+            let mut state = settings_state();
 
             state.layout.show_settings = true;
             state.config.active_settings_tab = SettingsTab::Icons;
@@ -57,12 +60,7 @@ fn advanced_settings_table_is_rendered() {
 
 #[test]
 fn settings_tree_renders_all_appearance_and_system_tabs() {
-    let state = Rc::new(RefCell::new(crate::app_state::AppState::new(
-        AiProviderRegistry::new(),
-        PluginRegistry::new(),
-        katana_platform::SettingsService::default(),
-        std::sync::Arc::new(katana_platform::InMemoryCacheService::default()),
-    )));
+    let state = Rc::new(RefCell::new(settings_state()));
     let state_in_ui = Rc::clone(&state);
     let mut harness = Harness::builder().build_ui(move |ui| {
         super::settings_tree::render_settings_tree(ui, &mut state_in_ui.borrow_mut());

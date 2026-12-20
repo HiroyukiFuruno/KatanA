@@ -134,6 +134,17 @@ impl<'a> SplashOverlay<'a> {
         self.draw_progress_bar(ui, text_color, is_dark, opacity);
     }
 
+    fn progress_message(progress: f32) -> &'static str {
+        if progress < SPLASH_PROGRESS_PHASE1 {
+            "Initializing Katana engine..."
+        } else if progress < SPLASH_PROGRESS_PHASE2 {
+            "Parsing workspace structure..."
+        } else if progress < SPLASH_PROGRESS_PHASE3 {
+            "Increasing context size... w"
+        } else {
+            "Ready."
+        }
+    }
     fn draw_progress_bar(
         &self,
         ui: &mut egui::Ui,
@@ -145,15 +156,7 @@ impl<'a> SplashOverlay<'a> {
             self.elapsed,
             self.is_loading,
         );
-        let text = if progress < SPLASH_PROGRESS_PHASE1 {
-            "Initializing Katana engine..."
-        } else if progress < SPLASH_PROGRESS_PHASE2 {
-            "Parsing workspace structure..."
-        } else if progress < SPLASH_PROGRESS_PHASE3 {
-            "Increasing context size... w"
-        } else {
-            "Ready."
-        };
+        let text = Self::progress_message(progress);
 
         ui.label(
             egui::RichText::new(text)

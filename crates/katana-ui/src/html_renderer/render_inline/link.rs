@@ -24,35 +24,37 @@ impl HtmlInlineLinkOps {
         let mut clicked = false;
         for child in children {
             if let HtmlNode::Image { src, alt: _ } = child {
-                let url = super::super::ensure_svg_extension(src);
-                let response = renderer.ui.add(
-                    egui::Image::new(url)
-                        .fit_to_original_size(1.0)
-                        .max_width(renderer.max_image_width)
-                        .sense(egui::Sense::click()),
-                );
-                let response = response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(tooltip);
-                renderer.trace_layout(
-                    "linked_image_response",
-                    format_args!(
-                        "src={} response=({:.1},{:.1},{:.1},{:.1})",
-                        BoundedSource::new(src),
-                        response.rect.min.x,
-                        response.rect.min.y,
-                        response.rect.max.x,
-                        response.rect.max.y,
-                    ),
-                );
-                if response.clicked() {
-                    clicked = true;
-                }
+                clicked |= Self::render_linked_image(renderer, src, tooltip);
             } else if let HtmlNode::Text(t) = child {
                 Self::render_text_node_in_link(renderer, t, tooltip, &mut clicked);
             }
         }
         if clicked { Some(action.clone()) } else { None }
+    }
+
+    fn render_linked_image(renderer: &mut HtmlRenderer<'_>, src: &str, tooltip: &str) -> bool {
+        let response = renderer
+            .ui
+            .add(
+                egui::Image::new(super::super::ensure_svg_extension(src))
+                    .fit_to_original_size(1.0)
+                    .max_width(renderer.max_image_width)
+                    .sense(egui::Sense::click()),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tooltip);
+        renderer.trace_layout(
+            "linked_image_response",
+            format_args!(
+                "src={} response=({:.1},{:.1},{:.1},{:.1})",
+                BoundedSource::new(src),
+                response.rect.min.x,
+                response.rect.min.y,
+                response.rect.max.x,
+                response.rect.max.y
+            ),
+        );
+        response.clicked()
     }
 
     fn render_text_node_in_link(
@@ -64,43 +66,40 @@ impl HtmlInlineLinkOps {
         let is_strong = renderer.is_strong;
         let is_italics = renderer.is_italics;
         let mut text_buffer = String::new();
-        let flush_text = |ui: &mut egui::Ui, text_buffer: &mut String, clicked: &mut bool| {
-            if text_buffer.is_empty() {
-                return;
-            }
-            let mut rt = egui::RichText::new(&*text_buffer);
-            if is_strong {
-                rt = rt.strong();
-            }
-            if is_italics {
-                rt = rt.italics();
-            }
-            rt = rt.color(ui.visuals().hyperlink_color).underline();
-            let response = ui
-                .add(egui::Label::new(rt).sense(egui::Sense::click()))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(tooltip);
-            if response.clicked() {
-                *clicked = true;
-            }
-            text_buffer.clear();
-        };
         renderer.ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for grapheme in t.graphemes(true) {
-                let Some(bytes) =
-                    EmojiRasterOps::render_apple_color_emoji_png(grapheme, EMOJI_INLINE_PIXEL_SIZE)
-                else {
-                    text_buffer.push_str(grapheme);
-                    continue;
-                };
-                flush_text(ui, &mut text_buffer, clicked);
-                HtmlInlineTextOps::render_emoji_with_underline(
-                    ui, grapheme, bytes, tooltip, clicked,
-                );
-            }
-            flush_text(ui, &mut text_buffer, clicked);
+            Self::render_graphemes(
+                ui,
+                t,
+                tooltip,
+                &mut text_buffer,
+                clicked,
+                is_strong,
+                is_italics,
+            )
         });
+    }
+
+    fn render_graphemes(
+        ui: &mut egui::Ui,
+        text: &str,
+        tooltip: &str,
+        buffer: &mut String,
+        clicked: &mut bool,
+        strong: bool,
+        italics: bool,
+    ) {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for grapheme in text.graphemes(true) {
+            let Some(bytes) =
+                EmojiRasterOps::render_apple_color_emoji_png(grapheme, EMOJI_INLINE_PIXEL_SIZE)
+            else {
+                buffer.push_str(grapheme);
+                continue;
+            };
+            flush_link_text(ui, buffer, clicked, tooltip, strong, italics);
+            HtmlInlineTextOps::render_emoji_with_underline(ui, grapheme, bytes, tooltip, clicked);
+        }
+        flush_link_text(ui, buffer, clicked, tooltip, strong, italics);
     }
 
     pub(crate) fn render_link_text<'a>(
@@ -114,4 +113,33 @@ impl HtmlInlineLinkOps {
 
         if clicked { Some(action) } else { None }
     }
+}
+
+fn flush_link_text(
+    ui: &mut egui::Ui,
+    buffer: &mut String,
+    clicked: &mut bool,
+    tooltip: &str,
+    strong: bool,
+    italics: bool,
+) {
+    if buffer.is_empty() {
+        return;
+    }
+    let mut rich = egui::RichText::new(&*buffer);
+    if strong {
+        rich = rich.strong();
+    }
+    if italics {
+        rich = rich.italics();
+    }
+    let response = ui
+        .add(
+            egui::Label::new(rich.color(ui.visuals().hyperlink_color).underline())
+                .sense(egui::Sense::click()),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip);
+    *clicked |= response.clicked();
+    buffer.clear();
 }

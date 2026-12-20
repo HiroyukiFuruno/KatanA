@@ -31,6 +31,11 @@ fn all_kuc_styles_have_closed_width_contract() {
 #[test]
 fn colors_are_prepared_and_invalid_sources_are_rejected() {
     let coordinate = DocumentGridCoordinate { row: 1, column: 2 };
+    assert_prepared_color(coordinate);
+    assert_rejected_sources(coordinate);
+}
+
+fn assert_prepared_color(coordinate: DocumentGridCoordinate) {
     let source = DocumentGridBorderSide {
         style: "thin".to_owned(),
         color: Some("#112233".to_owned()),
@@ -42,6 +47,9 @@ fn colors_are_prepared_and_invalid_sources_are_rejected() {
         Some(egui::Color32::from_hex("#112233").expect("test color")),
         prepared.color
     );
+}
+
+fn assert_rejected_sources(coordinate: DocumentGridCoordinate) {
     let hidden = DocumentGridBorderSide {
         style: "none".to_owned(),
         color: None,
@@ -51,6 +59,10 @@ fn colors_are_prepared_and_invalid_sources_are_rejected() {
             .expect("none")
             .is_none()
     );
+    assert_invalid_styles(coordinate);
+}
+
+fn assert_invalid_styles(coordinate: DocumentGridCoordinate) {
     assert!(
         prepare_side(
             coordinate,

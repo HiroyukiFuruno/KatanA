@@ -6,6 +6,15 @@ use eframe::egui;
 
 impl KatanaApp {
     pub(crate) fn show_system_modals(&mut self, ctx: &egui::Context) {
+        self.show_slideshow_dialog(ctx);
+        self.show_settings_dialog(ctx);
+        self.show_about_dialog(ctx);
+        self.show_metadata_dialog(ctx);
+        self.show_update_dialog(ctx);
+        self.show_fullscreen_preview_dialog(ctx);
+    }
+
+    fn show_slideshow_dialog(&mut self, ctx: &egui::Context) {
         if self.state.layout.show_slideshow
             && !crate::views::panels::preview::PreviewMenuAvailability::for_app(
                 self,
@@ -32,28 +41,36 @@ impl KatanaApp {
                 self.state.layout.show_slideshow = false;
             }
         }
+    }
 
-        if let Some(settings_action) =
-            crate::settings::SettingsWindow::new(&mut self.state, &mut self.settings_preview)
-                .show(ctx)
-                .filter(|_| matches!(self.pending_action, AppAction::None))
+    fn show_settings_dialog(&mut self, ctx: &egui::Context) {
+        if let Some(settings_action) = crate::settings::SettingsWindow::new(
+            &mut self.state,
+            &mut self.presentation.settings_preview,
+        )
+        .show(ctx)
+        .filter(|_| matches!(self.pending_action, AppAction::None))
         {
             self.pending_action = settings_action;
         }
+    }
 
-        if self.show_about {
+    fn show_about_dialog(&mut self, ctx: &egui::Context) {
+        if self.presentation.show_about {
             crate::views::modals::about::AboutModal::new(
-                &mut self.show_about,
+                &mut self.presentation.show_about,
                 self.about_icon.as_ref(),
                 &mut self.pending_action,
             )
             .show(ctx);
             if matches!(self.pending_action, AppAction::ShowReleaseNotes) {
-                self.show_about = false;
+                self.presentation.show_about = false;
             }
         }
+    }
 
-        if let Some(path) = self.show_meta_info_for.clone() {
+    fn show_metadata_dialog(&mut self, ctx: &egui::Context) {
+        if let Some(path) = self.presentation.show_meta_info_for.clone() {
             let mut is_open = true;
             let actual_doc = self
                 .state
@@ -64,20 +81,24 @@ impl KatanaApp {
             crate::views::modals::meta_info::MetaInfoModal::new(&mut is_open, &path, actual_doc)
                 .show(ctx);
             if !is_open {
-                self.show_meta_info_for = None;
+                self.presentation.show_meta_info_for = None;
             }
         }
+    }
 
+    fn show_update_dialog(&mut self, ctx: &egui::Context) {
         if self.show_update_dialog {
             crate::views::modals::update::UpdateModal::new(
                 &mut self.show_update_dialog,
                 &self.state,
-                &mut self.update_markdown_cache,
+                &mut self.presentation.update_markdown_cache,
                 &mut self.pending_action,
             )
             .show(ctx);
         }
+    }
 
+    fn show_fullscreen_preview_dialog(&mut self, ctx: &egui::Context) {
         if !self.state.layout.show_slideshow
             && let Some(active_path) = self.state.active_document().map(|doc| doc.path.clone())
             && let Some(preview) = self

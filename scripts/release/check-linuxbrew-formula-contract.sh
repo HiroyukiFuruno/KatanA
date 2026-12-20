@@ -39,4 +39,19 @@ if ! grep -qF "$EXPECTED_LINK_OVERWRITE" "$UPDATER_PATH"; then
     fail "Linuxbrew formula must overwrite stale 'katana-desktop' links from older versions"
 fi
 
+check_rendered_formula() {
+    local mode="$1" class="$2" formula
+    formula=$(env -u GITHUB_TOKEN -u HOMEBREW_KATANA_GIT_TOKEN bash "$UPDATER_PATH" v0.22.50 "$(printf '%064d' 0)" KatanA-linux-x86_64.tar.gz "$mode")
+    grep -Fxq "class $class < Formula" <<< "$formula" || fail "unexpected Formula class: $class"
+    grep -Fxq '  desc "Markdown viewer with live preview and Mermaid diagrams"' <<< "$formula" || fail "description"
+    grep -A1 '^  url ' <<< "$formula" | grep -Fxq '  version "0.22.50"' || fail "URL must precede version"
+    grep -Fxq '  test do' <<< "$formula" || fail "missing test"
+    grep -Fxq '    assert_path_exists bin/"katana-desktop"' <<< "$formula" || fail "missing CLI"
+    grep -Fxq '    output = shell_output("#{bin}/kdv-office-worker 2>&1", 64)' <<< "$formula" || fail "exit code"
+    grep -Fxq '    assert_match "KDV office worker usage error: workspace argument is missing", output' <<< "$formula" || fail "usage"
+}
+
+check_rendered_formula --print-versioned KatanaDesktopAT02250
+check_rendered_formula --print-latest KatanaDesktop
+
 ok "Linuxbrew formula command contract satisfied ($UPDATER_PATH)"

@@ -10,36 +10,11 @@ impl FileLengthOps {
     pub fn lint(path: &Path, _syntax: &syn::File) -> Vec<Violation> {
         let mut violations = Vec::new();
 
-        let path_str = path.to_string_lossy().replace('\\', "/");
-        let is_test = path_str.contains("/tests/") || path_str.ends_with("tests.rs");
-
-        let max_allowed = if is_test {
-            MAX_TEST_LINES
-        } else {
-            MAX_SOURCE_LINES
-        };
-
         let Ok(content) = std::fs::read_to_string(path) else {
             return violations;
         };
-
-        /* WHY: Line count is computed after stripping test modules to avoid penalizing test-heavy files. */
-        let mut lines: usize = 0;
-        let mut in_test_mod = false;
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("#[cfg(test)]") {
-                in_test_mod = true;
-                continue;
-            }
-            if in_test_mod && (trimmed.starts_with("mod ") || trimmed.starts_with("pub mod ")) {
-                /* WHY: Approximation - stops counting at first #[cfg(test)] mod boundary to exclude test code from line limit. */
-                break;
-            }
-            lines += 1;
-        }
-
+        let max_allowed = Self::max_allowed_lines(path);
+        let lines = Self::source_line_count(&content);
         if lines > max_allowed {
             violations.push(Violation {
                 file: path.to_path_buf(),
@@ -52,5 +27,32 @@ impl FileLengthOps {
         }
 
         violations
+    }
+
+    fn max_allowed_lines(path: &Path) -> usize {
+        let path_str = path.to_string_lossy().replace('\\', "/");
+        if path_str.contains("/tests/") || path_str.ends_with("tests.rs") {
+            MAX_TEST_LINES
+        } else {
+            MAX_SOURCE_LINES
+        }
+    }
+
+    fn source_line_count(content: &str) -> usize {
+        /* WHY: Exclude test modules so production files are measured by source responsibility. */
+        let mut lines = 0;
+        let mut in_test_mod = false;
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("#[cfg(test)]") {
+                in_test_mod = true;
+                continue;
+            }
+            if in_test_mod && (trimmed.starts_with("mod ") || trimmed.starts_with("pub mod ")) {
+                break;
+            }
+            lines += 1;
+        }
+        lines
     }
 }
