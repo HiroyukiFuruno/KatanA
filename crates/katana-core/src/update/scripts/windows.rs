@@ -69,24 +69,20 @@ Remove-Item -Recurse -Force '{temp_dir}' -ErrorAction SilentlyContinue;
 "###;
 
 pub(super) fn generate_script_content(target: &Path, extracted: &Path, temp: &Path) -> String {
-    let target_sidecar = sidecar_path(target, "kdv-office-worker.exe");
-    let extracted_sidecar = sidecar_path(extracted, "kdv-office-worker.exe");
-    WINDOWS_SCRIPT_TEMPLATE
-        .replace("{target}", &escape_path(target))
-        .replace("{extracted}", &escape_path(extracted))
-        .replace("{temp_dir}", &escape_path(temp))
-        .replace("{target_sidecar}", &target_sidecar)
-        .replace("{extracted_sidecar}", &extracted_sidecar)
-        .replace("\\\"", "\"")
+    super::render_script(
+        WINDOWS_SCRIPT_TEMPLATE,
+        &[
+            ("{target}", escape_path(target)),
+            ("{extracted}", escape_path(extracted)),
+            ("{temp_dir}", escape_path(temp)),
+            ("{target_sidecar}", sidecar_path(target)),
+            ("{extracted_sidecar}", sidecar_path(extracted)),
+        ],
+    )
 }
 
-fn sidecar_path(app: &Path, name: &str) -> String {
-    app.parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join(name)
-        .display()
-        .to_string()
-        .replace("'", "''")
+fn sidecar_path(app: &Path) -> String {
+    escape_path(&app.with_file_name("kdv-office-worker.exe"))
 }
 
 fn escape_path(path: &Path) -> String {

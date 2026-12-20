@@ -4,7 +4,7 @@ use std::path::Path;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", test))]
 mod windows;
 
 pub(crate) struct UpdateScriptOps;
@@ -34,9 +34,23 @@ fn platform_script(target: &Path, extracted: &Path, temp: &Path) -> String {
     windows::generate_script_content(target, extracted, temp)
 }
 
-#[cfg(any(target_os = "windows", test))]
-fn escape_powershell_single_quoted_path(path: &Path) -> String {
-    path.display().to_string().replace("'", "''")
+fn render_script(template: &str, fields: &[(&str, String)]) -> String {
+    let template = template.replace("\\\"", "\"");
+    let mut script = String::with_capacity(template.len());
+    let mut start = 0;
+    /* WHY: パス自体に置換記号が含まれていても、後続の置換で書き換えない。 */
+    for (index, _) in template.match_indices('{') {
+        if let Some((name, path)) = fields
+            .iter()
+            .find(|(name, _)| template[index..].starts_with(name))
+        {
+            script.push_str(&template[start..index]);
+            script.push_str(path);
+            start = index + name.len();
+        }
+    }
+    script.push_str(&template[start..]);
+    script
 }
 
 #[cfg(test)]
@@ -99,9 +113,30 @@ mod tests {
     }
 
     #[test]
-    fn escape_powershell_single_quoted_path_doubles_single_quotes() {
-        let escaped =
-            escape_powershell_single_quoted_path(Path::new(r"C:\Users\O'Connor\AppData\Temp"));
-        assert_eq!(escaped, r"C:\Users\O''Connor\AppData\Temp");
+    fn powershell_quotes_application_worker_and_cleanup_paths() {
+        let target = Path::new("O'Connor").join("KatanA.exe");
+        let extracted = Path::new("O'Neil").join("KatanA.exe");
+        let script = windows::generate_script_content(&target, &extracted, Path::new("a'b"));
+        let sep = std::path::MAIN_SEPARATOR;
+        assert!(script.contains(&format!("$target = 'O''Connor{sep}KatanA.exe';")));
+        assert!(script.contains(&format!("$extracted = 'O''Neil{sep}KatanA.exe';")));
+        assert!(script.contains(&format!(
+            "$targetSidecar = 'O''Connor{sep}kdv-office-worker.exe';"
+        )));
+        assert!(script.contains(&format!(
+            "$extractedSidecar = 'O''Neil{sep}kdv-office-worker.exe';"
+        )));
+        assert!(script.contains("Remove-Item -Recurse -Force 'a''b' -ErrorAction"));
+    }
+
+    #[test]
+    fn paths_containing_template_fields_are_kept_literal() {
+        let target = Path::new("app-{extracted}");
+        let extracted = Path::new("source-{temp_dir}-{target}");
+        let temp = Path::new("update-{target}");
+        let script = UpdateScriptOps::generate_script_content(target, extracted, temp);
+        for path in [target, extracted, temp] {
+            assert!(script.contains(path.to_str().unwrap()), "missing {path:?}");
+        }
     }
 }

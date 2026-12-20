@@ -63,15 +63,16 @@ pub(super) fn generate_script_content(
     extracted_app: &Path,
     temp_dir_path: &Path,
 ) -> String {
-    let target_sidecar = sidecar_path(target_app);
-    let extracted_sidecar = sidecar_path(extracted_app);
-    LINUX_SCRIPT_TEMPLATE
-        .replace("{target_sidecar}", &target_sidecar)
-        .replace("{extracted_sidecar}", &extracted_sidecar)
-        .replace("{temp_dir}", &temp_dir_path.display().to_string())
-        .replace("{extracted}", &extracted_app.display().to_string())
-        .replace("{target}", &target_app.display().to_string())
-        .replace("\\\"", "\"")
+    super::render_script(
+        LINUX_SCRIPT_TEMPLATE,
+        &[
+            ("{target_sidecar}", sidecar_path(target_app)),
+            ("{extracted_sidecar}", sidecar_path(extracted_app)),
+            ("{temp_dir}", temp_dir_path.display().to_string()),
+            ("{extracted}", extracted_app.display().to_string()),
+            ("{target}", target_app.display().to_string()),
+        ],
+    )
 }
 
 fn sidecar_path(app: &Path) -> String {

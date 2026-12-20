@@ -32,9 +32,12 @@ rm -rf \"{temp_dir}\"
 "#;
 
 pub(super) fn generate_script_content(target: &Path, extracted: &Path, temp: &Path) -> String {
-    MACOS_SCRIPT_TEMPLATE
-        .replace("{target}", &target.display().to_string())
-        .replace("{extracted}", &extracted.display().to_string())
-        .replace("{temp_dir}", &temp.display().to_string())
-        .replace("\\\"", "\"")
+    super::render_script(
+        MACOS_SCRIPT_TEMPLATE,
+        &[
+            ("{target}", target.display().to_string()),
+            ("{extracted}", extracted.display().to_string()),
+            ("{temp_dir}", temp.display().to_string()),
+        ],
+    )
 }
