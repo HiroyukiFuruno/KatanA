@@ -24,7 +24,6 @@ mod window_setup;
 #[cfg(not(test))]
 use window_setup::{initial_window_size, load_icon, min_window_size};
 
-#[cfg(not(test))]
 mod startup;
 #[cfg(not(test))]
 fn main() -> eframe::Result<()> {
@@ -38,7 +37,12 @@ fn main() -> eframe::Result<()> {
         "KatanA",
         native_options,
         Box::new(|cc| {
-            let state = startup.initialize(cc);
+            #[cfg(windows)]
+            native_graphics::NativeGraphicsOps::install_resize_filter(cc);
+            let state = startup.initialize(&cc.egui_ctx);
+            #[cfg(target_os = "macos")]
+            install_native_menu();
+            katana_ui::shell_ui::ShellUiOps::update_native_menu_strings_from_i18n();
 
             /* WHY: 更新元の整理は実アプリ起動の責務とし、文書検査用の生成では実行しない。 */
             katana_core::update::UpdateCleanupOps::perform_background_cleanup();

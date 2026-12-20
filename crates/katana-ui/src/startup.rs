@@ -29,21 +29,12 @@ impl Startup {
         }
     }
 
-    pub(super) fn initialize(self, cc: &eframe::CreationContext<'_>) -> AppState {
-        #[cfg(windows)]
-        super::native_graphics::NativeGraphicsOps::install_resize_filter(cc);
-        super::GuiSetupOps::setup_fonts(&cc.egui_ctx);
-        katana_ui::svg_loader::KatanaSvgLoader::install(&cc.egui_ctx);
-        egui_extras::install_image_loaders(&cc.egui_ctx);
-        katana_ui::icon::IconRegistry::install_pack_by_id(
-            &cc.egui_ctx,
-            &self.icon_pack,
-            &self.icons,
-        );
-        #[cfg(target_os = "macos")]
-        super::install_native_menu();
+    pub(super) fn initialize(self, ctx: &egui::Context) -> AppState {
+        super::GuiSetupOps::setup_fonts(ctx);
+        katana_ui::svg_loader::KatanaSvgLoader::install(ctx);
+        egui_extras::install_image_loaders(ctx);
+        katana_ui::icon::IconRegistry::install_pack_by_id(ctx, &self.icon_pack, &self.icons);
         katana_ui::i18n::I18nOps::set_language(&self.language);
-        katana_ui::shell_ui::ShellUiOps::update_native_menu_strings_from_i18n();
 
         self.state
     }

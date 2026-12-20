@@ -1,5 +1,6 @@
 use super::GuiSetupOps;
 mod emoji_tests;
+mod session;
 fn init_tracing() {
     let _ = tracing_subscriber::fmt().with_test_writer().try_init();
 }
