@@ -7,6 +7,10 @@ members = [
 ]
 resolver = "2"
 
+# Office の初回表示では本体と変換ワーカーを照合するため、開発・テスト時も SHA-256 を最適化する。
+[profile.dev.package."sha2@0.11"]
+opt-level = 3
+
 [profile.test.package.katana-render-runtime]
 opt-level = 2
 
