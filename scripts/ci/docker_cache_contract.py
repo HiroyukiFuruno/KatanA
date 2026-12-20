@@ -1,5 +1,6 @@
 """Docker依存キャッシュのtrusted opt-in契約を検査する。"""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -66,10 +67,12 @@ class DockerCacheContractTest(unittest.TestCase):
     def test_target_separation_and_shared_object_identity(self):
         for system, path in BASE.items():
             other = "linux" if system == "windows" else "windows"
-            self.assertIn(f"katana-{system}-target:/app/target", path.read_text())
-            self.assertNotIn(f"katana-{other}-target", path.read_text())
-        self.assertIn("cargo xwin check", BASE["windows"].read_text())
-        source = RUNNER.read_text()
+            compose = path.read_text(encoding="utf-8")
+            self.assertIn(f"katana-{system}-target:/app/target", compose)
+            self.assertNotIn(f"katana-{other}-target", compose)
+            if system == "windows":
+                self.assertIn("cargo xwin check", compose)
+        source = RUNNER.read_text(encoding="utf-8")
         self.assertIn('$(uname -m)-$(id -u)', source)
         self.assertIn('katana-rust-deps-v1-', source)
         self.assertNotIn('platform.machine()', source)
@@ -79,7 +82,7 @@ class ComposeSelection(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.scripts = self.root / "scripts" / "ci"
         self.scripts.mkdir(parents=True)
         shutil.copyfile(RUNNER, self.scripts / RUNNER.name)
@@ -96,23 +99,30 @@ class ComposeSelection(unittest.TestCase):
         subprocess.run(["git", *args], check=True, cwd=self.root, env=self.env, timeout=15)
 
     def select(self, system="linux", **values):
-        code = ("from docker_cache import compose_command; "
-                f"print(compose_command('{system}', ['service', 'cargo', 'test'])[0])")
-        return subprocess.run([sys.executable, "-B", "-c", code], cwd=self.scripts,
+        # Windows の区切り文字を含む実引数を、表示用のエスケープと区別する。
+        code = ("import json, sys; from docker_cache import compose_command; "
+                "print(json.dumps(compose_command(sys.argv[1], ['service', 'cargo', 'test'])[0]))")
+        return subprocess.run([sys.executable, "-B", "-c", code, system], cwd=self.scripts,
                               env=self.env | values, text=True, capture_output=True, timeout=15)
 
     def test_disabled_preserves_arguments_and_does_not_mount_cache(self):
         result = self.select()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("compose.cache.yml", result.stdout)
-        self.assertIn("'run', '--rm', 'service', 'cargo', 'test'", result.stdout)
+        base = self.root / "platforms" / "linux" / "ci" / "compose.yml"
+        self.assertEqual(json.loads(result.stdout), [
+            "docker", "compose", "-f", str(base), "run", "--rm", "service", "cargo", "test",
+        ])
 
     def test_explicit_trust_selects_platform_override(self):
         for system in BASE:
             result = self.select(system, KATANA_DOCKER_CACHE_MODE="trusted",
                                  KATANA_DOCKER_CACHE_TRUSTED="1")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(str(Path(system) / "ci" / "compose.cache.yml"), result.stdout)
+            directory = self.root / "platforms" / system / "ci"
+            self.assertEqual(json.loads(result.stdout), [
+                "docker", "compose", "-f", str(directory / "compose.yml"),
+                "-f", str(directory / "compose.cache.yml"), "run", "--rm", "service", "cargo", "test",
+            ])
 
     def test_refuses_ambiguous_inputs_and_dirty_checkout(self):
         env = dict(KATANA_DOCKER_CACHE_MODE="trusted", KATANA_DOCKER_CACHE_TRUSTED="1")
