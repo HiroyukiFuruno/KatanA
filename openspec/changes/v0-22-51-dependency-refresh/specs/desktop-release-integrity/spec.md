@@ -35,3 +35,12 @@ The application SHALL detect replacement of a watched image when macOS delays fi
 
 - **WHEN** 同じサイズと更新時刻の画像に上書きされ、ネイティブ通知が遅れる
 - **THEN** 登録済みの画像の変更を検出し、無関係な画像のキャッシュを保持する
+
+### Requirement: Office 読み込み中の終了
+
+The application SHALL cancel an in-progress Office open when its surface closes.
+
+#### Scenario: PPTX の初回変換中に閉じた場合
+
+- **WHEN** 初回変換プロセスの起動後、表示前に文書を閉じる
+- **THEN** 5秒以内に変換プロセスが終了し、同じ文書を再度開いて表示できる

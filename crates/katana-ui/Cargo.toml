@@ -81,4 +81,5 @@ short_description = "A fast, lightweight Markdown workspace for macOS"
 
 [dev-dependencies]
 egui_kittest = { version = "=0.38.0", features = ["snapshot", "wgpu", "eframe"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 time = "0.3"
