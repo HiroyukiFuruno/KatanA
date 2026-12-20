@@ -1,0 +1,18 @@
+services:
+  windows-test:
+    entrypoint: ["/app/scripts/ci/docker_cache_lock.sh"]
+    volumes:
+      - dependency-cache:/var/cache/katana-rust
+    environment:
+      KATANA_DOCKER_CACHE_MODE: trusted
+      KATANA_DOCKER_CACHE_TRUSTED: "1"
+      WORKSPACE_REGISTRY_SRC: /usr/local/cargo/registry/src
+      SCCACHE_DIR: /var/cache/katana-rust/objects
+      SCCACHE_CACHE_SIZE: ${KATANA_DOCKER_CACHE_SIZE:-64M}
+      CARGO_INCREMENTAL: "0"
+      RUSTC_WRAPPER: /app/scripts/ci/docker_cache_wrapper.sh
+
+volumes:
+  dependency-cache:
+    name: ${KATANA_DOCKER_CACHE_VOLUME:?run the trusted cache launcher}
+    external: true

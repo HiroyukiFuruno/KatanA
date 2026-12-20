@@ -175,5 +175,12 @@ class CiResourceContractTest(CiBuildContract, unittest.TestCase):
         self.assertIn("JOBS=1 just coverage", coverage)
 
 
+def load_tests(loader, tests, pattern):
+    import docker_cache_contract
+
+    tests.addTests(loader.loadTestsFromModule(docker_cache_contract))
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()
