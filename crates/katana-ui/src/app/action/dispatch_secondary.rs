@@ -40,7 +40,11 @@ impl KatanaApp {
         let Some(prep) = self.pending_relaunch.take() else {
             return;
         };
-        if let Err(error) = katana_core::update::UpdateInstallerOps::execute_relauncher(prep) {
+        let result =
+            katana_core::update::UpdateInstallerOps::execute_relauncher_with_cleanup(prep, || {
+                self.shutdown_document_previews()
+            });
+        if let Err(error) = result {
             tracing::warn!(%error, "update relaunch helper failed to start");
             self.state.update.phase = None;
             self.state.update.checking = false;

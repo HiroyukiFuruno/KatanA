@@ -95,6 +95,12 @@ pub(crate) const SPLIT_PANEL_MAX_RATIO: f32 = 0.7;
 pub(crate) const PREVIEW_CONTENT_PADDING: i8 = 12;
 
 impl KatanaApp {
+    pub(crate) fn shutdown_document_previews(&mut self) {
+        /* WHY: 変換処理に取消を伝えてから、保存先の解放を待つ。 */
+        self.tab_previews.clear();
+        self.presentation.office_cache.shutdown();
+    }
+
     fn finish_panels(&mut self, ctx: &egui::Context) {
         if self.is_foreground_surface_active(ctx) {
             egui::Area::new(egui::Id::new("foreground_surface_blocker"))
@@ -147,8 +153,7 @@ impl eframe::App for KatanaApp {
 
     fn on_exit(&mut self) {
         self.save_workspace_state();
-        self.tab_previews.clear();
-        self.presentation.office_cache.shutdown();
+        self.shutdown_document_previews();
         if let Err(error) = self.state.config.settings.flush_pending() {
             tracing::error!("Failed to flush queued settings: {error}");
         }

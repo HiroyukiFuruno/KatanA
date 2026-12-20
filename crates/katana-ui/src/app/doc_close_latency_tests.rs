@@ -1,5 +1,6 @@
 mod fixtures;
 mod png_explorer;
+mod relaunch;
 
 use crate::app::DocumentOps;
 use crate::preview_pane::DocumentWorkerLifecycle;

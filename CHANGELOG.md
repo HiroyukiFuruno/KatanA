@@ -6,7 +6,7 @@ All notable changes to KatanA Desktop. This file records the changes to KatanA D
 
 ### ✨ Improvements
 
-- Reuse the converted PDF when reopening an unchanged local DOCX or PPTX file. KatanA deletes these temporary files on normal exit.
+- Reuse the converted PDF when reopening an unchanged local DOCX or PPTX file. KatanA deletes these temporary files on normal exit and when restarting for an in-app update.
 - On macOS, reopen Office documents faster by avoiding repeated reads of the full converter executable when it has not changed.
 
 ### 🐛 Bug Fixes

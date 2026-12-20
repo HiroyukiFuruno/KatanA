@@ -48,9 +48,18 @@ impl UpdateInstallerOps {
     }
 
     pub fn execute_relauncher(prep: UpdatePreparation) -> anyhow::Result<()> {
+        Self::execute_relauncher_with_cleanup(prep, || {})
+    }
+
+    pub fn execute_relauncher_with_cleanup(
+        prep: UpdatePreparation,
+        before_exit: impl FnOnce(),
+    ) -> anyhow::Result<()> {
         spawn_relauncher(&prep)?;
         /* WHY: 起動に失敗した場合は通常のdropで一時ファイルを削除する。 */
         let _temp_path = prep.temp_dir.keep();
+        /* WHY: process::exit では呼び出し元の終了処理やデストラクタが実行されない。 */
+        before_exit();
         std::process::exit(0);
     }
 }
