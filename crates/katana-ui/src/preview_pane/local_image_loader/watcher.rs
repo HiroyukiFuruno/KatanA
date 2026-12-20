@@ -14,6 +14,8 @@ mod content_watch;
 mod coordinator;
 mod directory_recovery;
 mod events;
+#[cfg(target_os = "macos")]
+mod mac_changes;
 mod registration;
 mod worker;
 
@@ -81,6 +83,7 @@ fn drain_requests(
     watched_dirs: &mut HashSet<PathBuf>,
     targets: &mut Targets,
     #[cfg(windows)] content: &mut content_watch::ContentWatch,
+    #[cfg(target_os = "macos")] changes: &mut mac_changes::ImageChanges,
 ) {
     while let Ok(command) = request_rx.try_recv() {
         let WatchCommand::Watch(request) = command else {
@@ -89,6 +92,8 @@ fn drain_requests(
         };
         #[cfg(windows)]
         Registration::register_with_content(request, watcher, watched_dirs, targets, content);
+        #[cfg(target_os = "macos")]
+        changes.observe(&request.path);
         #[cfg(not(windows))]
         Registration::register(request, watcher, watched_dirs, targets);
     }

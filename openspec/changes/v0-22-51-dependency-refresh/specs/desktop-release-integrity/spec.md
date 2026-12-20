@@ -26,3 +26,12 @@ The release tooling SHALL preserve the CLI smoke test in both Linuxbrew formulae
 
 - **WHEN** リリース処理が配布先を更新する
 - **THEN** 両方の Formula でインストール済みの CLI を使うテストと標準書式が維持される
+
+### Requirement: macOS でのローカル画像の更新
+
+The application SHALL detect replacement of a watched image when macOS delays file events.
+
+#### Scenario: 監視対象の画像が上書きされた場合
+
+- **WHEN** 同じサイズと更新時刻の画像に上書きされ、ネイティブ通知が遅れる
+- **THEN** 登録済みの画像の変更を検出し、無関係な画像のキャッシュを保持する

@@ -45,6 +45,8 @@ fn run_watcher_loop(
 ) {
     let mut watched_dirs = HashSet::new();
     let mut targets = Targets::new();
+    #[cfg(target_os = "macos")]
+    let mut changes = mac_changes::ImageChanges::new();
     loop {
         drain_requests(
             &request_rx,
@@ -53,24 +55,36 @@ fn run_watcher_loop(
             &mut targets,
             #[cfg(windows)]
             &mut content,
+            #[cfg(target_os = "macos")]
+            &mut changes,
         );
         #[cfg(windows)]
         content.sync(&watched_dirs, &targets);
         report_overflow(&event_overflow, &targets);
-        match event_rx.recv_timeout(REQUEST_POLL_INTERVAL) {
-            Ok(event) => DirectoryRecovery::process_event(
-                event,
-                &mut watcher,
-                &mut watched_dirs,
-                &mut targets,
-            ),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+        let event = event_rx.recv_timeout(REQUEST_POLL_INTERVAL);
+        #[cfg(target_os = "macos")]
+        let event = changes.check(event, &watched_dirs, &mut targets);
+        if !process(event, &mut watcher, &mut watched_dirs, &mut targets) {
+            return;
         }
         retain_live_targets(&mut watcher, &mut watched_dirs, &mut targets);
         #[cfg(windows)]
         content.sync(&watched_dirs, &targets);
     }
+}
+
+fn process(
+    event: Result<notify::Result<notify::Event>, mpsc::RecvTimeoutError>,
+    watcher: &mut ImageWatcher,
+    watched_dirs: &mut HashSet<PathBuf>,
+    targets: &mut Targets,
+) -> bool {
+    match event {
+        Ok(event) => DirectoryRecovery::process_event(event, watcher, watched_dirs, targets),
+        Err(mpsc::RecvTimeoutError::Timeout) => {}
+        Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+    }
+    true
 }
 
 fn report_overflow(overflow: &AtomicBool, targets: &Targets) {

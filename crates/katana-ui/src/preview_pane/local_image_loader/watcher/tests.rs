@@ -17,7 +17,7 @@ pub(super) fn save_png(path: &Path, pixel: [u8; RGBA_CHANNELS]) {
         .expect("fixture PNG");
 }
 
-fn target(loader: &LocalImageLoader, path: &Path) -> Targets {
+pub(super) fn target(loader: &LocalImageLoader, path: &Path) -> Targets {
     let mut targets = Targets::new();
     targets.insert(
         path.to_path_buf(),
