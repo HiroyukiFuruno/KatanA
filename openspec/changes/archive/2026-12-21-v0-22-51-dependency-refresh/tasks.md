@@ -34,7 +34,7 @@ Issue #451 では親プロセスで Cargo 出力先と計測先を指定した�
 
 KAL での関数長違反は0件。外部テスト宣言の後に本番コードが続く場合を対象に、200行・30行の受入と201行・31行の拒否を確認した。3b97c568 で AST 検査31件が成功し、変更した実装コードは200行以内。全域の物理行数検査では未変更の107件に超過が残る。
 
-- [x] 2.6 主担当が #452 の Docker 依存キャッシュを検証し、手順と測定条件を [検証記録](../../../docs/docker-dependency-cache.md) にまとめた。
+- [x] 2.6 主担当が #452 の Docker 依存キャッシュを検証し、手順と測定条件を [検証記録](https://github.com/HiroyukiFuruno/KatanA/blob/v0.22.51/docs/docker-dependency-cache.md) にまとめた。
 
 Linux の再利用は8 MiB で0/15件、64 MiB と512 MiB で15/15件。Windows の初回と最適化変更時は全件再コンパイルした。実コンテナで競合、中断と再起動を確認。#451 の一時プロジェクトは親の Cargo ワークスペースから分離し、関連検査107件のうち105件が成功、2件は OS 対象外。
 
@@ -103,8 +103,18 @@ Rust 1.99.1 と cargo-llvm-cov 0.9.1 を使ったローカルの限定計測で�
 - [x] 4.4 2ac37aae の通常の push で pre-push、readiness、preflight の成功を確認した
 - [x] 4.5 `release/v0.22.51` から `master` への [Draft PR #453](https://github.com/HiroyukiFuruno/KatanA/pull/453) を確認した
 - [x] 4.6 `@codex review` と自己レビューを行い、強調リンクの後続要素を描画する修正を 7f1c652a に記録し、[指摘への返信と解決](https://github.com/HiroyukiFuruno/KatanA/pull/453#discussion_r4991363355) を確認した
-- [ ] 4.7 最新 HEAD の未対応指摘と P0/P1 がゼロであれば Ready にする
-- [ ] 4.8 必須 CI と Release Readiness の成功を確認し、公開の承認範囲でマージする
-- [ ] 4.9 Actions、GitHub Release、配布物、checksum、受入検査を確認する
-- [ ] 4.10 実際に完了した Issue と OpenSpec を更新し、`$openspec-archive-change` で整理する
-- [ ] 4.11 `$branch-hygiene` でローカルの状態を再確認する。リモートの削除には明示依頼が必要
+- [x] 4.7 PR #453 の指摘3件を解決し、8d1ae00f で再レビューと自己レビューを完了した。未対応と P0/P1 がゼロであることを確認して Ready にした。
+- [x] 4.8 [CI](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50644751926) と [Release Readiness](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50644751960) の必須7件が成功し、PR #453 を e4f75ffd にマージした。
+- [x] 4.9 [v0.22.51](https://github.com/HiroyukiFuruno/KatanA/releases/tag/v0.22.51) を公開し、配布物の再取得、照合、起動と受入検査を完了した。
+- [x] 4.10 #386、#440、#447、#448、#450、#451、#452、#454 の完了を確認し、公開記録と正式仕様に反映した。#419 は責務と境界に基づく再設計案を記載し、実装は別途継続する。
+- [x] 4.11 公開コミットへの統合を確認し、ローカルの製品ブランチと Windows 検査修正ブランチを削除した。master に変更なし、stash 0件、作業ツリー1件。リモートの削除は行っていない。
+
+## 公開と受入検査の記録
+
+[初回の Windows ジョブ](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50660877842/job/156378649590) は unzip がないため公開前に停止した。#454 で同じ失敗を再現し、既存の Python 検査器で ZIP 直下の本体と変換ワーカーの名前・CPU 種別を確認するようにした。[PR #455](https://github.com/HiroyukiFuruno/KatanA/pull/455) は 1a84bd73 のレビュー指摘ゼロ、[CI](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50686277262) と [Release Readiness](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50686277157) の必須7件成功後にマージした。
+
+[公開元の CI](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50702314077) は 3 OS のテスト、画面検査、複数形式の受入検査、Lint、macOS のカバレッジ、依存関係と CodeQL の検査に成功した。[公開処理](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50720118683) は同じ 54eed55a96b4dea76bbfad45c4c99a3d954744c2 の8ジョブを確認した。Windows と macOS の arm64・x86_64 で配布物の起動に成功した。
+
+[公開後の照合](https://github.com/HiroyukiFuruno/KatanA/actions/runs/50728085084) と手元で、タグ、ソース、実行番号、試行番号、3 OS のビルド記録を照合した。配布物5件の SHA-256 は [checksums.txt](https://github.com/HiroyukiFuruno/KatanA/releases/download/v0.22.51/checksums.txt) と一致し、一覧を含む6ファイルについて GitHub の来歴証明を検証した。
+
+[Homebrew の配布定義](https://github.com/HiroyukiFuruno/homebrew-katana/tree/a510b0b16f3213621fb94b8b01365b443a2a842a) は通常版と版指定版の Cask、Formula 全4件で版、URL、SHA-256 が一致した。Formula 2件は brew style で指摘なし。Ubuntu 26.04.1 x86_64 で実配布の変換ワーカーを引数なしで起動し、診断と終了コード64を確認した。WinGet の任意同期では参照の作成を拒否されたため、[#456](https://github.com/HiroyukiFuruno/KatanA/issues/456) で追跡する。
