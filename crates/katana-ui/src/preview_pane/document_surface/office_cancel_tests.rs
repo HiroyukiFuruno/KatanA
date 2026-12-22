@@ -74,9 +74,39 @@ fn cancel_after_spawn(
 
 #[test]
 fn cancelling_pptx_during_open_reaps_worker_and_allows_reopen() {
+    const CHILD: &str = "KATANA_PPTX_CANCEL_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return check_cancellation_and_reopen();
+    }
+    /* WHY: 並列の別テストが起動した Office ワーカーに反応すると、
+    対象の変換が始まる前に取り消してしまう。専用の親 PID から観測する。 */
     let _guard = crate::test_render_env::RenderEnvLock::lock();
+    let test = format!(
+        "{}::cancelling_pptx_during_open_reaps_worker_and_allows_reopen",
+        module_path!()
+            .strip_prefix("katana_ui::")
+            .expect("test module")
+    );
+    let executable = std::env::current_exe().expect("test executable");
+    let output = katana_core::system::ProcessService::create_command(
+        executable.to_str().expect("UTF-8 executable"),
+    )
+    .args(["--exact", &test, "--nocapture"])
+    .env(CHILD, "1")
+    .output()
+    .expect("isolated PPTX cancellation");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "stdout={stdout} stderr={stderr}");
+    assert!(stdout.contains("running 1 test"));
+    assert!(stderr.contains("ISSUE386_OPEN_CANCEL worker_reaped=true"));
+    eprint!("{stderr}");
+}
+
+fn check_cancellation_and_reopen() {
     let mut system = System::new().expect("process inspection");
     let baseline = workers(&mut system);
+    assert!(baseline.is_empty());
     let mut source = presentation();
     let cancellation = DocumentWorkerCancellation::default();
     let finished = AtomicBool::new(false);
@@ -95,13 +125,20 @@ fn cancelling_pptx_during_open_reaps_worker_and_allows_reopen() {
         assert!(result.expect("cancelled open").is_none());
         timing
     });
-    assert!(!workers(&mut system).contains(&pid));
+    verify_closed(&mut system, pid, started);
+    assert_reopens();
+}
+
+fn verify_closed(system: &mut System, pid: Pid, started: Instant) {
+    assert!(
+        workers(system).is_empty(),
+        "remaining Office child after cancelling {pid}"
+    );
     assert!(started.elapsed() < CLOSE_LIMIT);
     eprintln!(
         "ISSUE386_OPEN_CANCEL worker_reaped=true elapsed_ms={}",
         started.elapsed().as_millis()
     );
-    assert_reopens();
 }
 
 fn assert_reopens() {
