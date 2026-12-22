@@ -15,6 +15,7 @@ RESULT_FILE="${ARTIFACTS_DIR}/external-registry-sync.json"
 TARGET_RESULTS=()
 FAILURE_COUNT=0
 WINGET_FAILURE=0
+WINGET_FORK=not_checked
 
 record_target() {
     local name=$1
@@ -96,34 +97,23 @@ if [[ -z "${WINGET_GH_TOKEN:-}" ]]; then
 elif [[ ! -f "${ARTIFACTS_DIR}/KatanA-windows-x86_64.msi" ]]; then
     record_target winget skipped msi_artifact_missing
 else
+    source "$(dirname "${BASH_SOURCE[0]}")/sync-winget.sh"
     if ! command -v komac >/dev/null 2>&1; then
         brew install komac >/dev/null 2>&1 || true
     fi
 
     if ! command -v komac >/dev/null 2>&1; then
         record_target winget failed komac_unavailable
-    elif komac list "$PACKAGE_ID" --token "$WINGET_GH_TOKEN" >/dev/null 2>&1; then
-        if update_output=$(komac update "$PACKAGE_ID" \
-            --version "$VERSION" \
-            --urls "$MSI_URL" \
-            --release-notes-url "https://github.com/HiroyukiFuruno/KatanA/releases/tag/${TAG}" \
-            --submit \
-            --token "$WINGET_GH_TOKEN" 2>&1); then
-            record_target winget success submission_completed
-        elif [[ "$update_output" == *'does not have the correct permissions to execute `CreateRef`'* ]]; then
-            record_target winget failed create_ref_permission_denied
-        else
-            record_target winget failed update_failed
-        fi
-        unset update_output
     else
-        record_target winget failed package_lookup_failed
+        submit_winget
     fi
 fi
 
+export WINGET_FORK="${WINGET_FORK:-not_checked}"
 python3 - "$RESULT_FILE" "$VERSION" "$TAG" "${TARGET_RESULTS[@]}" <<'PY'
 import json
 import pathlib
+import os
 import sys
 
 result_path = pathlib.Path(sys.argv[1])
@@ -132,6 +122,8 @@ targets = []
 for value in sys.argv[4:]:
     name, status, reason, helper_exit, http_status = value.split("\t", 4)
     target = {"name": name, "status": status, "reason": reason}
+    if name == "winget":
+        target["fork_status"] = os.environ["WINGET_FORK"]
     if helper_exit:
         target["updater_exit_code"] = int(helper_exit)
         target["http_status"] = int(http_status) if http_status else None
@@ -156,6 +148,7 @@ PY
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     python3 - "$GITHUB_STEP_SUMMARY" "${TARGET_RESULTS[@]}" <<'PY'
 import pathlib
+import os
 import sys
 
 summary_path = pathlib.Path(sys.argv[1])
@@ -171,6 +164,8 @@ with summary_path.open("a", encoding="utf-8") as summary:
                 "[Komac issue #1142](https://github.com/russellbanks/Komac/issues/1142)"
             )
         summary.write(f"| {name} | {status} | {detail} |\n")
+    if os.environ["WINGET_FORK"] != "not_checked":
+        summary.write("\nWinGet fork status: " + os.environ["WINGET_FORK"] + "\n")
 PY
 fi
 

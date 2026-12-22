@@ -1,113 +1,37 @@
-"""Contract tests for optional external registry synchronization orchestration."""
+"""外部同期の単体契約。"""
 
 import json
-import os
-import shlex
-from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import unittest
 
-
-SCRIPT = Path(__file__).with_name("sync-external.sh")
-SECRET = "fixture-secret-must-not-be-logged"
+from registry_sync_fixture import RegistrySyncFixture, SECRET
 
 
-class SyncExternalTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
-        self.artifacts = self.root / "artifacts"
-        self.artifacts.mkdir()
-        self.project = self.root / "project"
-        (self.project / "scripts/release").mkdir(parents=True)
-        self.script = self.project / "scripts/release/sync-external.sh"
-        self.script.write_bytes(SCRIPT.read_bytes())
-        self.bin = self.root / "bin"
-        self.bin.mkdir()
-        self.summary = self.root / "step-summary.md"
-        self.command_log = self.root / "komac-calls.jsonl"
-        self._write_command("shasum", "#!/bin/sh\nprintf '%064d  %s\\n' 0  \"$3\"\n")
-        self._write_command(
-            "komac",
-            "#!/usr/bin/env python3\n"
-            "import json, os, pathlib, sys\n"
-            "args = sys.argv[1:]\n"
-            "safe_args = [arg for arg in args if arg != os.environ.get('WINGET_GH_TOKEN')]\n"
-            "with pathlib.Path(os.environ['KOMAC_LOG']).open('a') as output:\n"
-            " output.write(json.dumps(safe_args) + '\\n')\n"
-            "mode = os.environ.get('KOMAC_MODE', 'success')\n"
-            "if args[0] == 'list' and mode == 'lookup-failure':\n"
-            " print('simulated lookup failure', file=sys.stderr)\n"
-            " sys.exit(17)\n"
-            "if args[0] == 'update' and mode == 'create-ref-failure':\n"
-            " print(os.environ.get('WINGET_GH_TOKEN'), file=sys.stderr)\n"
-            " print('HiroyukiFuruno does not have the correct permissions to execute `CreateRef`', file=sys.stderr)\n"
-            " sys.exit(1)\n",
-        )
-        self._write_command(
-            "update-homebrew.sh",
-            "#!/bin/sh\nexit \"${HOMEBREW_HELPER_STATUS:-0}\"\n",
-            in_project=True,
-        )
-        self._write_command(
-            "update-linuxbrew.sh",
-            "#!/bin/sh\nexit \"${LINUXBREW_HELPER_STATUS:-0}\"\n",
-            in_project=True,
-        )
-        self._write_command("brew", "#!/bin/sh\nexit 0\n")
-        for name in ("KatanA-Desktop-1.dmg", "KatanA-linux-x86_64.tar.gz", "KatanA-windows-x86_64.msi"):
-            (self.artifacts / name).write_bytes(b"test artifact")
+class SyncExternalTests(RegistrySyncFixture):
+    def test_existing_or_uncertain_version_never_submits(self):
+        for mode, status, reason in (
+            ("published", "skipped", "already_published"),
+            ("pending", "skipped", "submission_pending"),
+            ("partial", "failed", "submission_state_unknown"),
+            ("unavailable", "failed", "submission_state_unknown"),
+        ):
+            with self.subTest(mode=mode):
+                self.command_log.write_text("")
+                result = self._run(komac_mode=mode)
+                self.assertEqual(result.returncode, 0)
+                target = self._targets(self._result())["winget"]
+                self.assertEqual((target["status"], target["reason"]), (status, reason))
+                self.assertEqual([json.loads(row)[0] for row in self.command_log.read_text().splitlines()], ["list"])
+                self._assert_secret_not_logged(result.stdout + result.stderr)
 
-    def _write_command(self, name: str, content: str, *, in_project: bool = False) -> None:
-        path = (self.project / "scripts/release" / name) if in_project else (self.bin / name)
-        path.write_text(content, encoding="utf-8")
-        path.chmod(0o700)
-
-    def _run(
-        self,
-        *,
-        configured: bool = True,
-        komac_mode: str = "success",
-        homebrew_status: str = "0",
-        komac_available: bool = True,
-    ) -> subprocess.CompletedProcess[bytes]:
-        environment = os.environ.copy()
-        environment.update(
-            {
-                "PATH": str(self.bin) + os.pathsep + environment.get("PATH", ""),
-                "GITHUB_STEP_SUMMARY": str(self.summary),
-                "KOMAC_LOG": str(self.command_log),
-                "KOMAC_MODE": komac_mode,
-                "HOMEBREW_HELPER_STATUS": homebrew_status,
-            }
-        )
-        if configured:
-            environment["HOMEBREW_KATANA_GIT_TOKEN"] = SECRET
-            environment["WINGET_GH_TOKEN"] = SECRET
-        else:
-            environment.pop("HOMEBREW_KATANA_GIT_TOKEN", None)
-            environment.pop("WINGET_GH_TOKEN", None)
-        if not komac_available:
-            (self.bin / "komac").unlink()
-            self._write_command("python3", "#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
-            environment["PATH"] = os.pathsep.join((str(self.bin), "/usr/bin", "/bin"))
-        return subprocess.run(
-            ["bash", str(self.script), "0.22.43", "v0.22.43", str(self.artifacts)],
-            cwd=self.project,
-            env=environment,
-            capture_output=True,
-            check=False,
-        )
-
-    def _result(self) -> dict[str, object]:
-        return json.loads((self.artifacts / "external-registry-sync.json").read_text(encoding="utf-8"))
-
-    @staticmethod
-    def _targets(result: dict[str, object]) -> dict[str, dict[str, str]]:
-        return {target["name"]: target for target in result["targets"]}
+    def test_fork_state_does_not_imply_a_permission_failure(self):
+        for mode, expected in (("behind", "behind"), ("success", "synchronized"), ("unknown-fork", "unknown")):
+            with self.subTest(mode=mode):
+                result = self._run(komac_mode=mode)
+                self.assertEqual(result.returncode, 0)
+                target = self._targets(self._result())["winget"]
+                self.assertEqual(target["fork_status"], expected)
+                self.assertEqual(target["reason"], "submission_completed")
+                self._assert_secret_not_logged(result.stdout + result.stderr)
 
     def test_unconfigured_targets_are_recorded_as_skipped(self) -> None:
         result = self._run(configured=False)
@@ -181,6 +105,7 @@ class SyncExternalTests(unittest.TestCase):
         targets = self._targets(self._result())
         self.assertEqual(targets["winget"]["status"], "failed")
         self.assertEqual(targets["winget"]["reason"], "create_ref_permission_denied")
+        self.assertEqual(targets["winget"]["fork_status"], "behind")
         self.assertIn("/issues/1142", targets["winget"]["guidance"])
         summary = self.summary.read_text()
         self.assertIn("| winget | failed | Check WinGet fork synchronization and credential access", summary)
