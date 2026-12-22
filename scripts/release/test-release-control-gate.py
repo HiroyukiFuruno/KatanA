@@ -63,7 +63,7 @@ class ReleaseControlGateTests(unittest.TestCase):
         self.write("CHANGELOG.md", "# Changelog\n\n## [1.2.3]\n\n## [1.2.2]\n")
         release = self.root / "scripts/release"
         release.mkdir(parents=True)
-        for source in (CHECKER, CLASSIFIER, BRANCH_VERSION, MODE_SELECTOR, VERSION_GUARD):
+        for source in (CHECKER, ROOT / "resolve-readiness-target.sh", CLASSIFIER, BRANCH_VERSION, MODE_SELECTOR, VERSION_GUARD):
             shutil.copy2(source, release / source.name)
         self.write("scripts/release/preflight.sh", "#!/usr/bin/env bash\nexit 0\n")
         (self.root / "scripts/release/preflight.sh").chmod(0o755)

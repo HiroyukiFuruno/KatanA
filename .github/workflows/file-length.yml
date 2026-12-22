@@ -20,6 +20,8 @@ jobs:
             fi
           fi
           python3 scripts/check_file_length.py "$BASE"
+          python3 -B scripts/check_file_length.py --all
+          python3 -B scripts/ci/test_file_lengths.py
           python3 -B scripts/ci/test_external_library_lines.py
           dir=$(mktemp -d)
           script="$PWD/scripts/check_file_length.py"

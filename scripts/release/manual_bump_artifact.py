@@ -51,8 +51,9 @@ def download_artifact(artifact: dict) -> bytes:
                           check=True, capture_output=True, timeout=60).stdout
 
 
-def manual_steps_succeeded(jobs: list) -> None:
-    matches = [job for job in jobs if job.get("name") == "Preflight Check"]
+def manual_steps_succeeded(jobs: list, *, reviewed=False) -> None:
+    name = "Generate reviewed version" if reviewed else "Preflight Check"
+    matches = [job for job in jobs if job.get("name") == name]
     if len(matches) != 1 or not isinstance(matches[0].get("steps"), list):
         raise ValueError("manual transition preflight steps are missing")
     steps = matches[0]["steps"]
@@ -62,16 +63,19 @@ def manual_steps_succeeded(jobs: list) -> None:
             raise ValueError(f"manual transition step did not succeed: {name}")
 
 
-def validate_commit_metadata(records: list, commits: list[str], trigger: str) -> None:
+def validate_commit_metadata(records: list, commits: list[str], trigger: str, *, reviewed=False) -> None:
     if len(records) != len(commits):
         raise ValueError("manual bump commit metadata is incomplete")
+    if reviewed and len(commits) != 2:
+        raise ValueError("reviewed bump requires generated and merged commits")
     parent = trigger
     for record, commit in zip(records, commits):
+        parents = [trigger, parent] if reviewed and commit == commits[-1] else [parent]
         if (not isinstance(record, dict) or record.get("sha") != commit
                 or not isinstance(record.get("parents"), list)
-                or len(record["parents"]) != 1
+                or len(record["parents"]) != len(parents)
                 or not isinstance(record["parents"][0], dict)
-                or [item.get("sha") for item in record["parents"] if isinstance(item, dict)] != [parent]
+                or [item.get("sha") for item in record["parents"] if isinstance(item, dict)] != parents
                 or not isinstance(record.get("commit"), dict)
                 or not isinstance(record["commit"].get("verification"), dict)
                 or record["commit"]["verification"].get("verified") is not True):

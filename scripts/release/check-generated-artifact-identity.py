@@ -37,7 +37,8 @@ def main() -> int:
             builder = module("_generated_identity_source", "record-generated-artifact-identity.py")
             source = builder.source_identity(root)
             verify(root, args.assets, args.build_manifests, validate_version(args.version),
-                   source["source_commit"], os.environ.get("GITHUB_RUN_ID", ""), os.environ.get("GITHUB_RUN_ATTEMPT", ""))
+                   source["source_commit"], os.environ.get("GITHUB_RUN_ID", ""), os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+                   phase="prepublish")
         else:
             from future_publication_identity import collect
             require(args.work is not None and args.assets is None and args.build_manifests is None,

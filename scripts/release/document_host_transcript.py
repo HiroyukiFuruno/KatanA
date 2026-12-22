@@ -3,174 +3,18 @@
 from __future__ import annotations
 
 import re
-
 from document_fidelity_divergence import verify_pptx_first_frame_disposition
-from document_host_io import fields, integer, moment, number, require, sha
-
-HOST = {"previews", "html_surfaces", "document_surfaces", "frames", "textures", "cache_entries"}
-KDV = {"live_document_sessions", "live_spreadsheet_workers", "live_worker_workspaces",
-       "retained_artifact_bytes", "cached_page_count", "cached_page_bytes",
-       "cached_spreadsheet_cell_count", "cached_spreadsheet_cell_bytes"}
-SAMPLE = {"receipt_seq", "receipt_sha256", "stable", "observed_at", "finished_at", "pid",
-          "start_identity", "rss_bytes", "physical_footprint_bytes", "host", "kdv", "workers",
-          "main_cpu_percent", "kernel_observed_at", "children"}
-CHILD = {"pid", "ppid", "start_identity", "role", "member", "executable_sha256", "executable_path_sha256",
-         "rss_bytes", "physical_footprint_bytes", "cpu_percent", "observed_at"}
-CASE = {"cycle", "kind", "format", "input_sha256", "uri_sha256", "generation", "adapter_instance_id", "open_seq", "close_seq",
-        "open_started_at", "ready_at", "ready_ms", "close_started_at", "closed_at", "close_ms",
-        "open_receipt_sha256", "close_receipt_sha256", "selected_sample", "first_frame_disposition", "render_observation"}
-TRANSCRIPT = {"schema", "provenance", "run_id", "target", "pid", "start_identity", "main_sha256",
-              "sidecar_sha256", "input_sha256", "html_sha256", "cold_observed_at", "cold_sample",
-              "samples", "cases", "operations", "quit_started_at", "exit_observed_at", "exit_code",
-              "raw_artifacts", "settings", "producer_sha256"}
-TRANSCRIPT.add("post_exit_processes")
-TRANSCRIPT.add("heartbeat_observations")
-TRANSCRIPT.add("launch")
-SETTINGS = {"debug", "readonly_recorder", "malloc_inspector", "vmmap_inspector", "heap_inspector",
-            "isolation", "clean_machine", "protections_disabled", "personal_profile_changed",
-            "terms_scope"}
-
-
-def resources(value: dict, *, idle: bool) -> None:
-    for label, expected in (("host", HOST), ("kdv", KDV)):
-        counts = fields(value[label], expected, label)
-        for key, count in counts.items():
-            integer(count, f"{label}.{key}")
-            require(not idle or count == 0, f"resources not released: {label}.{key}")
-    integer(value["workers"], "workers")
-    require(not idle or value["workers"] == 0, "document worker retained")
-    require(not idle or value["children"] == [], "OS-owned child remains after close")
-
-
-def settings(value: object) -> None:
-    record = fields(value, SETTINGS, "settings")
-    require(type(record["debug"]) is bool, "DEBUG must record its actual boolean value")
-    require(record["readonly_recorder"] is True, "readonly recorder required")
-    require(all(record[key] is False for key in ("malloc_inspector", "vmmap_inspector", "heap_inspector",
-                                                "protections_disabled", "personal_profile_changed")),
-            "inspector/protection/profile configuration differs from approved QA")
-    require(record["isolation"] == "isolated_profile", "isolated profile required")
-    require(record["clean_machine"] in (False, None), "isolated profile is not a clean machine")
-    require(record["terms_scope"] == "this_isolated_run_only", "Terms approval cannot be copied")
-
-
-def loaded_source(value: object) -> dict:
-    record = fields(value, {"preview_input_fnv1a64", "last_imported_disk_fnv1a64", "document_revision", "saved_revision",
-                            "dirty", "is_reference"}, "actual loaded source")
-    for key in ("preview_input_fnv1a64", "last_imported_disk_fnv1a64"):
-        require(isinstance(record[key], str) and re.fullmatch(r"[0-9a-f]{16}", record[key]) is not None,
-                "loaded source must retain exact FNV64 labels, not a fabricated SHA")
-    integer(record["document_revision"], "document revision")
-    integer(record["saved_revision"], "saved revision")
-    require(type(record["dirty"]) is bool and record["is_reference"] is False, "actual editable source state required")
-    require(record["dirty"] == (record["document_revision"] != record["saved_revision"]), "dirty/revision state differs")
-    return record
-
-
-def rendered_input(value: object, fmt: str, input_sha: str) -> None:
-    if fmt == "html":
-        record = fields(value, {"kind", "loaded_source", "input_fnv1a64", "frame_generation", "viewport_width",
-                                "viewport_height", "content_height", "scroll_y"}, "actual opened HTML input/frame")
-        state = loaded_source(record["loaded_source"])
-        require(record["kind"] == "html" and state["dirty"] is False
-                and state["preview_input_fnv1a64"] == state["last_imported_disk_fnv1a64"] == record["input_fnv1a64"],
-                "opened HTML source differs from actual supplied input bytes")
-        integer(record["frame_generation"], "actual HTML frame generation", minimum=1)
-        for key in ("viewport_width", "viewport_height", "content_height"):
-            require(number(record[key], "actual HTML "+key) > 0, "HTML frame geometry missing")
-        number(record["scroll_y"], "actual HTML scroll")
-    else:
-        record = fields(value, {"kind", "source_revision", "idle", "frame"}, "actual opened Office input/frame")
-        require(record["kind"] == "office" and record["source_revision"] == "sha256:"+input_sha and record["idle"] is True,
-                "opened Office source revision differs from actual supplied input bytes")
-        frame = fields(record["frame"], {"format", "active_index", "item_count", "surface_kind"}, "actual opened Office frame")
-        require(frame["format"] == fmt and frame["surface_kind"] == ("Grid" if fmt == "xlsx" else "Page"), "opened Office frame kind differs")
-        require(integer(frame["active_index"], "actual opened index") < integer(frame["item_count"], "actual item count", minimum=1),
-                "opened Office frame index out of range")
-
-
-def operation(value: object, transcript: dict, used: set[tuple[str, int | None, int]]) -> None:
-    record = fields(value, {"name", "kind", "input_sha256", "pid", "run_id", "start_identity",
-                            "uri_sha256", "generation", "adapter_instance_id", "seq_before", "seq_after", "started_at",
-                            "completed_at", "before", "after", "raw_sha256"}, "operation")
-    for key in ("pid", "run_id", "start_identity"):
-        require(record[key] == transcript[key], f"operation {key} differs from run")
-    require(record["kind"] in {"html", "office"}, "invalid operation kind")
-    expected_input = transcript["html_sha256" if record["kind"] == "html" else "input_sha256"]
-    require(record["input_sha256"] == expected_input, "operation input differs from run")
-    uri = sha(record["uri_sha256"], "operation URI")
-    generation = integer(record["generation"], "operation generation", minimum=1)
-    adapter = record["adapter_instance_id"]
-    if record["kind"] == "html":
-        integer(adapter, "actual HTML adapter instance", minimum=1)
-    else:
-        require(adapter is None, "Office must not invent an HTML adapter identity")
-    require((uri, adapter, generation) in used, "operation is not bound to an opened generation")
-    before_seq = integer(record["seq_before"], "operation before seq", minimum=1)
-    after_seq = integer(record["seq_after"], "operation after seq", minimum=1)
-    require(after_seq > before_seq or (record["name"] == "single_item" and after_seq == before_seq),
-            "operation did not advance completed frame")
-    started = moment(record["started_at"], "operation started")
-    completed = moment(record["completed_at"], "operation completed")
-    require(started <= completed, "operation time reversed")
-    case = next((item for item in transcript["cases"] if item["uri_sha256"] == uri
-                 and item["generation"] == generation and item["adapter_instance_id"] == adapter), None)
-    require(case is not None and case["open_seq"] <= before_seq <= after_seq < case["close_seq"],
-            "operation sequence outside opened generation")
-    require(moment(case["ready_at"], "ready") <= started <= completed <= moment(case["close_started_at"], "close"),
-            "operation outside open document interval")
-    sha(record["raw_sha256"], "operation private raw digest")
-    before, after, name = record["before"], record["after"], record["name"]
-    require(isinstance(before, dict) and isinstance(after, dict), "operation observations required")
-    if name == "scroll" and record["kind"] == "html":
-        for item in (before, after):
-            fields(item, {"scroll_y", "frame_generation", "session", "saved_input_sha256", "loaded_source"}, name)
-            number(item["scroll_y"], "scroll y")
-            integer(item["frame_generation"], "scroll frame", minimum=1)
-            integer(item["session"], "scroll session", minimum=1)
-            require(item["saved_input_sha256"] == expected_input, "scroll changed source")
-            loaded_source(item["loaded_source"])
-        require(after["scroll_y"] > before["scroll_y"] and after["frame_generation"] > before["frame_generation"]
-                and after["session"] == before["session"] and after["loaded_source"] == before["loaded_source"],
-                "scroll did not reach a newer frame while preserving source")
-    elif name == "reload" and record["kind"] == "html":
-        # session/frame_sessionはKatanAのrenderer epochと実frame受理時epochを表し、上流IDではない。
-        for item in (before, after):
-            fields(item, {"session", "frame_session", "frame_generation", "saved_input_sha256", "loaded_source"}, name)
-            for key in ("session", "frame_session", "frame_generation"):
-                integer(item[key], key, minimum=1)
-            require(item["saved_input_sha256"] == expected_input, "reload changed source")
-            loaded_source(item["loaded_source"])
-        require(after["session"] > before["session"] and after["frame_session"] == after["session"]
-                and after["loaded_source"] == before["loaded_source"],
-                "reload reused the old renderer session/frame")
-    elif name == "dirty_source" and record["kind"] == "html":
-        for item in (before, after):
-            fields(item, {"loaded_source", "saved_input_sha256"}, name)
-            state = loaded_source(item["loaded_source"])
-            require(state["dirty"] is True and item["saved_input_sha256"] == expected_input,
-                    "dirty source state/saved input lost")
-        require(before == after, "unsaved source revision/content identity was discarded")
-    elif name in {"sheet", "page", "slide", "single_item"} and record["kind"] == "office":
-        for item in (before, after):
-            fields(item, {"source_revision", "idle", "frame", "reason"}, name)
-            require(item["source_revision"] == "sha256:"+expected_input and item["idle"] is True,
-                    "Office source/revision is not the actual idle input")
-            frame = fields(item["frame"], {"format", "active_index", "item_count", "surface_kind"}, "actual Office frame")
-            require(frame["format"] == case["format"] and frame["surface_kind"] == ("Grid" if case["format"] == "xlsx" else "Page"),
-                    "actual Office frame kind differs")
-            integer(frame["item_count"], "navigation count", minimum=1)
-            integer(frame["active_index"], "navigation index")
-            require(frame["active_index"] < frame["item_count"], "navigation index out of range")
-        require(before["frame"]["item_count"] == after["frame"]["item_count"], "Office item count changed")
-        if name == "single_item":
-            require(before == after and before["frame"]["item_count"] == 1 and before["frame"]["active_index"] == 0
-                    and before["reason"] == "single_item", "single-item reason cannot hide a multi-item navigation failure")
-        else:
-            require(before["frame"]["item_count"] > 1 and before["frame"]["active_index"] != after["frame"]["active_index"]
-                    and before["reason"] is None and after["reason"] is None, "document navigation not observed")
-    else:
-        require(False, "unknown operation cannot be deferred as upstream")
+from document_host_io import fields
+from document_host_io import integer
+from document_host_io import moment
+from document_host_io import number
+from document_host_io import require
+from document_host_io import sha
+from transcript_fields import (
+    CASE, CHILD, HOST, KDV, SAMPLE, SETTINGS, TRANSCRIPT, loaded_source, rendered_input,
+    resources, settings,
+)
+from transcript_operations import operation
 
 
 def verify(value: object, *, fixtures: dict[str, str], html_sha: str, provenance: dict,

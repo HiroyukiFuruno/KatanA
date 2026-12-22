@@ -24,28 +24,33 @@ def verify_checksums(assets: Path, version: str) -> None:
 
 
 def verify_records(root: Path, assets: Path, manifests: Path, version: str,
-                   source_commit: str, run_id: str, run_attempt: str) -> dict:
+                   source_commit: str, run_id: str, run_attempt: str, *, phase=None) -> dict:
     expected_run = run_identity(run_id, run_attempt)
     require(git_workspace_version(root, source_commit) == version,
             "publication version differs from committed Cargo.toml")
     source = git_source_identity(root, source_commit)
     verify_checksums(assets, version)
     require(manifests.is_dir() and not manifests.is_symlink(), "regular manifest directory required")
+    producers = {}
+    if phase in {"prepublish", "postpublication"}:
+        from retry_artifacts import retry_evidence
+        producers = retry_evidence(assets, manifests, version, run_id, run_attempt, published=phase == "postpublication")
     records, targets = {}, {}
     for platform in assets_for(version):
         directory = manifests / f"artifacts-identity-{platform}"
         require(not directory.is_symlink(), "manifest directory cannot be symlinked")
         record = decode(read(directory / "identity.json"))
         platform_targets, identity = verify_build_record(platform, record, assets, version)
-        require(identity == expected_run, "manifest reused from a different workflow run/attempt")
+        producer = (run_id, str(producers[platform]["attempt"])) if producers else expected_run
+        require(identity == producer, "manifest reused from a different workflow run/attempt")
         require(record["provenance"] == source, "manifest provenance differs from exact committed source")
         records[platform] = record
         targets.update(platform_targets)
-    return {"manifests": records, "targets": targets, "provenance": source}
+    return {"manifests": records, "targets": targets, "provenance": source, "producers": producers}
 
 
 def verify(root: Path, assets: Path, manifests: Path, version: str,
-           source_commit: str, run_id: str, run_attempt: str) -> dict:
-    result = verify_records(root, assets, manifests, version, source_commit, run_id, run_attempt)
+           source_commit: str, run_id: str, run_attempt: str, *, phase=None) -> dict:
+    result = verify_records(root, assets, manifests, version, source_commit, run_id, run_attempt, phase=phase)
     verify_payloads(assets, result["targets"], version)
     return result

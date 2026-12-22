@@ -102,7 +102,7 @@ assert_contains "$WORKFLOW" "runner: macos-15"
 assert_contains "$WORKFLOW" "runner: macos-15-intel"
 assert_contains "$WORKFLOW" "mode: macos-arm64"
 assert_contains "$WORKFLOW" "mode: macos-x86_64"
-assert_contains "$WORKFLOW" "needs: [preflight, build_macos, smoke_macos, build_linux, build_windows]"
+assert_contains "$WORKFLOW" "needs: [preflight, source_ci, build_macos, smoke_macos, build_linux, build_windows]"
 assert_contains "$WORKFLOW" "needs.build_macos.result == 'success' && needs.smoke_macos.result == 'success' && needs.build_linux.result == 'success' && needs.build_windows.result == 'success'"
 assert_contains "$WORKFLOW" '"$GITHUB_WORKSPACE/scripts/release/smoke-launch-packaged-app.sh" linux-x86_64'
 assert_build_linux_contains 'libxkbcommon-x11-0'

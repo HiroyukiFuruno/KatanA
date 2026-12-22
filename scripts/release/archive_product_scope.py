@@ -1,0 +1,103 @@
+"""公開記録のみを移したとき、タグ・検査履歴・配布物と全変更内容を照合する。"""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import subprocess
+
+from archive_51 import git, verify_scope, SPEC
+from ci_run_receipt import make_receipt
+from document_host_io import decode, read, require
+from future_publication_download import api, selected_assets
+from generated_asset_identity import file_digest, manifest_metadata
+from publication_receipts import canonical_identity
+from postpublication_source_binding import REPOSITORY
+from published_git_source import verify_git_provenance
+
+TAG = "v0.22.52"
+CHANGE = "v0-22-52-release-backlog"
+NEW_SPEC = Path("openspec/specs/release-verification/spec.md")
+TITLE = "# release-verification Specification\n\n## Purpose\n\n公開元と配布物の対応、任意の配布先への登録を検証する。\n\n## Requirements\n\n"
+
+
+def verified_specs(original, modified, added):
+    section = "### Requirement: 公開依存と品質基準"
+    start = original.index(section)
+    end = original.index("\n### Requirement: ", start)
+    require(modified.startswith("## MODIFIED Requirements\n\n" + section), "unexpected modified spec")
+    require(added.startswith("## ADDED Requirements\n\n### Requirement: "), "unexpected new spec")
+    replace = modified.split("\n\n", 1)[1].strip()
+    return original[:start] + replace + "\n" + original[end:], TITLE + added.split("\n\n", 1)[1].strip() + "\n"
+
+
+def verify_records(source):
+    tasks = verify_scope(source, CHANGE)
+    old = git("show", f"{source}:openspec/changes/{CHANGE}/tasks.md")
+    require(old.replace(b"- [ ] 4.", b"- [x] 4.") == tasks.read_bytes()
+            and b"[ ]" not in tasks.read_bytes(), "unexpected task changes")
+    records = tasks.parent
+    specs = verified_specs(git("show", f"{source}:{SPEC}").decode(),
+                           (records / SPEC.relative_to("openspec")).read_text(),
+                           (records / NEW_SPEC.relative_to("openspec")).read_text())
+    require(specs == (SPEC.read_text(), NEW_SPEC.read_text()), "formal requirements differ")
+    for path in [SPEC, NEW_SPEC, *[p for p in tasks.parent.rglob("*") if p.is_file()]]:
+        require(git("ls-tree", "HEAD", "--", str(path)).startswith(b"100644 blob "), "invalid file mode")
+
+
+def source_ci(source):
+    command = ["gh", "run", "list", "--workflow", "test-and-build.yml", "--commit", source,
+               "--json", "headSha,event,databaseId,createdAt", "--limit", "50"]
+    rows = decode(subprocess.check_output(command, timeout=60))
+    latest = max((r for r in rows if r["event"] in {"push", "workflow_dispatch"} and r["headSha"] == source),
+                 key=lambda r: (r["createdAt"], r["databaseId"]))
+    run_id = latest["databaseId"]
+    url = f"repos/{REPOSITORY}/actions/runs/{run_id}"
+    before = api(url)
+    jobs = decode(subprocess.check_output(["gh", "api", "--paginate", "--slurp",
+                                          f"{url}/jobs?filter=all&per_page=100"], timeout=60))
+    tree = git("rev-parse", f"{source}^{{tree}}").decode().strip()
+    return make_receipt(before, jobs, api(url), source, run_id, REPOSITORY, tree)
+
+
+def validate_assets(receipt, release):
+    require(receipt["version"] == TAG and receipt["release_id"] == release["id"], "release mismatch")
+    assets = selected_assets(release, TAG)
+    require(assets.keys() == receipt["assets"].keys(), "published asset set differs")
+    for name, item in assets.items():
+        record = receipt["assets"][name]
+        require(item["id"] == record["asset_id"] and item["size"] == record["size"]
+                and item["digest"] == "sha256:" + record["sha256"], "published asset changed")
+
+
+def published_source(source, directory):
+    root = Path.cwd()
+    receipt = canonical_identity(root, source, directory)
+    require(receipt["controller_commit"] == source, "different publication controller")
+    verify_git_provenance(root, receipt["provenance"], source)
+    validate_assets(receipt, api(f"repos/{REPOSITORY}/releases/tags/{TAG}"))
+    for platform in ("windows", "macos", "linux"):
+        path = directory / f"manifests/artifacts-identity-{platform}/identity.json"
+        require(file_digest(path) == receipt["build_manifests"][platform]["sha256"], "manifest changed")
+        manifest = decode(read(path))
+        manifest_metadata(platform, manifest, TAG)
+        require(manifest["provenance"] == receipt["provenance"]
+                and manifest["github_run_id"] == receipt["github_run_id"], "different build")
+    return receipt["provenance"]["source_tree_sha256"]
+
+
+def main():
+    source = api(f"repos/{REPOSITORY}/commits/{TAG}")["sha"]
+    require(source == os.environ["BASE_SHA"] == git("rev-parse", f"refs/tags/{TAG}^{{commit}}").decode().strip(),
+            "archive is not based on the current release tag")
+    require(not git("status", "--porcelain", "--untracked-files=all"), "dirty archive checkout")
+    verify_records(source)
+    with TemporaryDirectory() as directory:
+        digest = published_source(source, Path(directory))
+    ci = source_ci(source)
+    require(api(f"repos/{REPOSITORY}/commits/{TAG}")["sha"] == source, "tag moved")
+    print(f"OpenSpec archive only. Source {source} digest {digest} CI {ci['run_id']}/{ci['run_attempt']}")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print("verified=true", file=output)
+
+
+if __name__ == "__main__":
+    main()

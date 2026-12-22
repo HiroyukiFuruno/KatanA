@@ -1,4 +1,4 @@
-"""変更した実装だけを対象に、改行なしの最終行を含めて物理行数を数える。"""
+"""指定した Git 上の版または作業ツリーから、改行なしの最終行を含めて物理行数を数える。"""
 from pathlib import Path
 from hashlib import sha256
 import json
@@ -9,7 +9,8 @@ import sys
 LIMIT = 200
 EXTENSIONS = set("""
 .rs .py .rb .sh .bash .zsh .ps1 .js .ts .tsx .jsx .mjs .mts .cjs .astro .css .html
-.inc .h .mm .cc .cpp .c .m .hpp .swift .just .tf
+.inc .h .mm .cc .cpp .c .m .hpp .swift .just .tf .wgsl .wxs .wxi .dockerfile
+.fish .cmd .bat .psm1 .go .lua .cts .vue .svelte .java .kt .kts .cxx .cs .sql
 """.split())
 
 
@@ -38,12 +39,19 @@ def approved_library(name, data):
     return pinned.get(name) == sha256(data).hexdigest()
 
 
+def implementation(path):
+    name = path.name.lower()
+    return (path.suffix.lower() in EXTENSIONS
+            or path.parts[0] == ".githooks"
+            or name in {"justfile", "makefile", "dockerfile", "openspec"}
+            or name.startswith(("dockerfile.", "makefile.")))
+
+
 def check(base):
     failures = []
     for name in os.fsdecode(paths(base)).split("\0"):
         path = Path(name)
-        if not (path.suffix.lower() in EXTENSIONS or name.startswith(".githooks/")
-                or path.name in {"Justfile", "Makefile", "Dockerfile", "openspec"}):
+        if not name or not implementation(path):
             continue
         if base in {"--worktree", "--all"}:
             if path.is_symlink() or not path.is_file():

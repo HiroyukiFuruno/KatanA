@@ -11,7 +11,14 @@ from pathlib import Path
 
 
 V51 = ("0.22.51", "v0-22-51-dependency-refresh")
+V52 = ("0.22.52", "v0-22-52-release-backlog")
 PHASE_ALLOWLISTS = {
+    V52: {
+        "strict": set(),
+        "pr-bootstrap": {"4.1", "4.2", "4.3", "4.4"},
+        "release-artifact-pending": {"4.1", "4.2", "4.3", "4.4"},
+        "post-release-evidence": set(),
+    },
     V51: {
         "strict": set(),
         # WHY: 実行中の push と後続の審査・公開の成否を先に記録しない。
@@ -87,9 +94,11 @@ PHASE_ALLOWLISTS = {
 }
 
 
-def validate_refresh(tasks: Path, parser: argparse.ArgumentParser) -> None:
+def validate_refresh(tasks: Path, parser: argparse.ArgumentParser, binding=V51) -> None:
     required = {"1.1", "1.2", "1.3", "2.1", "2.2", "2.3", "2.4", "2.5", "3.1"}
     required.update(f"4.{index}" for index in range(1, 12))
+    if binding == V52:
+        required = {"1.1", "1.2", "3.1"} | {f"2.{i}" for i in range(1, 10)} | {f"4.{i}" for i in range(1, 5)}
     seen = set()
     for line in tasks.read_text(encoding="utf-8").splitlines():
         match = re.match(r"^\s*-\s*\[([^\]])\]\s+(?:(\d+\.\d+)\b)?", line)
@@ -127,15 +136,15 @@ def main() -> int:
     if tasks_path.resolve() != expected_tasks.resolve():
         parser.error("phase exceptions are restricted to the canonical tasks.md path")
 
-    if binding == V51:
+    if binding in (V51, V52):
         if args.mode == "post-release-evidence" and not expected_tasks.exists():
             from archive_51 import published_tasks
 
-            tasks_path = published_tasks()
+            tasks_path = published_tasks(*binding)
             args.mode = "strict"
         elif tasks_path.is_symlink() or expected_tasks.resolve() != expected_tasks:
             parser.error("canonical task location must not use symlinks")
-        validate_refresh(tasks_path, parser)
+        validate_refresh(tasks_path, parser, binding)
     if binding == ("0.22.47", "v0-22-47-katana-contained-fixes"):
         for line in tasks_path.read_text(encoding="utf-8").splitlines():
             if (re.match(r"^\s*-\s*\[([^xX/])\]\s+", line)

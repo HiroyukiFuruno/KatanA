@@ -46,7 +46,8 @@ class PrePushInstallerInterruptTests(unittest.TestCase):
                 shutil.copy2(source, runtime / source.name)
         ci = self.root / "scripts/ci"
         ci.mkdir(parents=True)
-        shutil.copy2(HERE.parent / "ci/cargo_target_lease.py", ci / "cargo_target_lease.py")
+        for name in ("cargo_target_lease.py", "cargo_lease_paths.py", "cargo_process_group.py"):
+            shutil.copy2(HERE.parent / "ci" / name, ci / name)
 
     @staticmethod
     def clean_environment() -> dict[str, str]:

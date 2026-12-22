@@ -17,14 +17,19 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], timeout=30)
 
 
-def verify_scope(source: str) -> Path:
-    active = CHANGES / CHANGE
+def verify_scope(source: str, change=CHANGE) -> Path:
+    specs = {SPEC}
+    if change == "v0-22-52-release-backlog":
+        specs.add(Path("openspec/specs/release-verification/spec.md"))
+    elif change != CHANGE:
+        raise ValueError("unregistered release archive")
+    active = CHANGES / change
     archive = CHANGES / "archive"
-    candidates = list(archive.glob(f"*-{CHANGE}"))
+    candidates = list(archive.glob(f"*-{change}"))
     if active.exists() or active.is_symlink() or len(candidates) != 1:
         raise ValueError("expected exactly one archived change and no active copy")
     archived = candidates[0]
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}-" + CHANGE, archived.name):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}-" + change, archived.name):
         raise ValueError("invalid archive directory name")
     date.fromisoformat(archived.name[:10])
     paths = [Path(os.fsdecode(p)) for p in git(
@@ -33,13 +38,13 @@ def verify_scope(source: str) -> Path:
     originals = {path.relative_to(active) for path in paths}
     if Path("tasks.md") not in originals:
         raise ValueError("release tag lacks the original tasks")
-    expected = set(paths) | {archived / path for path in originals} | {SPEC}
+    expected = set(paths) | {archived / path for path in originals} | specs
     actual = {Path(os.fsdecode(p)) for p in git(
         "diff", "--name-only", "-z", "--no-renames", source, "HEAD"
     ).split(b"\0") if p}
     if actual != expected:
         raise ValueError("only the full archive and spec synchronization are permitted")
-    for path in [SPEC, *(archived / p for p in originals)]:
+    for path in [*specs, *(archived / p for p in originals)]:
         if path.resolve() != path.absolute() or not path.is_file():
             raise ValueError(f"invalid record path: {path}")
         if git("show", f"HEAD:{path}") != path.read_bytes():
@@ -50,11 +55,13 @@ def verify_scope(source: str) -> Path:
     return archived / "tasks.md"
 
 
-def published_tasks() -> Path:
+def published_tasks(version=VERSION, change=CHANGE) -> Path:
+    if (version, change) not in {(VERSION, CHANGE), ("0.22.52", "v0-22-52-release-backlog")}:
+        raise ValueError("unexpected archive and version")
     branch = os.environ.get("GITHUB_HEAD_REF") or git("branch", "--show-current").decode().strip()
-    if branch != BRANCH:
+    if branch != f"release/v{version}-public-release-evidence":
         raise ValueError("wrong release evidence branch")
-    tag = f"v{VERSION}"
+    tag = f"v{version}"
     source = subprocess.check_output(
         ["gh", "api", f"repos/HiroyukiFuruno/KatanA/commits/{tag}", "--jq", ".sha"],
         text=True, timeout=60,
@@ -64,4 +71,4 @@ def published_tasks() -> Path:
     if git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip() != source:
         raise ValueError("published tag differs from local tag")
     git("merge-base", "--is-ancestor", source, "HEAD")
-    return verify_scope(source)
+    return verify_scope(source, change)

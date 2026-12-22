@@ -32,6 +32,14 @@ elif [[ "$branch" == "release/v0.22.45-public-release-evidence" &&
       "$target_version" == "0.22.45" &&
       ( -z "$requested_mode" || "$requested_mode" == "pr-bootstrap" ) ]]; then
     printf '%s\n' 'post-release-evidence'
+elif [[ "$branch" == "release/v0.22.52-public-release-evidence" &&
+      "$target_version" == "0.22.52" &&
+      ( -z "$requested_mode" || "$requested_mode" == "pr-bootstrap" || "$requested_mode" == "post-release-evidence" ) ]]; then
+    if [[ -e openspec/changes/v0-22-52-release-backlog ]]; then
+        echo "v0.22.52 evidence requires the completed archive" >&2
+        exit 2
+    fi
+    printf '%s\n' 'post-release-evidence'
 elif [[ "$branch" == "release/v0.22.51-public-release-evidence" &&
       "$target_version" == "0.22.51" &&
       ( -z "$requested_mode" || "$requested_mode" == "pr-bootstrap" || "$requested_mode" == "post-release-evidence" ) ]]; then

@@ -12,6 +12,17 @@ def command(root, *args):
     return subprocess.run(args, cwd=root, check=True, capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
+def add_screen(root):
+    screen = root / "scripts/screenshot"
+    screen.mkdir(parents=True)
+    (screen / "src").mkdir()
+    (screen / "src/main.rs").write_text("fn main() {}\n")
+    (screen / "Cargo.toml").write_text(
+        '[package]\nname="screen"\nversion="0.1.0"\nedition="2024"\n'
+        '[dependencies]\nexample={path="../.."}\n')
+    command(screen, "cargo", "generate-lockfile", "--offline")
+
+
 class BumpHooksTest(unittest.TestCase):
     def test_missing_or_invalid_issue_fails_before_modifying_files(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -73,6 +84,7 @@ class BumpHooksTest(unittest.TestCase):
             plist.parent.mkdir(parents=True)
             plist.write_text('<key>CFBundleShortVersionString</key><string>v0.1.0</string>\n', encoding="utf-8")
             command(root, "cargo", "generate-lockfile", "--offline")
+            add_screen(root)
             command(root, "git", "init", "-q")
             command(root, "git", "config", "user.name", "Test")
             command(root, "git", "config", "user.email", "test@example.invalid")
@@ -99,6 +111,7 @@ class BumpHooksTest(unittest.TestCase):
             plist.parent.mkdir(parents=True)
             plist.write_text('<key>CFBundleShortVersionString</key><string>v0.1.0</string>\n', encoding="utf-8")
             command(root, "cargo", "generate-lockfile", "--offline")
+            add_screen(root)
             command(root, "git", "init", "-q")
             command(root, "git", "config", "user.name", "Test")
             command(root, "git", "config", "user.email", "test@example.invalid")

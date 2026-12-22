@@ -13,6 +13,7 @@ REPOSITORY = "HiroyukiFuruno/KatanA"
 WORKFLOW = ".github/workflows/build-and-release.yml"
 FILES = ("Cargo.toml", "Cargo.lock", "crates/katana-ui/Info.plist")
 SCHEMA = "katana-manual-bump-transition-v1"
+REVIEWED_SCHEMA = "katana-reviewed-manual-bump-v1"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 
@@ -78,10 +79,14 @@ def verify_transition(root: Path, record: dict, trigger: str, source: str, versi
     expected = {"schema": SCHEMA, "repository": REPOSITORY, "workflow": WORKFLOW,
                 "run_id": run_id, "run_attempt": run_attempt, "event": "workflow_dispatch",
                 "branch": "master", "trigger": trigger, "source": source, "version": version}
+    if isinstance(record, dict) and record.get("schema") == REVIEWED_SCHEMA:
+        expected["schema"] = REVIEWED_SCHEMA
     if (not isinstance(record, dict) or record != expected or type(run_id) is not int or run_id <= 0
             or type(run_attempt) is not int or run_attempt <= 0 or not COMMIT.fullmatch(trigger)
             or not COMMIT.fullmatch(source) or not VERSION.fullmatch(version) or trigger == source):
         raise ValueError("manual transition metadata does not match its actual run")
+    if record.get("schema") == REVIEWED_SCHEMA:
+        return verify_reviewed_bump(root, trigger, source, version)
     expected_blobs = expected_files(root, trigger, version)
     commits = git(root, "rev-list", "--reverse", "--ancestry-path", f"{trigger}..{source}").decode().splitlines()
     if not 1 <= len(commits) <= len(FILES) or commits[-1] != source:
@@ -105,6 +110,26 @@ def verify_transition(root: Path, record: dict, trigger: str, source: str, versi
     return commits
 
 
+def verify_reviewed_bump(root: Path, trigger: str, source: str, version: str) -> list[str]:
+    parents = git(root, "show", "-s", "--format=%P", source).decode().split()
+    if len(parents) != 2 or parents[0] != trigger:
+        raise ValueError("reviewed bump must merge directly into the triggering master")
+    generated = parents[1]
+    if git(root, "show", "-s", "--format=%P", generated).decode().strip() != trigger:
+        raise ValueError("generated version must be a single commit on the trigger")
+    if git(root, "diff", "--name-only", "-z", generated, source):
+        raise ValueError("merge changed the generated tree")
+    paths = git(root, "diff", "--name-only", "--no-renames", "-z", trigger, generated)
+    from reviewed_version_files import reviewed_files
+    required = reviewed_files(root, trigger, version)
+    if set(paths.decode().rstrip("\0").split("\0")) != set(required):
+        raise ValueError("generated commit must change exactly the version files")
+    for path, expected in required.items():
+        if blob(root, generated, path) != expected:
+            raise ValueError("invalid generated version bytes")
+    return [generated, source]
+
+
 def record_transition(root: Path, output: Path, version: str) -> bool:
     trigger = os.environ["GITHUB_SHA"]
     source = git(root, "rev-parse", "HEAD").decode().strip()
@@ -117,6 +142,8 @@ def record_transition(root: Path, output: Path, version: str) -> bool:
               "event": os.environ["GITHUB_EVENT_NAME"],
               "branch": os.environ["GITHUB_REF"].removeprefix("refs/heads/"),
               "trigger": trigger, "source": source, "version": version}
+    if len(git(root, "show", "-s", "--format=%P", source).split()) == 2:
+        record["schema"] = REVIEWED_SCHEMA
     if os.environ["GITHUB_REF"] != "refs/heads/master":
         raise ValueError("manual bump recording requires master")
     verify_transition(root, record, trigger, source, version, run_id, attempt)

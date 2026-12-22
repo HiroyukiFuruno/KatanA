@@ -25,11 +25,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
   actions: read
-  discussions: write
 
 on:
   pull_request:
@@ -83,26 +80,14 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  preflight:
-    name: Preflight Check
-    runs-on: macos-latest
+  reviewed_version:
+    name: Generate reviewed version
+    if: github.actor == 'HiroyukiFuruno' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && !inputs.reuse_existing_version
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
-    # WHY: #423 は既存バージョンのまま取り込むため、マージ起点の公開から除外する。
-    if: |
-      github.actor == 'HiroyukiFuruno' && (
-        github.event_name == 'workflow_dispatch' ||
-        github.event_name == 'push' ||
-        (github.event_name == 'pull_request' &&
-          github.event.pull_request.merged == true &&
-          startsWith(github.event.pull_request.head.ref, 'release/v') &&
-          github.event.pull_request.number != 423)
-      )
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      version_bare: ${{ steps.version.outputs.version_bare }}
-      commit_sha: ${{ steps.bump.outputs.commit_sha || github.sha }}
+      commit_sha: ${{ steps.bump.outputs.commit_sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,11 +109,84 @@ jobs:
             "$RELEASE_REF" \
             "$GITHUB_OUTPUT"
 
-      - name: Verify CI gate for version bump merge
-        if: github.event_name == 'pull_request'
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Bump version and push
+        id: bump
+        # WHY: A failed artifact publication must be replayable without mutating its merged source.
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.reuse_existing_version != 'true')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/release/verify-version-bump-ci.sh "${{ github.event.pull_request.merge_commit_sha }}"
+          BUMP_VERSION: ${{ steps.version.outputs.version_bare }}
+        run: |
+          ./scripts/release/bump-version.sh "$BUMP_VERSION"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Record manual bump transition
+        id: manual_bump_transition
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.reuse_existing_version != 'true'
+        env:
+          TRANSITION_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 -B scripts/release/manual_bump_transition.py --version "$TRANSITION_VERSION" --record "$RUNNER_TEMP/transition.json"
+
+      - name: Upload manual bump transition
+        if: steps.manual_bump_transition.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manual-bump-transition-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transition.json
+          if-no-files-found: error
+
+  preflight:
+    name: Preflight Check
+    needs: reviewed_version
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      actions: write
+    if: |
+      !cancelled() &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.reuse_existing_version && needs.reviewed_version.result == 'success') ||
+       ((github.event_name != 'workflow_dispatch' || inputs.reuse_existing_version) && needs.reviewed_version.result == 'skipped')) &&
+      github.actor == 'HiroyukiFuruno' && (
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push' ||
+        (github.event_name == 'pull_request' &&
+          github.event.pull_request.merged == true &&
+          startsWith(github.event.pull_request.head.ref, 'release/v') &&
+          !endsWith(github.event.pull_request.head.ref, '-manual-bump') &&
+          github.event.pull_request.number != 423)
+      )
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_bare: ${{ steps.version.outputs.version_bare }}
+      commit_sha: ${{ needs.reviewed_version.outputs.commit_sha || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.reviewed_version.outputs.commit_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          RELEASE_HEAD: ${{ github.event.pull_request.head.ref }}
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          ./scripts/release/get-version.sh \
+            "$EVENT_NAME" \
+            "$INPUT_VERSION" \
+            "$RELEASE_HEAD" \
+            "$RELEASE_REF" \
+            "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -157,25 +215,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-preflight-
 
-      - name: Bump version and push
-        id: bump
-        # WHY: A failed artifact publication must be replayable without mutating its merged source.
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.reuse_existing_version != 'true')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUMP_VERSION: ${{ steps.version.outputs.version_bare }}
-        run: |
-          ./scripts/release/bump-version.sh "$BUMP_VERSION"
-          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Record manual bump transition
-        id: manual_bump_transition
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.reuse_existing_version != 'true'
-        env:
-          TRANSITION_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          python3 -B scripts/release/manual_bump_transition.py --version "$TRANSITION_VERSION" --record "$RUNNER_TEMP/transition.json"
-
       - name: Verify manual release source CI
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -194,14 +233,6 @@ jobs:
         with:
           name: manual-source-ci-receipt
           path: ${{ runner.temp }}/manual-ci-receipt.json
-          if-no-files-found: error
-
-      - name: Upload manual bump transition
-        if: steps.manual_bump_transition.outputs.present == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: manual-bump-transition-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/transition.json
           if-no-files-found: error
 
       - name: Run release preflight logic
@@ -227,9 +258,36 @@ jobs:
           name: release-notes
           path: RELEASE_NOTES.md
 
+  source_ci:
+    name: Confirm merged source CI
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.commit_sha }}
+          fetch-depth: 0
+      - name: Verify CI gate for version bump merge
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/verify-version-bump-ci.sh "${{ github.event.pull_request.merge_commit_sha }}" --required "$RUNNER_TEMP/merged-ci.json"
+      - name: Preserve merged source CI receipt
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merged-source-ci-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/merged-ci.json
+          if-no-files-found: error
+
   build_macos:
     name: Build macOS
     needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: macos-latest
 
     steps:
@@ -312,6 +370,7 @@ jobs:
   smoke_macos:
     name: Smoke macOS (${{ matrix.arch }})
     needs: [preflight, build_macos]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build_macos.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -346,6 +405,7 @@ jobs:
   build_linux:
     name: Build Linux
     needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -424,6 +484,7 @@ jobs:
   build_windows:
     name: Build Windows
     needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: windows-latest
     outputs:
       startup_smoke_outcome: ${{ steps.windows_startup_smoke.outcome }}
@@ -769,18 +830,27 @@ jobs:
 
   publish:
     name: Publish Release
-    needs: [preflight, build_macos, smoke_macos, build_linux, build_windows]
-    if: always() && needs.preflight.result == 'success' && needs.build_macos.result == 'success' && needs.smoke_macos.result == 'success' && needs.build_linux.result == 'success' && needs.build_windows.result == 'success'
+    outputs:
+      published: ${{ steps.publication.outcome == 'success' }}
+    needs: [preflight, source_ci, build_macos, smoke_macos, build_linux, build_windows]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.source_ci.result == 'success' && needs.build_macos.result == 'success' && needs.smoke_macos.result == 'success' && needs.build_linux.result == 'success' && needs.build_windows.result == 'success'
     runs-on: macos-latest
     permissions:
       contents: write
       id-token: write
       attestations: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.preflight.outputs.commit_sha }}
           fetch-depth: 0
+      - name: Recheck the current source and CI before downloading candidates
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.commit_sha }}
+        run: scripts/release/verify-version-bump-ci.sh "$SOURCE_SHA" --required "$RUNNER_TEMP/publish-ci.json"
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - name: Normalize generated payload identity filenames
@@ -794,6 +864,7 @@ jobs:
         run: brew install sevenzip
       - name: Verify generated publication identities
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           python3 -B scripts/release/check-generated-artifact-identity.py --root . --assets release-files --version "$RELEASE_VERSION" --phase prepublish --build-manifests .
@@ -806,8 +877,17 @@ jobs:
           tmp/release-evidence-python/bin/python scripts/release/check-document-fidelity-release-gate.py "${{ needs.preflight.outputs.version_bare }}" automated-release --root .
           tmp/release-evidence-python/bin/python scripts/release/check-published-artifact-identity.py --root . --assets release-files --version "${{ needs.preflight.outputs.version }}" --scope automated-release --phase prepublish --build-manifests .
 
+      # 二段階の公開では最初に配布候補を検証し、同じ実行の公開ジョブを再実行して確定する。
+      - name: Stage verified candidate for a publication retry
+        id: staged
+        if: github.event_name == 'pull_request' && github.run_attempt == 1 && contains(github.event.pull_request.body, '<!-- stage-verified-release -->')
+        run: echo 'Candidate verified. Re-run Publish Release to verify the retained builds and publish.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create or Update GitHub Release
+        id: publication
+        if: steps.staged.outcome == 'skipped'
         env:
+          FORCE: ${{ github.event.inputs.force }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ needs.preflight.outputs.version }}"
@@ -816,7 +896,14 @@ jobs:
           FILES=(release-files/*)
           SHA="${{ needs.preflight.outputs.commit_sha }}"
           
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            python3 -B scripts/release/assert-publication-head.py "$RUNNER_TEMP/publish-ci.json" "$SHA" "$TAG"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$FORCE" != true ]]; then
+              echo "::error::Release already exists"
+              exit 1
+            fi
             echo "⚠️ Release $TAG already exists. Updating..."
             gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES" --target "$SHA"
             gh release upload "$TAG" "${FILES[@]}" --clobber
@@ -826,12 +913,13 @@ jobs:
           fi
 
       - name: Attest Artifacts
+        if: steps.publication.outcome == 'success'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'release-files/*'
 
       - name: Sync External Registries
-        if: success()
+        if: success() && steps.publication.outcome == 'success'
         env:
           HOMEBREW_KATANA_GIT_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           WINGET_GH_TOKEN: ${{ secrets.WINGET_GH_TOKEN }}
@@ -842,7 +930,7 @@ jobs:
             "release-files"
 
       - name: Preserve external registry sync results
-        if: always()
+        if: always() && steps.publication.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -853,7 +941,7 @@ jobs:
   cleanup_default:
     name: Audit and clean published release branches
     needs: [preflight, publish]
-    if: needs.publish.result == 'success'
+    if: needs.publish.result == 'success' && needs.publish.outputs.published == 'true' && !cancelled()
     runs-on: ubuntu-latest
     permissions:
       contents: write

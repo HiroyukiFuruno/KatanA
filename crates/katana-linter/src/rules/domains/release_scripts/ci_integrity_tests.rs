@@ -1,7 +1,7 @@
 use crate::rules::ReleaseScriptOps;
 use std::path::Path;
 
-const VALID: &str = "git commit -S -m \"chore: v${TARGET_VERSION}\u{306e} (#${KATANA_RELEASE_ISSUE})\" -- Cargo.toml Cargo.lock \"$INFO_PLIST\"";
+const VALID: &str = "git commit -S -m \"chore: v${TARGET_VERSION}\u{306e} (#${KATANA_RELEASE_ISSUE})\" -- Cargo.toml Cargo.lock \"$INFO_PLIST\" scripts/screenshot/Cargo.lock";
 
 fn write_file(path: impl AsRef<Path>, content: &str) {
     let path = path.as_ref();
@@ -52,6 +52,8 @@ fn rejects_hooks_bypass_and_missing_required_fields() {
         VALID.replace(" (#${KATANA_RELEASE_ISSUE})", ""),
         VALID.replace("v${TARGET_VERSION}", "v${OTHER_VERSION}"),
         VALID.replace("Cargo.toml Cargo.lock", "Cargo.toml"),
+        VALID.replace(" scripts/screenshot/Cargo.lock", ""),
+        VALID.replace(" scripts/screenshot/Cargo.lock", " \"${VERSION_PATHS[@]}\""),
         VALID.replace("\u{306e}", "${MUTABLE}"),
     ] {
         assert_eq!(lint_script(&invalid).len(), 1, "{invalid}");
