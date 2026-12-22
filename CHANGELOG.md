@@ -8,6 +8,11 @@ All notable changes to KatanA Desktop. This file records the changes to KatanA D
 
 - Skip duplicate Windows package submissions when the same version is already available or pending in WinGet.
 
+### 🐛 Bug Fixes
+
+- On macOS, wait for iCloud to download an image or Office document before previewing it.
+- Restore the Japanese rule explanations and GitHub links opened from Docs.
+
 ### 🔧 System
 
 - Update the JavaScript engine used to render math to address a security vulnerability.

@@ -13,3 +13,14 @@ The desktop release SHALL resolve published sibling dependencies, enforce existi
 
 - **WHEN** コミット、PR、統合、配布の各段階で実装を検査する
 - **THEN** 200行を受理し、201行を拒否する。拡張子が Dockerfile のビルド定義も対象とする
+
+#### Scenario: 未取得の iCloud ファイルを Mac で表示する
+
+- **WHEN** プレビューするファイルが未取得であると macOS が報告する
+- **THEN** 取得完了後に開き、PNG の画素、文書のページまたはセルが初回と再表示で一致する
+- **AND** 取り消し・取得失敗・時間切れでは空の入力をデコードや文書の検証に渡さない
+
+#### Scenario: 日本語のルール解説を開く
+
+- **WHEN** 日本語の診断から Docs を開く
+- **THEN** 公開済みの日本語 Markdown を取得し、ブラウザーからも同じルールの解説を開ける
