@@ -35,11 +35,13 @@ fn assert_userprofile_font_discovered() {
     let userprofile = std::env::var_os("USERPROFILE").unwrap();
     let expected = std::path::PathBuf::from(userprofile)
         .join(font_directory())
-        .join("FallbackFont.ttf")
-        .to_string_lossy()
-        .into_owned();
+        .join("FallbackFont.ttf");
     let fonts = OsFontScanner::scan_fonts();
-    assert!(fonts.iter().any(|(_, path)| path == &expected));
+    let (_, actual) = fonts
+        .iter()
+        .find(|(name, _)| name == "FallbackFont")
+        .expect("USERPROFILE font");
+    assert_eq!(std::path::Path::new(actual), expected);
 }
 
 #[cfg(target_os = "linux")]
@@ -54,5 +56,5 @@ const fn font_directory() -> &'static str {
 
 #[cfg(target_os = "windows")]
 const fn font_directory() -> &'static str {
-    "AppData/Local/Microsoft/Windows/Fonts"
+    r"AppData\Local\Microsoft\Windows\Fonts"
 }
