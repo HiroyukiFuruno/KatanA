@@ -3,6 +3,7 @@ use std::path::Path;
 use katana_core::document_source::{BinaryDocumentFormat, MAX_BINARY_DOCUMENT_BYTES};
 
 use super::super::super::cancellable_read::{CancellableReader, ReadCancellation};
+use super::super::super::local_preview_file;
 use super::super::debug_log::DebugLog;
 use super::super::source_io::{file_url, opened_file_capacity, read_limited, revision};
 use super::super::types::DocumentFailure;
@@ -107,9 +108,10 @@ impl SourceLocalOps {
     ) -> Result<Vec<u8>, DocumentFailure> {
         let started_at = std::time::Instant::now();
         check(cancellation, canonical, format)?;
-        let file = std::fs::File::open(canonical).map_err(|error| {
-            DocumentFailure::intake("read", canonical, format, error.to_string())
-        })?;
+        let file = local_preview_file::open(canonical, MAX_BINARY_DOCUMENT_BYTES, cancellation)
+            .map_err(|error| {
+                DocumentFailure::intake("read", canonical, format, error.to_string())
+            })?;
         let opened_at = std::time::Instant::now();
         check(cancellation, canonical, format)?;
         let capacity = opened_file_capacity(

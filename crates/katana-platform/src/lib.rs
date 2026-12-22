@@ -17,6 +17,8 @@
 )]
 
 pub mod cache;
+#[cfg(target_os = "macos")]
+pub mod cloud_file;
 mod config_path;
 pub mod contract;
 pub mod filesystem;

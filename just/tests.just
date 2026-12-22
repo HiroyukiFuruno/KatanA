@@ -103,6 +103,10 @@ test-docker-volume-lifecycle:
 test-docker-cache-contract:
     {{RTK_CMD}}python3 -B scripts/ci/docker_cache_contract.py -v
 
+# 未取得の画像と文書の絶対パスを KATANA_TEST_PREVIEW_PNG と KATANA_TEST_PREVIEW_OFFICE に指定する。
+test-icloud-preview: check-native-office-worker-contract
+    {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "python3 -B scripts/ci/check_icloud_preview.py"
+
 # 通常の push と同じ環境で実ワーカーを一度だけ準備し、表示・終了・再表示をまとめて検査する。
 test-office-reopen: check-native-office-worker-contract
     {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "{{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib -- office_cache_tests office_cancel_tests doc_close_latency_tests --nocapture --test-threads=1"

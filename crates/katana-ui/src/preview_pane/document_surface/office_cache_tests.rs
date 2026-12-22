@@ -93,3 +93,36 @@ fn corrupt_cache_does_not_hide_the_document_or_change_the_source() {
     cache.shutdown();
     assert!(!directory.exists());
 }
+
+#[test]
+fn preview_file_opens_office_with_visible_content() {
+    let path = std::env::var_os("KATANA_TEST_PREVIEW_OFFICE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| fixture("representative.docx"));
+    verify_office_preview(&path);
+}
+
+#[test]
+fn spreadsheet_and_presentation_previews_include_visible_content() {
+    for name in ["representative.xlsx", "representative.pptx"] {
+        verify_office_preview(&fixture(name));
+    }
+}
+
+fn verify_office_preview(path: &Path) {
+    let frame = first_frame(path, None, "local-preview");
+    assert!(frame == first_frame(path, None, "reopened-preview"));
+    if let Some(grid) = frame.surface.grid() {
+        assert!(!grid.cells.is_empty());
+    } else {
+        let page = frame.surface.page().expect("Office page");
+        const RGBA_BYTES: usize = 4;
+        assert_eq!(
+            page.rgba.len(),
+            (page.width * page.height) as usize * RGBA_BYTES
+        );
+        let mut pixels = page.rgba.chunks_exact(RGBA_BYTES);
+        let first = pixels.next().expect("first pixel");
+        assert!(pixels.any(|pixel| pixel != first));
+    }
+}

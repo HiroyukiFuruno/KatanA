@@ -48,6 +48,7 @@ pub(crate) use image_html_surface::HtmlReceiptObservation;
 pub(crate) mod image_perf;
 mod image_raster;
 mod local_image_loader;
+mod local_preview_file;
 #[cfg(feature = "screenshot-test-hooks")]
 mod overlay_inspection;
 #[cfg(feature = "screenshot-test-hooks")]
