@@ -2,6 +2,16 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.52] - 2026-12-22 05:20:21 (UTC)
+
+### ✨ Improvements
+
+- Skip duplicate Windows package submissions when the same version is already available or pending in WinGet.
+
+### 🔧 System
+
+- Verify that each installer comes from the reviewed version before publishing an update.
+
 ## [0.22.51] - 2026-12-20 02:01:06 (UTC)
 
 ### ✨ Improvements
