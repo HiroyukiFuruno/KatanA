@@ -33,7 +33,7 @@ opt-level = 2
 opt-level = 2
 
 [workspace.package]
-version = "0.22.51"
+version = "0.22.52"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/HiroyukiFuruno/KatanA"
