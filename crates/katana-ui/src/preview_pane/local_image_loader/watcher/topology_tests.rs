@@ -1,45 +1,15 @@
 use super::super::watcher_tests::{RGBA_CHANNELS, fixture_path, prepared_fixture_path, wait_ready};
 use super::super::{LocalImageLoader, LocalImageStatus};
 use super::backend::Backend;
-use super::registration::Registration;
+use super::registration_fixture::register_and_load;
 use super::tests::save_png;
-use super::{ImageWatcher, Targets, WatchRequest, unwatch_unused_dirs};
+use super::{Targets, unwatch_unused_dirs};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
 const TEST_BACKGROUND: eframe::egui::Color32 = crate::theme_bridge::WHITE;
 const RED_PIXEL: [u8; RGBA_CHANNELS] = [255, 0, 0, 255];
-
-fn register_and_load(
-    loader: &LocalImageLoader,
-    path: &Path,
-    watcher: &mut ImageWatcher,
-    directories: &mut HashSet<std::path::PathBuf>,
-    targets: &mut Targets,
-) {
-    Registration::register(
-        WatchRequest {
-            owner: Arc::downgrade(&loader.inner),
-            path: path.to_path_buf(),
-            generation: loader.generation(),
-        },
-        watcher,
-        directories,
-        targets,
-    );
-    loader.poll(0);
-    /* WHY: 初回読み込みで共有ワーカーにも登録されるのを防ぐ。 */
-    assert!(
-        loader
-            .inner
-            .watched_paths
-            .lock()
-            .expect("watched paths")
-            .contains(path)
-    );
-    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
-}
 
 #[test]
 fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() {

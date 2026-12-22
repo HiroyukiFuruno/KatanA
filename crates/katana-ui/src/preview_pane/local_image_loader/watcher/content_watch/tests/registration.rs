@@ -2,6 +2,8 @@ use super::*;
 
 #[test]
 fn registration_acknowledges_after_content_baseline_and_rolls_back_missing_image() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let root = tempfile::tempdir().expect("image directory");
     let root_path = std::fs::canonicalize(root.path()).expect("canonical image directory");
     let path = root_path.join("image.png");
@@ -81,6 +83,8 @@ fn missing_content_registration_retries_without_polling_unrelated_files() {
 #[cfg(unix)]
 #[test]
 fn alias_and_resolved_content_paths_are_both_registered_and_released() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let root = tempfile::tempdir().expect("image directory");
     let directory = std::fs::canonicalize(root.path()).unwrap();
     let resolved = directory.join("real.png");

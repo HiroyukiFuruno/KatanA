@@ -124,6 +124,8 @@ mod event_path_tests;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]
+mod registration_fixture;
+#[cfg(test)]
 mod rename_classification_tests;
 #[cfg(test)]
 mod rename_tests;

@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 #[test]
 fn directory_name_from_any_both_events_detach_tracked_directory() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     for mode in [RenameMode::From, RenameMode::Any, RenameMode::Both] {
         assert_mode_detaches(mode);
     }
@@ -56,6 +58,8 @@ fn watch_directory(watcher: &mut ImageWatcher, path: &std::path::Path) {
 
 #[test]
 fn file_name_to_and_modify_events_keep_directory_tracking() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let root = tempfile::tempdir().expect("fixture directory");
     let directory = root.path().join("tracked");
     std::fs::create_dir(&directory).expect("tracked directory");
@@ -79,6 +83,8 @@ fn file_name_to_and_modify_events_keep_directory_tracking() {
 
 #[test]
 fn both_event_detaches_old_registered_directory_but_keeps_new() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let root = tempfile::tempdir().expect("fixture directory");
     let old = root.path().join("old");
     let new = root.path().join("new");
