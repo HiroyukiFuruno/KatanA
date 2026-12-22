@@ -90,3 +90,16 @@ fn assert_icons() {
         assert_eq!(super::icon_symbol(name), symbol);
     }
 }
+
+#[test]
+fn cell_value_visibility_respects_the_icon_setting() {
+    let mut cell = grid_cell();
+    for show_value in [false, true] {
+        cell.appearance.icon = Some(DocumentGridIcon {
+            name: "check".to_owned(),
+            color: None,
+            show_value,
+        });
+        assert_eq!(super::show_cell_value(&cell), show_value);
+    }
+}
