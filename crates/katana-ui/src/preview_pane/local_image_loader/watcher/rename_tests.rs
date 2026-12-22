@@ -176,23 +176,7 @@ fn is_directory_loss(event: &Event) -> bool {
     is_directory_change
 }
 
-fn recover(fixture: &mut RenameFixture, event: Event) {
-    DirectoryRecovery::recover(
-        &event,
-        &mut fixture.watcher,
-        &mut fixture.watched_dirs,
-        &fixture.targets,
-    );
-}
-
-fn assert_failed(loader: &LocalImageLoader, path: &Path) {
-    assert!(loader.watch_error(path).is_some());
-}
-
-fn assert_healthy(loader: &LocalImageLoader, path: &Path) {
-    assert!(loader.watch_error(path).is_none());
-}
-
+include!("rename_recovery_helpers.rs");
 #[test]
 fn native_directory_rename_detaches_exact_descendants_and_keeps_unrelated_watch() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();

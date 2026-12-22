@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import errno
-import hashlib
 import os
 from pathlib import Path
-import shutil
-import signal
 import stat
 import subprocess
 import sys
 import time
+from cargo_lease_paths import (
+    LeaseBusy, LeaseUnavailable, _create_and_validate_directory_chain, _directory_chain,
+    _is_reparse_point, _runtime_directory, _runtime_location, _validate_directory_chain,
+    _validate_directory_metadata, _windows_user_profile, lease_path,
+)
+from cargo_process_group import _signal_group, _wait_for_process_group_exit, run_process_group
+
 
 try:
     import fcntl
@@ -23,120 +27,6 @@ try:
     import msvcrt
 except ImportError:
     msvcrt = None
-
-
-class LeaseUnavailable(RuntimeError):
-    """The lease cannot be safely acquired or its path is not trusted."""
-
-
-class LeaseBusy(LeaseUnavailable):
-    """Another managed operation currently owns an incompatible lease."""
-
-
-def _runtime_location(override: Path | None = None) -> tuple[Path, Path]:
-    if override is not None:
-        directory = override
-        anchor = Path(os.path.abspath(directory.parent))
-    elif os.name == "nt":
-        anchor = _windows_user_profile()
-        directory = anchor / "AppData" / "Local" / "KatanA" / "target-leases"
-    else:
-        # WHY: XDG_RUNTIME_DIRやTMPDIRの差でcheckとcleanupのlease keyが分かれないよう、user homeに固定する。
-        import pwd
-
-        anchor = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
-        directory = anchor / ".cache" / "katana" / "target-leases"
-    return directory, anchor
-
-
-def _windows_user_profile() -> Path:
-    import ctypes
-
-    buffer = ctypes.create_unicode_buffer(32768)
-    shell32 = ctypes.windll.shell32
-    shell32.SHGetFolderPathW.argtypes = [
-        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p,
-    ]
-    shell32.SHGetFolderPathW.restype = ctypes.c_long
-    result = shell32.SHGetFolderPathW(None, 0x0028, None, 0, buffer)
-    if result != 0 or not buffer.value:
-        raise LeaseUnavailable(f"could not resolve the Windows user profile: HRESULT {result}")
-    return Path(buffer.value).resolve(strict=True)
-
-
-def _runtime_directory(override: Path | None = None) -> Path:
-    directory, anchor = _runtime_location(override)
-    _create_and_validate_directory_chain(directory, anchor)
-    return directory
-
-
-def _directory_chain(directory: Path, anchor: Path) -> list[Path]:
-    anchor = Path(os.path.abspath(anchor))
-    directory = Path(os.path.abspath(directory))
-    try:
-        relative = directory.relative_to(anchor)
-    except ValueError as error:
-        raise LeaseUnavailable("target lease directory escaped its user runtime root") from error
-    paths = [anchor]
-    for component in relative.parts:
-        paths.append(paths[-1] / component)
-    return paths
-
-
-def _validate_directory_metadata(path: Path, final: bool) -> None:
-    metadata = path.lstat()
-    if not stat.S_ISDIR(metadata.st_mode) or _is_reparse_point(metadata):
-        raise LeaseUnavailable("target lease directory contains a symlink or non-directory")
-    if os.name != "nt":
-        if metadata.st_uid != os.getuid():
-            raise LeaseUnavailable("target lease directory has another owner")
-        mode = stat.S_IMODE(metadata.st_mode)
-        if final:
-            if mode != 0o700:
-                raise LeaseUnavailable("target lease directory must have mode 0700")
-        elif mode & 0o022:
-            raise LeaseUnavailable("target lease directory parent is writable by others")
-
-
-def _validate_directory_chain(directory: Path, anchor: Path) -> None:
-    paths = _directory_chain(directory, anchor)
-    for index, path in enumerate(paths):
-        _validate_directory_metadata(path, index == len(paths) - 1)
-
-
-def _create_and_validate_directory_chain(directory: Path, anchor: Path) -> None:
-    paths = _directory_chain(directory, anchor)
-    for index, path in enumerate(paths):
-        try:
-            path.lstat()
-        except FileNotFoundError:
-            try:
-                path.mkdir(mode=0o700)
-            except FileExistsError:
-                pass
-        _validate_directory_metadata(path, index == len(paths) - 1)
-
-
-def _is_reparse_point(metadata: os.stat_result) -> bool:
-    attributes = getattr(metadata, "st_file_attributes", 0)
-    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-    return bool(attributes & reparse_flag)
-
-
-def lease_path(target: Path, runtime_directory: Path | None = None) -> Path:
-    canonical = target.expanduser().resolve(strict=False)
-    planned_directory, _ = _runtime_location(runtime_directory)
-    planned_directory = planned_directory.resolve(strict=False)
-    try:
-        planned_directory.relative_to(canonical)
-    except ValueError:
-        pass
-    else:
-        raise LeaseUnavailable("target lease directory must be outside the Cargo target")
-    directory = _runtime_directory(runtime_directory).resolve(strict=True)
-    identity_path = os.path.normcase(str(canonical))
-    identity = hashlib.sha256(os.fsencode(identity_path)).hexdigest()
-    return directory / f"{identity}.lock"
 
 
 def _open_lock(path: Path) -> int:
@@ -271,101 +161,6 @@ def cargo_target_directory(manifest: Path, environment: dict[str, str] | None = 
     if not target.is_absolute() or target.is_symlink():
         raise LeaseUnavailable("Cargo target directory is not a safe absolute path")
     return target.resolve(strict=False)
-
-
-def run_process_group(
-    command: list[str],
-    cwd: Path,
-    environment: dict[str, str],
-    inherited_fds: tuple[int, ...] = (),
-) -> int:
-    """Run an owned command group and wait for it after forwarding termination."""
-    process = None
-    handled_signals = [signal.SIGINT, signal.SIGTERM]
-    if hasattr(signal, "SIGBREAK"):
-        handled_signals.append(signal.SIGBREAK)
-    previous_handlers = {signum: signal.getsignal(signum) for signum in handled_signals}
-    pending_signals = []
-
-    def forward_and_wait(signum, _frame):
-        pending_signals.append(signum)
-        if process is not None and (os.name == "posix" or process.poll() is None):
-            _signal_group(process, signum)
-
-    for signum in handled_signals:
-        signal.signal(signum, forward_and_wait)
-    try:
-        options = {"cwd": cwd, "env": environment}
-        if os.name == "posix":
-            options["start_new_session"] = True
-            if inherited_fds:
-                options["pass_fds"] = inherited_fds
-        elif os.name == "nt":
-            options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            if Path(command[0]).name == command[0]:
-                # WHY: CreateProcessのSystem32優先検索を避け、指定されたPATHのproducerを実行する。
-                executable = shutil.which(command[0], path=environment.get("PATH", ""))
-                if executable is None:
-                    raise FileNotFoundError(f"producer executable not found on PATH: {command[0]}")
-                command = [str(Path(executable).absolute()), *command[1:]]
-        process = subprocess.Popen(command, **options)
-        if pending_signals:
-            _signal_group(process, pending_signals[-1])
-        return_code = process.wait()
-        if os.name == "posix":
-            _wait_for_process_group_exit(process.pid)
-        if pending_signals:
-            raise SystemExit(128 + pending_signals[0])
-        return return_code
-    except BaseException:
-        if process is not None and process.poll() is None:
-            _signal_group(process, signal.SIGTERM)
-            process.wait()
-        raise
-    finally:
-        for signum, handler in previous_handlers.items():
-            signal.signal(signum, handler)
-
-
-def _signal_group(process: subprocess.Popen, signum: int) -> None:
-    if os.name == "posix":
-        try:
-            os.killpg(process.pid, signum)
-        except ProcessLookupError:
-            pass
-        return
-    if process.poll() is not None:
-        return
-    if os.name == "nt":
-        control_break = getattr(signal, "CTRL_BREAK_EVENT", None)
-        if control_break is not None:
-            try:
-                process.send_signal(control_break)
-                return
-            except OSError:
-                # WHY: 制御イベントを送れない環境では子を殺さず完了までleaseを維持する。
-                return
-        return
-    process.terminate()
-
-
-def _wait_for_process_group_exit(process_group_id: int) -> None:
-    while True:
-        try:
-            result = subprocess.run(
-                ["ps", "-axo", "pgid=,stat="], capture_output=True, text=True, check=True
-            )
-            group_is_live = any(
-                int(fields[0]) == process_group_id and "Z" not in fields[1]
-                for line in result.stdout.splitlines()
-                if (fields := line.split()) and len(fields) >= 2
-            )
-        except (OSError, subprocess.CalledProcessError, ValueError, IndexError):
-            # WHY: 群の終了を確認できない場合はleaseを解放せず保護を継続する。
-            group_is_live = True
-        if not group_is_live:
-            return
-        time.sleep(0.05)
 
 
 def _run_managed_check(target: Path, command: list[str], cwd: Path,

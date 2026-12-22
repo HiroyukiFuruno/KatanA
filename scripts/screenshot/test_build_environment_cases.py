@@ -1,0 +1,5 @@
+from test_build_environment_base import BuildEnvironmentBase
+from test_build_environment_filesystem import BuildEnvironmentFilesystem
+
+class BuildEnvironmentTests(BuildEnvironmentBase, BuildEnvironmentFilesystem):
+    pass

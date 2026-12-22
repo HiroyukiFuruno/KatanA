@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 
+from setup_contract import setup_source
 import cargo_sweep_guard as guard
 from cargo_cleanup_fixture import (
     build_environment,
@@ -40,7 +41,7 @@ class CargoSweepGuardTest(unittest.TestCase):
 
     def test_macos_setup_installs_the_declared_sweep_tool_with_lockfile(self):
         repository = Path(__file__).resolve().parents[2]
-        setup = (repository / "scripts/setup/setup.sh").read_text(encoding="utf-8")
+        setup = setup_source(repository)
         self.assertRegex(setup, r"(?m)^#   - cargo-sweep\s+: Clean up unused build artifacts$")
         self.assertIn('• cargo-sweep     (just sweep)', setup)
         self.assertIn("# 8c. cargo-sweep", setup)

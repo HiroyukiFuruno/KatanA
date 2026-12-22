@@ -1,5 +1,7 @@
 """Build a fail-closed identity for Windows compiled-target cache entries."""
 
+from __future__ import annotations
+
 import hashlib
 import argparse
 import json
@@ -8,8 +10,8 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
-import tempfile
-import time
+from windows_version_probe import MAX_VERSION_BYTES, _read_version_output, _run_version_process, _version
+
 
 try:
     from native_test_run_identity import INPUT_ENVIRONMENT, source_identity
@@ -17,7 +19,6 @@ except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).parents[1] / "release"))
     from native_test_run_identity import INPUT_ENVIRONMENT, source_identity
 
-MAX_VERSION_BYTES = 65536
 KNOWN_ENVIRONMENT = frozenset((*INPUT_ENVIRONMENT, "CARGO_TERM_COLOR", "CARGO_HOME",
                                "RUSTUP_HOME", "ImageOS", "ImageVersion", "RUNNER_OS",
                                "RUNNER_ARCH", "LLVM_HOME"))
@@ -27,50 +28,6 @@ IGNORED_ENVIRONMENT_NAMES = frozenset((
     "KATANA_TEST_INVENTORY_ROOT", "KATANA_TEST_INVENTORY_OUTPUT",
     "KATANA_TEST_INVENTORY_DIRECTORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
 ))
-
-
-def _run_version_process(command: list[str], root: Path, environment: dict[str, str],
-                         stdout: Path, stderr: Path) -> None:
-    with stdout.open("wb") as output, stderr.open("wb") as errors:
-        try:
-            process = subprocess.Popen(command, cwd=root, env=environment,
-                                       stdout=output, stderr=errors)
-        except OSError as error:
-            raise ValueError("toolchain version is unavailable") from error
-        deadline = time.monotonic() + 10
-        while process.poll() is None and time.monotonic() < deadline:
-            if stdout.stat().st_size > MAX_VERSION_BYTES or stderr.stat().st_size > MAX_VERSION_BYTES:
-                process.kill()
-                process.wait(timeout=2)
-                raise ValueError("toolchain version output is too large")
-            time.sleep(0.02)
-        if process.poll() is None:
-            process.kill()
-            process.wait(timeout=2)
-            raise ValueError("toolchain version timed out")
-        if process.returncode != 0:
-            raise ValueError("toolchain version is unavailable")
-        if stdout.stat().st_size > MAX_VERSION_BYTES or stderr.stat().st_size > MAX_VERSION_BYTES:
-            raise ValueError("toolchain version output is too large")
-
-
-def _version(command: list[str], root: Path, environment: dict[str, str]) -> str:
-    with tempfile.TemporaryDirectory() as directory:
-        stdout = Path(directory) / "stdout"
-        stderr = Path(directory) / "stderr"
-        _run_version_process(command, root, environment, stdout, stderr)
-        return _read_version_output(stdout)
-
-
-def _read_version_output(stdout: Path) -> str:
-    with stdout.open("rb") as stream:
-        raw = stream.read(MAX_VERSION_BYTES + 1)
-    if len(raw) > MAX_VERSION_BYTES:
-        raise ValueError("toolchain version output is too large")
-    try:
-        return raw.decode("utf-8").strip()
-    except (OSError, UnicodeError) as error:
-        raise ValueError("toolchain version is unavailable") from error
 
 
 def _reject_unknown_environment(environment: dict[str, str]) -> None:

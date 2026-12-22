@@ -1,49 +1,15 @@
 use super::*;
 
-#[cfg(test)]
-mod sourcepos_tests {
-    use comrak::nodes::NodeValue;
-    use comrak::{Arena, Options, parse_document};
-
-    #[test]
-    fn test_sourcepos_bytes() {
-        let arena = Arena::new();
-        /* WHY: 0         1         2 */
-        /* WHY: 0123456789012345678901234567 */
-        let src = "Hello\nThis is an ![alt](test.png) text\n";
-        let doc = parse_document(&arena, src, &Options::default());
-        for node in doc.descendants() {
-            if let NodeValue::Image(_) = node.data.borrow().value {
-                let pos = node.data.borrow().sourcepos;
-                let lines: Vec<&str> = src.lines().collect();
-                let line = lines[pos.start.line - 1];
-                let extracted = &line[pos.start.column - 1..pos.end.column];
-                assert_eq!(extracted, "![alt](test.png)");
-            }
-        }
-    }
-}
+#[path = "real_mermaid_tests.rs"]
+mod real_mermaid_tests;
+#[path = "sourcepos_tests.rs"]
+mod sourcepos_tests;
+#[path = "split_mixed_tests.rs"]
+mod split_mixed_tests;
 
 #[cfg(test)]
 mod split_tests {
     use super::*;
-
-    #[test]
-    fn test_split_with_mixed_diagram_and_image() {
-        let md = "```mermaid\ngraph TD\nA-->B\n```\n![alt](url)\nText";
-        let sections = PreviewSectionOps::split_into_sections(md);
-        assert_eq!(sections.len(), 2);
-        assert!(matches!(
-            sections[0],
-            PreviewSection::Diagram {
-                kind: crate::markdown::diagram::DiagramKind::Mermaid,
-                ..
-            }
-        ));
-        /* WHY: Without a blank line, "![alt](url)\nText" is one paragraph
-        so it cannot be split into LocalImage + Markdown. */
-        assert!(matches!(sections[1], PreviewSection::Markdown(_, _)));
-    }
 
     #[test]
     fn test_split_with_relaxed_math_spacing() {
@@ -202,36 +168,5 @@ mod split_tests {
                 .collect::<Vec<_>>()
         );
         assert!(matches!(sections[0], PreviewSection::Markdown(_, _)));
-    }
-
-    #[test]
-    fn real_mermaid_after_non_diagram_fence_is_still_rendered() {
-        /* WHY: After consuming a non-diagram fence, the section splitter must continue
-         * and correctly extract a subsequent standalone ```mermaid block. */
-        let md = "````markdown\n\
-                  ```mermaid\n\
-                  graph TD\n\
-                      A --> B\n\
-                  ```\n\
-                  ````\n\
-                  \n\
-                  ```mermaid\n\
-                  graph TD\n\
-                      C --> D\n\
-                  ```";
-        let sections = PreviewSectionOps::split_into_sections(md);
-        let kinds: Vec<_> = sections
-            .iter()
-            .map(|s| match s {
-                PreviewSection::Markdown(_, _) => "Markdown",
-                PreviewSection::Diagram { .. } => "Diagram",
-                PreviewSection::LocalImage { .. } => "LocalImage",
-            })
-            .collect();
-        assert!(
-            kinds.contains(&"Diagram"),
-            "Expected at least one Diagram section after the escaped fence, got: {:?}",
-            kinds
-        );
     }
 }
