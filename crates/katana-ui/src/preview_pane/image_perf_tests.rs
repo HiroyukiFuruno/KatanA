@@ -27,6 +27,9 @@ fn debug_controls_real_png_pipeline_stages() {
         run_real_png();
         return;
     }
+    /* WHY: 子プロセスは親のロックを共有しないため、起動元で並行する監視の再構成を防ぐ。 */
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     for enabled in [false, true] {
         let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
             .args(["--exact", TEST, "--nocapture"])
