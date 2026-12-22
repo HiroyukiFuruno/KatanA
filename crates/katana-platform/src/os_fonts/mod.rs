@@ -194,3 +194,6 @@ mod tests {
         assert!(fonts.is_empty());
     }
 }
+
+#[cfg(test)]
+mod regression_tests;

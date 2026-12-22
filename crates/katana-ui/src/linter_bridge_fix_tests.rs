@@ -54,3 +54,29 @@ fn has_applicable_fix_for_content_rejects_missing_fix() {
         Some("alpha\n")
     ));
 }
+
+#[test]
+fn regression_linter_failure_preserves_diagnostic_but_hides_panic_payload() {
+    let diagnostic = katana_markdown_linter::Error::new("invalid correction range");
+    let rejected = MarkdownLinterBridgeOps::translate_fix_outcome(Ok(Err(diagnostic)));
+    assert_eq!(rejected.unwrap_err(), "invalid correction range");
+
+    let panic = catch_unwind(|| panic!("private document text"));
+    let crashed = MarkdownLinterBridgeOps::translate_fix_outcome(panic);
+    assert_eq!(crashed.unwrap_err(), "markdown linter fix panicked");
+}
+
+#[test]
+fn regression_fix_document_applies_missing_final_newline_once() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".markdownlint.json"), r#"{"MD047": true}"#).unwrap();
+    let mut state = make_workspace_state(&dir);
+    state.config.settings.settings_mut().linter.enabled = true;
+    let path = dir.path().join("doc.md");
+    let fixed = MarkdownLinterBridgeOps::fix_document(&state, &path, "# Heading").unwrap();
+    assert_eq!(fixed.content, "# Heading\n");
+    assert_eq!(fixed.applied_fixes, 1);
+    let repeated = MarkdownLinterBridgeOps::fix_document(&state, &path, &fixed.content).unwrap();
+    assert_eq!(repeated.content, fixed.content);
+    assert_eq!(repeated.applied_fixes, 0);
+}

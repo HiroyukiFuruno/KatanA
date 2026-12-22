@@ -71,6 +71,32 @@ fn poisoned_worker_during_reload_is_reported_without_stuck_pending_state() {
     load_gate_tx.send(()).unwrap();
 }
 
+#[test]
+fn regression_poisoned_reload_result_lock_returns_error() {
+    let (started, waiting) = mpsc::channel();
+    let (resume, gate) = mpsc::channel();
+    let repo = ControlledRepository::new(
+        GlobalWorkspaceState::default(),
+        started,
+        gate,
+        mpsc::channel().0,
+        mpsc::channel().1,
+    );
+    let mut svc = GlobalWorkspaceService::new(Box::new(repo));
+    svc.reload();
+    waiting.recv().unwrap();
+    let (_, result) = svc.pending_reload.as_ref().unwrap();
+    let poisoned = std::panic::catch_unwind(|| {
+        let _guard = result.lock().unwrap();
+        panic!("poison reload result");
+    });
+    resume.send(()).unwrap();
+    assert!(poisoned.is_err());
+    let error = svc.flush_pending().unwrap_err();
+    assert!(error.to_string().contains("reload result lock poisoned"));
+    assert!(!svc.save_succeeded());
+}
+
 fn trigger_worker_panic(
     worker: &Arc<SaveWorker>,
     svc: &mut GlobalWorkspaceService,

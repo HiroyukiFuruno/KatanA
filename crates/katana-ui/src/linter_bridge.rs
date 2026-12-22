@@ -102,11 +102,22 @@ impl MarkdownLinterBridgeOps {
             crate::linter_options_bridge::MarkdownLinterOptionsBridgeOps::load_effective_options_for_content(
                 state, path, content,
             );
-        catch_unwind(AssertUnwindSafe(|| {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
             katana_markdown_linter::MarkdownLinter::fix(content, &options)
-        }))
-        .map_err(|_| "markdown linter fix panicked".to_string())?
-        .map_err(|err| err.to_string())
+        }));
+        Self::translate_fix_outcome(outcome)
+    }
+
+    fn translate_fix_outcome(
+        outcome: std::thread::Result<
+            Result<katana_markdown_linter::FixResult, katana_markdown_linter::Error>,
+        >,
+    ) -> Result<katana_markdown_linter::FixResult, String> {
+        /* WHY: 依存先が返した診断は残し、パニックの内部情報は文書の画面に渡さない。 */
+        match outcome {
+            Ok(result) => result.map_err(|error| error.to_string()),
+            Err(_) => Err("markdown linter fix panicked".to_string()),
+        }
     }
 
     fn severity_map(options: &LintOptions) -> HashMap<&str, Option<DiagnosticSeverity>> {

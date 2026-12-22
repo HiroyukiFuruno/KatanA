@@ -97,6 +97,37 @@ mod tests {
         assert!(!has_svg_text_fallback_after(source, start, end));
     }
 
+    #[test]
+    fn recognizes_svg_text_fallback_when_no_later_foreign_object_exists() {
+        let source = concat!(
+            r#"<svg><switch>"#,
+            r#"<foreignObject><div>HTML Label</div></foreignObject>"#,
+            r#"<text>SVG Label</text></switch></svg>"#
+        );
+        let (start, end) = foreign_object_range(source);
+
+        assert!(has_svg_text_fallback_after(source, start, end));
+        assert_eq!(
+            replace_with_text_fallbacks(source),
+            source.replace("<foreignObject><div>HTML Label</div></foreignObject>", "")
+        );
+    }
+
+    #[test]
+    fn regression_svg_text_belongs_only_to_the_preceding_foreign_object() {
+        let first = "<foreignObject><div>one</div></foreignObject>";
+        let second = "<foreignObject><div>two</div></foreignObject>";
+        let label = "<text>fallback</text>";
+        for (tail, expected) in [
+            (format!("{label}{second}"), true),
+            (format!("{second}{label}"), false),
+        ] {
+            let svg = format!("<svg><switch>{first}{tail}</switch></svg>");
+            let (start, end) = foreign_object_range(&svg);
+            assert_eq!(has_svg_text_fallback_after(&svg, start, end), expected);
+        }
+    }
+
     fn foreign_object_range(source: &str) -> (usize, usize) {
         let start = source.find("<foreignObject").unwrap();
         let end = source.find("</foreignObject>").unwrap() + "</foreignObject>".len();

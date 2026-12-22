@@ -140,3 +140,13 @@ fn hex_color_is_preserved_and_invalid_color_is_rejected() {
     );
     assert!(CanvasColor::try_from("7".to_owned()).is_err());
 }
+
+#[test]
+fn every_canvas_preset_color_keeps_its_spec_value() {
+    for (source, expected) in [("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6)] {
+        assert_eq!(
+            CanvasColor::try_from(source.to_owned()),
+            Ok(CanvasColor::Preset(expected))
+        );
+    }
+}

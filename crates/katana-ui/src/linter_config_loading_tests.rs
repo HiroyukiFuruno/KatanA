@@ -92,3 +92,11 @@ fn load_options_uses_kml_config_conversion() {
     );
     assert!(options.rules.values().any(|rule| !rule.enabled));
 }
+
+#[test]
+fn regression_linter_config_uses_relative_path_without_a_profile() {
+    assert_eq!(
+        MarkdownLinterConfigOps::resolve_global_config_path(Some(OsString::new()), None),
+        PathBuf::from(".").join("KatanA").join(".markdownlint.json"),
+    );
+}

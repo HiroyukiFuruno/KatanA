@@ -53,4 +53,12 @@ mod tests {
             PathBuf::from("/Users/test/Library/Application Support/KatanA")
         );
     }
+
+    #[test]
+    fn regression_missing_platform_config_uses_current_directory() {
+        assert_eq!(
+            resolve_app_config_dir(None, None),
+            PathBuf::from(".").join("KatanA")
+        );
+    }
 }

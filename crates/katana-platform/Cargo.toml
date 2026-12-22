@@ -26,6 +26,7 @@ winreg = "0.56.0"
 
 [dev-dependencies]
 tempfile.workspace = true
+tracing-subscriber.workspace = true
 
 [build-dependencies]
 cc = "1"
