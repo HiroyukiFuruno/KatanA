@@ -26,7 +26,7 @@ def current_test_job():
 
 
 class CiBuildContract:
-    def test_linux_canvas_labels_have_a_japanese_font_in_both_environments(self):
+    def test_linux_rendering_has_japanese_and_emoji_fonts_in_both_environments(self):
         root = Path(__file__).resolve().parents[2]
         dockerfile = (root / "platforms/linux/ci/Dockerfile").read_text(encoding="utf-8")
         sources = {
@@ -34,8 +34,11 @@ class CiBuildContract:
             "ci": step_block(current_test_job(), "Install dependencies (Linux)"),
         }
         for environment, source in sources.items():
+            install = re.findall(r"(?m)^\s*(?:RUN |sudo ).*apt-get install ([^\n]+)", source)
             with self.subTest(environment=environment):
-                self.assertRegex(source, r"(?m)^\s*(?:RUN |sudo ).*apt-get install [^\n]*\bfonts-noto-cjk\b")
+                packages = set(" ".join(install).split())
+                self.assertIn("fonts-noto-cjk", packages)
+                self.assertIn("fonts-noto-color-emoji", packages)
 
     def test_screenshot_avoids_deprecated_egui_id_constructor(self):
         source_dir = Path(__file__).resolve().parents[2] / "scripts/screenshot/src"
