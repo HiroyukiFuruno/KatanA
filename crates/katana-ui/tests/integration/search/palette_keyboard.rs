@@ -37,6 +37,7 @@ fn test_integration_command_palette_keyboard_navigation() {
         ));
 
         let mut app = KatanaApp::new(state);
+        app.disable_update_check_for_test();
         app.skip_splash();
         app
     });

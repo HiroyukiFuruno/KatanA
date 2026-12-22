@@ -46,6 +46,9 @@ impl KatanaApp {
 
     #[doc(hidden)]
     pub fn disable_update_check_for_test(&mut self) {
+        /* WHY: 受信側を捨てても次のフレームで起動判定が走る。描画検査は最初のフレームから自動確認を行わない。 */
+        self.state.config.settings.settings_mut().updates.interval =
+            katana_platform::settings::UpdateInterval::Never;
         self.update_rx = None;
     }
 

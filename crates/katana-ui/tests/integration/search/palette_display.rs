@@ -31,6 +31,7 @@ fn test_integration_command_palette_ui() {
         ));
 
         let mut app = KatanaApp::new(state);
+        app.disable_update_check_for_test();
         app.skip_splash();
         app
     });

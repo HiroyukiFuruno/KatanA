@@ -49,6 +49,7 @@ mod tests {
             );
             let mut app = KatanaApp::new(state);
             assert!(!app.needs_changelog_for_test());
+            app.disable_update_check_for_test();
             app.skip_splash();
             app
         })

@@ -82,3 +82,17 @@ mod theme_bridge;
 
 #[path = "integration/workspace/header_actions.rs"]
 mod workspace_header_actions;
+
+#[test]
+fn frame_harness_disables_background_update_requests_before_first_paint() {
+    let mut harness = integration::harness_utils::setup_harness();
+    harness.step();
+    let state = harness.state().app_state_for_test();
+    let updates = &state.config.settings.settings().updates;
+    assert!(
+        !state.update.checking,
+        "unexpected background update request"
+    );
+    assert_eq!(updates.last_checked_timestamp_sec, None);
+    assert!(updates.interval.as_duration().is_none());
+}

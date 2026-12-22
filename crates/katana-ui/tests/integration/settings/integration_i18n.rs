@@ -60,6 +60,7 @@ fn setup_harness_with_json_repo(settings_path: &std::path::Path) -> Harness<'sta
         ));
 
         let mut app = KatanaApp::new(state);
+        app.disable_update_check_for_test();
         app.skip_splash();
         app
     })
