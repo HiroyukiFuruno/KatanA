@@ -26,6 +26,28 @@ def current_test_job():
 
 
 class CiBuildContract:
+    def test_windows_cross_check_and_native_release_runtime_are_separate(self):
+        root = Path(__file__).resolve().parents[2]
+        with (root / ".cargo/config.toml").open("rb") as config:
+            msvc = tomllib.load(config)["target"]["x86_64-pc-windows-msvc"]
+        self.assertIn("target-feature=+crt-static", msvc["rustflags"])
+        native = step_block(current_test_job(), "Check Windows tests with static CRT")
+        self.assertIn("runner.os == 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'", native)
+        self.assertIn("host: x86_64-pc-windows-msvc", native)
+        self.assertIn('CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=+crt-static cargo check --locked --workspace --tests', native)
+        self.assertNotIn("continue-on-error", native)
+        self.assertIn("cargo test --workspace", step_block(current_test_job(), "Run tests"))
+        for workflow in ("test-and-build.yml", "build-and-release.yml"):
+            source = (root / ".github/workflows" / workflow).read_text(encoding="utf-8")
+            self.assertNotIn("target-feature=-crt-static", source)
+        for entry in ("platforms/windows/ci/compose.yml", "just/tests.just"):
+            source = (root / entry).read_text(encoding="utf-8")
+            self.assertIn(
+                "CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=-crt-static "
+                "cargo xwin check --locked -q --workspace --target x86_64-pc-windows-msvc --tests",
+                source,
+            )
+
     def test_linux_rendering_has_japanese_and_emoji_fonts_in_both_environments(self):
         root = Path(__file__).resolve().parents[2]
         dockerfile = (root / "platforms/linux/ci/Dockerfile").read_text(encoding="utf-8")

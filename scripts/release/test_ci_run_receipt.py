@@ -17,6 +17,8 @@ def full_jobs():
         names = ["Run tests", "Test screenshot harness contracts", "Run multi-format headless acceptance"]
         if job["name"] == "Test and Build (macos-latest)":
             names += ["Install coverage tool", "Run coverage"]
+        if job["name"] == "Test and Build (windows-latest)":
+            names.append("Check Windows tests with static CRT")
         job["steps"] = [{"name": name, "status": "completed", "conclusion": "success"} for name in names]
     for index, platform in enumerate(("macos-latest", "windows-latest", "ubuntu-latest"), 4):
         names = ["Run linter"] + (["Check formatting"] if platform == "ubuntu-latest" else [])
@@ -81,6 +83,7 @@ class ReceiptTests(unittest.TestCase):
                 self.make(jobs=jobs)
         for job_index, step_name in ((0, "Run coverage"), (0, "Test screenshot harness contracts"),
                                      (1, "Run multi-format headless acceptance"),
+                                     (1, "Check Windows tests with static CRT"),
                                      (2, "Test screenshot harness contracts"), (3, "Run linter"),
                                      (6, "Check advisories, licenses, and sources"),
                                      (7, "Perform CodeQL Analysis")):

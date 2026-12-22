@@ -388,6 +388,13 @@ jobs:
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
         run: just test-wgpu-native-surface-size
 
+      - name: Check Windows tests with static CRT
+        if: runner.os == 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx 'host: x86_64-pc-windows-msvc'
+          CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=+crt-static cargo check --locked --workspace --tests
+
       - name: Run tests
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
         id: workspace_tests
