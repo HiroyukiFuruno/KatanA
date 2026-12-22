@@ -11,7 +11,7 @@ use std::sync::Arc;
 const TEST_BACKGROUND: eframe::egui::Color32 = crate::theme_bridge::WHITE;
 const RED_PIXEL: [u8; RGBA_CHANNELS] = [255, 0, 0, 255];
 
-fn register(
+fn register_and_load(
     loader: &LocalImageLoader,
     path: &Path,
     watcher: &mut ImageWatcher,
@@ -29,6 +29,16 @@ fn register(
         targets,
     );
     loader.poll(0);
+    /* WHY: 初回読み込みで共有ワーカーにも登録されるのを防ぐ。 */
+    assert!(
+        loader
+            .inner
+            .watched_paths
+            .lock()
+            .expect("watched paths")
+            .contains(path)
+    );
+    wait_ready(loader, path, TEST_BACKGROUND, RED_PIXEL);
 }
 
 #[test]
@@ -39,11 +49,10 @@ fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() 
     save_png(&second_path, RED_PIXEL);
     let first = LocalImageLoader::default();
     let second = LocalImageLoader::default();
-    wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
     let mut watcher = Backend::create(|_| {}).expect("image watcher");
     let mut directories = HashSet::new();
     let mut targets = Targets::new();
-    register(
+    register_and_load(
         &first,
         &first_path,
         &mut watcher,
@@ -51,7 +60,7 @@ fn adding_a_directory_invalidates_existing_subscription_after_backend_restart() 
         &mut targets,
     );
     let revision = first.path_revision(&first_path);
-    register(
+    register_and_load(
         &second,
         &second_path,
         &mut watcher,
@@ -69,13 +78,12 @@ fn removing_a_directory_invalidates_remaining_subscription_after_backend_restart
     save_png(&second_path, RED_PIXEL);
     let first = LocalImageLoader::default();
     let second = LocalImageLoader::default();
-    wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
     let mut watcher = Backend::create(|_| {}).expect("image watcher");
     let mut directories = HashSet::new();
     let mut targets = Targets::new();
 
     for (loader, path) in [(&first, &first_path), (&second, &second_path)] {
-        register(loader, path, &mut watcher, &mut directories, &mut targets);
+        register_and_load(loader, path, &mut watcher, &mut directories, &mut targets);
     }
     first.poll(0);
     wait_ready(&first, &first_path, TEST_BACKGROUND, RED_PIXEL);
@@ -121,11 +129,10 @@ fn backend_rescan_flag_invalidates_registered_image_without_a_path() {
     let (_root, path) = fixture_path();
     save_png(&path, RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
     let mut watcher = Backend::create(|_| {}).expect("image watcher");
     let mut directories = HashSet::new();
     let mut targets = Targets::new();
-    register(&loader, &path, &mut watcher, &mut directories, &mut targets);
+    register_and_load(&loader, &path, &mut watcher, &mut directories, &mut targets);
     let revision = loader.path_revision(&path);
     super::events::notify_event(
         notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan),
