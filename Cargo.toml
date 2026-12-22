@@ -14,6 +14,24 @@ opt-level = 3
 [profile.test.package.katana-render-runtime]
 opt-level = 2
 
+# KRR から分離された HTML 描画にも、従来のテスト用最適化を引き継ぐ。
+[profile.test.package.katana-render-html]
+opt-level = 2
+
+[profile.test.package.katana-svg-engine]
+opt-level = 2
+
+[profile.test.package.katana-render-support]
+opt-level = 2
+
+# 図表を含む文書の書き出しで、画像の縮小処理も実際の配布版に近い条件で検査する。
+[profile.test.package.image]
+opt-level = 2
+
+# 画像の縮小関数は呼び出し側の PDF 出力処理でも具体化される。
+[profile.test.package.katana-document-viewer]
+opt-level = 2
+
 [workspace.package]
 version = "0.22.51"
 edition = "2024"
@@ -35,7 +53,7 @@ egui_commonmark_backend = { path = "vendor/egui_commonmark_upstream/egui_commonm
 # Markdown
 comrak = { version = "1.4", default-features = false, features = ["shortcodes"] }
 katana-document-viewer = "=0.5.16"
-katana-render-runtime = "=0.4.26"
+katana-render-runtime = "=0.4.27"
 katana-markdown-model = "0.2.5"
 katana-ast-lint = "0.6.0"
 katana-markdown-linter = "0.20.4"
