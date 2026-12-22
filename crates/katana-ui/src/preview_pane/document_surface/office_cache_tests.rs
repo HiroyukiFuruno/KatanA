@@ -126,3 +126,22 @@ fn verify_office_preview(path: &Path) {
         assert!(pixels.any(|pixel| pixel != first));
     }
 }
+
+/* WHY: 開いているディレクトリを改名できる Unix のファイルシステムで保存先消失を再現する。 */
+#[cfg(unix)]
+#[test]
+fn pptx_reopens_after_temporary_conversion_directory_disappears() {
+    let _guard = crate::test_render_env::RenderEnvLock::lock();
+    let path = fixture("representative.pptx");
+    let cache = OfficeCache::default();
+    let expected = first_frame(&path, Some(&cache), "initial-pptx");
+    let directory = assert_hit(&path, &cache);
+    let isolated = tempfile::tempdir().expect("isolated cache location");
+    let moved = isolated.path().join("moved");
+    std::fs::rename(&directory, &moved).expect("make the cache path unavailable");
+    assert!(first_frame(&path, Some(&cache), "missing-cache") == expected);
+    std::fs::rename(&moved, &directory).expect("restore the cache path");
+    assert_eq!(assert_hit(&path, &cache), directory);
+    cache.shutdown();
+    assert!(!directory.exists());
+}

@@ -29,3 +29,9 @@ The desktop release SHALL resolve published sibling dependencies, enforce existi
 
 - **WHEN** 親フォルダの監視が始まり、画像ごとに変更を検査できる状態で FSEvents の登録が完了していない
 - **THEN** 登録完了を待たず最初の PNG の画素を表示し、登録中の上書きやフォルダ移動も検出する
+
+#### Scenario: Office 文書の一時保存先が失われた後に開き直す
+
+- **WHEN** 変換結果の一時保存先が見つからず、ワーカーが利用でき、原本に変更がない
+- **THEN** 一時保存先を使わずに原本を再変換し、初回と同じページを表示する
+- **AND** 取り消された処理を再開せず、ワーカーの欠落や原本の変更はエラーとして扱う

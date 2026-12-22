@@ -67,7 +67,7 @@ impl OfficeOpen<'_> {
                 tracing::debug!(%error, "Office conversion interrupted");
                 Ok(None)
             }
-            Err(error) if storage_unavailable(&error) => {
+            Err(error) if storage_unavailable(&error, &worker.executable) => {
                 tracing::warn!(%error, "Reopening without temporary Office storage");
                 self.retry(worker)
             }
@@ -103,9 +103,14 @@ impl OfficeOpen<'_> {
     }
 }
 
-fn storage_unavailable(error: &PersistentCacheError) -> bool {
+fn storage_unavailable(error: &PersistentCacheError, worker: &std::path::Path) -> bool {
     match error {
         PersistentCacheError::Capacity | PersistentCacheError::Corrupt => true,
+        /* WHY: 保存先の消失とワーカー自体の欠落は同じ NotFound になる。
+        実行ファイルがある場合も、再変換前に原本の一致を再確認する。 */
+        PersistentCacheError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            worker.is_file()
+        }
         PersistentCacheError::Io(error) => matches!(
             error.kind(),
             std::io::ErrorKind::StorageFull
@@ -113,5 +118,35 @@ fn storage_unavailable(error: &PersistentCacheError) -> bool {
                 | std::io::ErrorKind::ReadOnlyFilesystem
         ),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_office_worker_is_not_a_recoverable_cache_miss() {
+        let root = tempfile::tempdir().expect("worker directory");
+        let missing = root.path().join("kdv-office-worker");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts/screenshot/fixtures/v0-22-38-multi-format/representative.pptx");
+        let mut source = DocumentSurfaceSource::local(&path).expect("read PPTX");
+        let ViewerSource::Office(document) = source.take_viewer_source().expect("validate PPTX")
+        else {
+            panic!("Office input");
+        };
+        let cache = PersistentDocumentCache::new(root.path().join("cache"), 1024, "test".into())
+            .expect("empty cache");
+        let result = katana_document_viewer::PersistentOfficeViewerSession::open(
+            document,
+            OfficeWorkerConfig::new(missing.clone()),
+            cache,
+        );
+        let error = result.err().expect("worker unavailable");
+        assert!(
+            matches!(&error, PersistentCacheError::Io(e) if e.kind() == std::io::ErrorKind::NotFound)
+        );
+        assert!(!storage_unavailable(&error, &missing));
     }
 }
