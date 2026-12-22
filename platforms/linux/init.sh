@@ -15,14 +15,9 @@ echo "   初回は数分かかることがあります。"
 # コンテナが立ち上がるまで少し待つ
 sleep 5
 
-CONTAINER_ID="$(docker compose ps -q ubuntu-webtop)"
-docker cp "$DIR/provision.sh" "${CONTAINER_ID}:/tmp/katana-linux-provision.sh"
-docker compose exec -T ubuntu-webtop bash -lc '
-    chmod +x /tmp/katana-linux-provision.sh
-    chown abc:abc /tmp/katana-linux-provision.sh
-'
+# 補助スクリプトも同じ版を参照できるよう、マウントされた作業ツリーで実行する。
 docker compose exec -T -u abc ubuntu-webtop bash -lc '
-    /tmp/katana-linux-provision.sh
+    bash /config/workspace/katana/platforms/linux/provision.sh
 '
 
 echo "✅ ツールのセットアップが完了しました！"
