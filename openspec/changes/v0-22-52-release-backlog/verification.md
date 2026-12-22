@@ -65,3 +65,10 @@
 ## レビュー後の Linux 環境の検査
 
 WebTop の起動処理が `provision.sh` だけを一時領域へコピーしていたため、導入結果を表示する `provision_report.sh` が見つからなかった。Compose が既にマウントしている作業ツリーで両方を参照するように修正した。実効設定のマウント元と先を照合し、Linux 検査用コンテナの一般ユーザーで報告部分を実行した。旧配置でファイルが見つからず終了1、新配置で Rust と cargo-sweep の版を表示して終了0を確認した。WebTop 全体のインストールとは別の検査である。起動経路を固定する回帰テストも修正前の失敗と修正後の成功を確認した。Python の新規検査はこの1件を加えて50件になった。
+
+## 依存更新と Windows 検査の再確認
+
+- 公開前検査で [RUSTSEC-2026-0709](https://github.com/RustSec/advisory-db/blob/main/crates/rquickjs-sys/RUSTSEC-2026-0709.md) に該当したため、数式表示で使う rquickjs、rquickjs-core、rquickjs-sys を 0.11.0 から 0.15.0 に更新した。同梱の実装や検査の除外は変更していない。数式の表示と失敗後の復旧など10件が成功した。
+- pic-scale は 0.7.18 に更新した。本体987、画面検査984、描画計測83の各パッケージについてレジストリの配布ファイルとロックのハッシュが一致した。3つの `cargo update --dry-run` で追加の更新候補は0件だった。
+- [Windows の単独検査](https://github.com/HiroyukiFuruno/KatanA/actions/runs/51038305522) で、HOME と LOCALAPPDATA がない場合に USERPROFILE 配下のフォント名とパスが一致することを確認した。変更前の検査はスラッシュとバックスラッシュが混在した文字列を比較していた。
+- 上記を含む `8062e2ef` で `just check-full` が終了0。macOS の UI、統合と AST、Linux の UI と統合の実行件数・除外は前表と同じ。通常と文書描画のカバレッジ、Windows 向け型検査、依存関係の検査もすべて成功した。出力13件は112.84秒。本体と画面検査のロックファイルの SHA-256 はそれぞれ `20cbcb97a3ab7b01c7fb4996456ab958cec5c1a00ec55c65cd6123ac3c56504b`、`65f307732cd95a60180fefacc53fcf128ce651742428bb2d825711c0eb13fc28`。
