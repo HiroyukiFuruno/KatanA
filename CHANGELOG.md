@@ -10,6 +10,7 @@ All notable changes to KatanA Desktop. This file records the changes to KatanA D
 
 ### 🔧 System
 
+- Update the JavaScript engine used to render math to address a security vulnerability.
 - Verify that each installer comes from the reviewed version before publishing an update.
 
 ## [0.22.51] - 2026-12-20 02:01:06 (UTC)
