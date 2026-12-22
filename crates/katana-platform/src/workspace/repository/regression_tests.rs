@@ -1,4 +1,5 @@
 use super::{GlobalWorkspaceRepository, GlobalWorkspaceState, JsonWorkspaceRepository};
+use katana_core::system::ProcessService;
 use std::io::{Result as IoResult, Write};
 use std::sync::{Arc, Mutex};
 use tracing::Level;
@@ -32,8 +33,36 @@ fn load_with_logs(repo: &JsonWorkspaceRepository, level: Level) -> (GlobalWorksp
     (state, logs)
 }
 
+fn run_with_isolated_logging(name: &str) -> bool {
+    const CHILD: &str = "KATANA_WORKSPACE_LOG_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    /* WHY: 同じログ出力箇所を購読なしのテストが先に使うと、プロセス共有の
+    tracing の判定で記録を取り逃がす。購読とファイル読み込みを一緒に隔離する。 */
+    let module = module_path!()
+        .strip_prefix("katana_platform::")
+        .expect("test module");
+    let executable = std::env::current_exe().expect("test executable");
+    let output = ProcessService::create_command(executable.to_str().expect("UTF-8 executable"))
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .expect("isolated workspace test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "stdout={stdout} stderr={stderr}"
+    );
+    true
+}
+
 #[test]
 fn regression_invalid_workspace_json_returns_default_state() {
+    if run_with_isolated_logging("regression_invalid_workspace_json_returns_default_state") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
     std::fs::write(&path, "{invalid json").unwrap();
@@ -52,6 +81,9 @@ fn regression_invalid_workspace_json_returns_default_state() {
 
 #[test]
 fn regression_missing_workspace_file_returns_default_state() {
+    if run_with_isolated_logging("regression_missing_workspace_file_returns_default_state") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("missing-workspace.json");
 
