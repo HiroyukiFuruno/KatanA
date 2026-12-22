@@ -46,7 +46,9 @@ fn run_watcher_loop(
     let mut watched_dirs = HashSet::new();
     let mut targets = Targets::new();
     #[cfg(target_os = "macos")]
-    let mut changes = mac_changes::ImageChanges::new();
+    {
+        watcher.changes = Some(mac_changes::ImageChanges::new());
+    }
     loop {
         drain_requests(
             &request_rx,
@@ -55,15 +57,13 @@ fn run_watcher_loop(
             &mut targets,
             #[cfg(windows)]
             &mut content,
-            #[cfg(target_os = "macos")]
-            &mut changes,
         );
         #[cfg(windows)]
         content.sync(&watched_dirs, &targets);
         report_overflow(&event_overflow, &targets);
         let event = event_rx.recv_timeout(REQUEST_POLL_INTERVAL);
         #[cfg(target_os = "macos")]
-        let event = changes.check(event, &watched_dirs, &mut targets);
+        let event = watcher.check_content(event, &watched_dirs, &mut targets);
         if !process(event, &mut watcher, &mut watched_dirs, &mut targets) {
             return;
         }

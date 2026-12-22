@@ -24,3 +24,8 @@ The desktop release SHALL resolve published sibling dependencies, enforce existi
 
 - **WHEN** 日本語の診断から Docs を開く
 - **THEN** 公開済みの日本語 Markdown を取得し、ブラウザーからも同じルールの解説を開ける
+
+#### Scenario: macOS でファイルの通知登録が遅れている間に画像を表示する
+
+- **WHEN** 親フォルダの監視が始まり、画像ごとに変更を検査できる状態で FSEvents の登録が完了していない
+- **THEN** 登録完了を待たず最初の PNG の画素を表示し、登録中の上書きやフォルダ移動も検出する

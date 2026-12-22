@@ -10,6 +10,7 @@ All notable changes to KatanA Desktop. This file records the changes to KatanA D
 
 ### 🐛 Bug Fixes
 
+- On macOS, show the first image preview even when file event registration is slow.
 - On macOS, wait for iCloud to download an image or Office document before previewing it.
 - Restore the Japanese rule explanations and GitHub links opened from Docs.
 

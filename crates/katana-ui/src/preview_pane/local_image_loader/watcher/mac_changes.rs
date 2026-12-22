@@ -1,4 +1,4 @@
-use super::{Registration, Targets, events};
+use super::{Targets, events};
 use notify::EventKind;
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
@@ -38,6 +38,20 @@ pub(super) struct ImageChanges {
     next: Instant,
 }
 
+impl super::ImageWatcher {
+    pub(super) fn check_content(
+        &mut self,
+        received: Received,
+        directories: &HashSet<PathBuf>,
+        targets: &mut Targets,
+    ) -> Received {
+        self.changes
+            .as_mut()
+            .expect("image scan")
+            .check(received, directories, targets)
+    }
+}
+
 impl ImageChanges {
     pub(super) fn new() -> Self {
         Self {
@@ -46,16 +60,11 @@ impl ImageChanges {
         }
     }
 
-    pub(super) fn observe(&mut self, requested: &Path) {
+    pub(super) fn observe(&mut self, path: &Path) {
         /* WHY: 登録成功を伝えた直後の書き込みも拾うため、登録前に基準を取る。 */
-        let Ok(paths) = Registration::paths(requested) else {
-            return;
-        };
-        for path in paths {
-            self.observed
-                .entry(path)
-                .or_insert_with_key(|path| Stamp::read(path));
-        }
+        self.observed
+            .entry(path.to_owned())
+            .or_insert_with_key(|path| Stamp::read(path));
     }
 
     pub(super) fn check(

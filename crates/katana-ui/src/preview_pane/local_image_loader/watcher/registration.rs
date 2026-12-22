@@ -104,6 +104,10 @@ impl Registration {
         Self::remove_previous(request, targets);
         let paths = Self::paths(&request.path)?;
         for path in &paths {
+            #[cfg(target_os = "macos")]
+            if let Some(changes) = &mut watcher.changes {
+                changes.observe(path);
+            }
             let parent = path.parent().ok_or("image watch path has no parent")?;
             if watched_dirs.contains(parent) {
                 continue;
