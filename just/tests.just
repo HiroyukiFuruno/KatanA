@@ -103,6 +103,10 @@ test-docker-volume-lifecycle:
 test-docker-cache-contract:
     {{RTK_CMD}}python3 -B scripts/ci/docker_cache_contract.py -v
 
+# アプリと同じ HTTP クライアントで日本語の解説本文を確認する。
+test-linter-docs-live:
+    KATANA_TEST_LIVE_RULE_DOCS=1 {{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib linter_docs::tests -- --nocapture
+
 # 未取得の画像と文書の絶対パスを KATANA_TEST_PREVIEW_PNG と KATANA_TEST_PREVIEW_OFFICE に指定する。
 test-icloud-preview: check-native-office-worker-contract
     {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "python3 -B scripts/ci/check_icloud_preview.py"
