@@ -1,4 +1,5 @@
 """実検査の入力を固定し、利用の終わった Cargo 出力を工程単位で回収する。"""
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,9 @@ import time
 
 from plan import steps
 from receipt import SETTINGS, canonical, digest, require
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+from cargo_target_lease import target_lease
 
 ROOT = Path.cwd()
 GROUPS = ("workspace", "harness", "coverage")
@@ -22,6 +26,14 @@ def group(phase):
     if phase in ("coverage", "inventory"):
         return "coverage"
     return "workspace"
+
+
+@contextmanager
+def batch_steps(work, batch):
+    # WHY: 単独の検査が終わった時の掃除から次の検査も使う出力を守る。計測用の出力は別途管理する。
+    lifetime = target_lease(work / "target", exclusive=False) if "workspace" in batch else nullcontext()
+    with lifetime:
+        yield [(phase, argv) for phase, argv in steps() if group(phase) in batch]
 
 
 def environment(work):
@@ -85,6 +97,6 @@ if __name__ == "__main__":
     work = Path(os.environ["KATANA_SCRATCH_DIR"]).resolve()
     batch = tuple(sys.argv[2:])
     require(batch in BATCHES and dest.is_dir() and dest.is_absolute())
-    for phase, argv in steps():
-        if group(phase) in batch:
+    with batch_steps(work, batch) as commands:
+        for phase, argv in commands:
             run(phase, argv, dest, work)
