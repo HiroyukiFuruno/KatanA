@@ -55,19 +55,26 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  local-evidence:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    uses: ./.github/workflows/macos-evidence.yml
+
   native-sample:
+    needs: local-evidence
     name: Native HTML sample (diagnostic only)
     # WHY: 採取環境の診断は本体の必須CIと分離し、Draftではrunnerを起動しない。
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.windows_run_id == '' &&
+      !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.windows_run_id == '' &&
        inputs.windows_source_commit == '' && inputs.windows_run_attempt == '') ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       (needs.local-evidence.result != 'success' || needs.local-evidence.outputs.proof == '')))
     runs-on: macos-latest
     timeout-minutes: 30
     env:

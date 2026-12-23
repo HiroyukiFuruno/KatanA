@@ -99,9 +99,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     outputs:
+      mac_proof: ${{ steps.mac.outputs.proof }}
       skip_product_checks: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.docs_only == 'true' || steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.audit_reason_only == 'true' || (steps.archive_scope.outcome == 'success' && steps.archive_scope.outputs.verified == 'true' && steps.scope_contract.outcome == 'success')) }}
       audit_reason_only: ${{ steps.docs_scope.outcome == 'success' && steps.docs_scope.outputs.audit_reason_only == 'true' }}
       audit_reason_scan_success: ${{ steps.audit_reason_scan.outcome == 'success' }}
@@ -111,6 +113,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Verify macOS evidence contracts
+        run: python3 -B -m unittest discover -s scripts/ci/mac_evidence -v
+      - name: Look up local Apple Silicon checks
+        id: mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci/mac_evidence/verify.py
       - name: Check change scope
         id: docs_scope
         continue-on-error: true
@@ -175,6 +184,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
+        exclude: ${{ fromJSON(needs.docs-scope.outputs.mac_proof != '' && '[{"os":"macos-latest"}]' || '[]') }}
     runs-on: ${{ needs.docs-scope.outputs.skip_product_checks == 'true' && 'ubuntu-latest' || matrix.os }}
     steps:
       - name: Verify audit gate
@@ -513,6 +523,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
+        exclude: ${{ fromJSON(needs.docs-scope.outputs.mac_proof != '' && '[{"os":"macos-latest"}]' || '[]') }}
     runs-on: ${{ needs.docs-scope.outputs.skip_product_checks == 'true' && 'ubuntu-latest' || matrix.os }}
     steps:
       - name: Confirm change scope
@@ -581,6 +592,29 @@ jobs:
       - name: Run linter
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
         run: just lint
+
+  verified-mac:
+    needs: docs-scope
+    if: needs.docs-scope.outputs.mac_proof != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ['Test and Build', 'Lint']
+    name: ${{ needs.docs-scope.outputs.mac_proof && format('{0} (macos-latest)', matrix.check) || 'Local Apple Silicon checks' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit verified macOS evidence ${{ needs.docs-scope.outputs.mac_proof }}
+        env:
+          EXPECTED_MAC_PROOF: ${{ needs.docs-scope.outputs.mac_proof }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci/mac_evidence/verify.py
 
   supply-chain:
     name: Dependency Supply Chain

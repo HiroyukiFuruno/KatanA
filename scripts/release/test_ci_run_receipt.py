@@ -93,6 +93,33 @@ class ReceiptTests(unittest.TestCase):
             with self.subTest(job=jobs[job_index]["name"], step=step_name), self.assertRaises(ValueError):
                 self.make(jobs=jobs)
 
+    def test_linux_must_check_the_same_local_result_for_both_mac_jobs(self):
+        jobs = full_jobs()
+        marker = "Admit verified macOS evidence 777-" + "ab" * 32
+        for i in (0, 3):
+            jobs[i].update(labels=["ubuntu-latest"], steps=[
+                {"name": marker, "status": "completed", "conclusion": "success"}])
+        receipt = self.make(jobs=jobs)
+        self.assertEqual(sum(job["steps"][0]["name"] == marker for job in receipt["jobs"]), 2)
+        for mutation in (
+                lambda j: j[0].update(steps=full_jobs()[0]["steps"]),
+                lambda j: j[0].update(labels=["macos-latest"]),
+                lambda j: j[0]["steps"][0].update(conclusion="skipped"),
+                lambda j: j[3]["steps"][0].update(status="in_progress"),
+                lambda j: j[3]["steps"][0].update(name=marker.replace("777", "776")),
+                lambda j: j[3]["steps"].append(j[3]["steps"][0].copy()),
+                lambda j: j[1].update(steps=j[0]["steps"]),
+                lambda j: j[4].update(steps=j[3]["steps"]),
+                lambda j: j[0]["steps"][0].update(name=marker[:-2])):
+            candidate = copy.deepcopy(jobs)
+            mutation(candidate)
+            with self.assertRaises(ValueError):
+                self.make(jobs=candidate)
+        dispatch = run_record() | dict(event="workflow_dispatch", run_started_at=NOW.isoformat(),
+                                       actor={"login": "HiroyukiFuruno"})
+        with self.assertRaises(ValueError):
+            self.make(run=dispatch, jobs=jobs)
+
     def test_manual_gate_is_after_bump_and_mandatory(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/build-and-release.yml").read_text()

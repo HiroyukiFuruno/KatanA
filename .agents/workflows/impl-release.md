@@ -138,12 +138,14 @@ rtk proxy git push origin release/vX.Y.Z
 
 1. P0/P1を必須として修正・各指摘へ reply・resolve し、最新 HEAD の指摘を再取得して未対応指摘と P0/P1 が 0 件であることを確認する。
 
-2. 指摘解消後に PR を Ready for review へ昇格し、`rtk proxy gh pr checks --watch` で現在 HEAD の required checks の成功を確認してから通常の `gh pr merge --merge` で PR をマージする。リモートブランチ削除は明示された場合だけ行う。
+2. Apple Silicon では製品検査を行う PR の最終 Draft で `rtk proxy just mac-evidence <PR番号>` を実行し、本人の検査要約を GitHub で確認する。失敗は原因を直して再検査する。手元に対象環境がない場合や無効・期限切れの場合は GitHub の Mac で全工程を実行する。検査の範囲と判断は [macOS の検査手順](../../docs/macos-evidence.md) に従う。
+
+3. 指摘解消後に PR を Ready for review へ昇格し、`rtk proxy gh pr checks --watch` で現在 HEAD の required checks の成功を確認してから通常の `gh pr merge --merge` で PR をマージする。リモートブランチ削除は明示された場合だけ行う。
     これにより CD ワークフローが発火し、配布物が公開される。
 
-3. Actions の公開成功、GitHub Release、全配布 asset/checksum、必要な clean-machine 受入を確認する。Issue 更新と、実際の完了条件を満たした OpenSpec の同期・アーカイブを正式履歴へ取り込む。
+4. Actions の公開成功、GitHub Release、全配布 asset/checksum、必要な clean-machine 受入を確認する。Issue 更新と、実際の完了条件を満たした OpenSpec の同期・アーカイブを正式履歴へ取り込む。
 
-4. `branch-hygiene` の手順で `git worktree list --porcelain` と各作業ツリーの状態、未統合コミット、使用状況を確認する。統合済みの不要なローカルブランチだけを整理する。作業ツリーやリモートブランチの削除は本人が明示した対象に限る。
+5. `branch-hygiene` の手順で `git worktree list --porcelain` と各作業ツリーの状態、未統合コミット、使用状況を確認する。統合済みの不要なローカルブランチだけを整理する。作業ツリーやリモートブランチの削除は本人が明示した対象に限る。
 
 最後に `git worktree list --porcelain`、`git branch -a`、`git status --short --branch` を再確認し、削除したものと残したものを報告する。
 

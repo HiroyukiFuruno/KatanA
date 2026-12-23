@@ -91,6 +91,29 @@ def verify_run(before: dict, pages: list, after: dict, sha: str,
     return run_id, attempt
 
 
+def _mac_evidence(jobs, event):
+    # WHY: Linux での照合を macOS 二枠だけに限定し、異なる結果の組合せを防ぐ。
+    prefix = "Admit verified macOS evidence "
+    mac = {"Test and Build (macos-latest)", "Lint (macos-latest)"}
+    observed = {}
+    for name, job in jobs.items():
+        steps = job.get("steps")
+        if not isinstance(steps, list):
+            raise ValueError("missing CI steps")
+        for step in steps:
+            label = step.get("name") if isinstance(step, dict) else None
+            if not isinstance(label, str) or not label.startswith(prefix):
+                continue
+            if (name not in mac or event != "push" or name in observed
+                    or job.get("labels") != ["ubuntu-latest"]
+                    or not re.fullmatch(prefix + r"[1-9]\d*-[0-9a-f]{64}", label)):
+                raise ValueError("invalid macOS evidence origin")
+            observed[name] = label
+    if observed and (set(observed) != mac or len(set(observed.values())) != 1):
+        raise ValueError("inconsistent macOS evidence for test and lint")
+    return observed
+
+
 def verify_full_run(before: dict, pages: list, after: dict, sha: str,
                     run_id: int, repository: str) -> dict:
     _, attempt = verify_run(before, pages, after, sha, run_id, repository)
@@ -107,13 +130,16 @@ def verify_full_run(before: dict, pages: list, after: dict, sha: str,
             raise ValueError("CI matrix contains an unrecognized job")
     if set(latest) != FULL_JOBS:
         raise ValueError("full CI jobs are incomplete")
+    mac_evidence = _mac_evidence(latest, before["event"])
     for name, job in latest.items():
         if job.get("status") != "completed" or job.get("conclusion") != "success":
             raise ValueError("a required full CI job did not succeed")
         steps = job.get("steps")
         if not isinstance(steps, list):
             raise ValueError("required CI step evidence is missing")
-        if name in REQUIRED_JOBS:
+        if name in mac_evidence:
+            expected = {mac_evidence[name]}
+        elif name in REQUIRED_JOBS:
             expected = {"Run tests", "Test screenshot harness contracts", "Run multi-format headless acceptance"}
             if name == "Test and Build (macos-latest)":
                 expected |= {"Install coverage tool", "Run coverage"}

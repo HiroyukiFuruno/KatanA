@@ -26,8 +26,9 @@ jobs:
   release-check:
     name: Release Readiness
     # WHY: 公開準備検査はReady for review後だけ実行し、Draftを副作用なく保留する。
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: macos-latest
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && !cancelled()
+    needs: local-evidence
+    runs-on: ${{ needs.local-evidence.result == 'success' && needs.local-evidence.outputs.proof != '' && 'ubuntu-latest' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,11 +52,23 @@ jobs:
           result="$(python3 -B scripts/release/classify-release-change.py --base "$BASE_SHA" --head "$HEAD_SHA")"
           printf '%s\n' "$result"
           printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
+      - name: Install Linux release check tools
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: just
+          fallback: none
+      - name: Install Linux hook contract tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh python3-venv
+          npm install --global lefthook@2.2.0
       - name: Verify scratch management
         if: steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.non_release_hotfix == 'true')
         shell: bash
         run: |
-          brew install just
+          if [[ "$RUNNER_OS" == "macOS" ]]; then brew install just; fi
           just with-scratch python3 -B -c 'import os, pathlib; assert pathlib.Path(os.environ["KATANA_SCRATCH_DIR"]).is_dir()'
           python3 -B -m unittest discover -s scripts/ci -p test_with_scratch.py -v
           python3 -B -m unittest discover -s scripts/ci -p test_native_profiler_job_contract.py -v
@@ -80,7 +93,7 @@ jobs:
           tool: cargo-deny@0.20.2,cargo-llvm-cov@0.9.1
           fallback: none
       - name: Install native hook contract tools
-        if: steps.docs_scope.outcome != 'success' || (steps.docs_scope.outputs.docs_only != 'true' && steps.docs_scope.outputs.scratch_only != 'true' && steps.docs_scope.outputs.non_release_hotfix != 'true' && steps.docs_scope.outputs.audit_reason_only != 'true')
+        if: runner.os == 'macOS' && (steps.docs_scope.outcome != 'success' || (steps.docs_scope.outputs.docs_only != 'true' && steps.docs_scope.outputs.scratch_only != 'true' && steps.docs_scope.outputs.non_release_hotfix != 'true' && steps.docs_scope.outputs.audit_reason_only != 'true'))
         run: brew install lefthook just
       - name: Run PR readiness check
         if: steps.docs_scope.outcome != 'success' || (steps.docs_scope.outputs.docs_only != 'true' && steps.docs_scope.outputs.scratch_only != 'true' && steps.docs_scope.outputs.non_release_hotfix != 'true' && steps.docs_scope.outputs.audit_reason_only != 'true')
@@ -164,6 +177,10 @@ jobs:
           name: published-run-admission
           path: ${{ steps.actual_published_artifacts.outputs.admission_path }}
           if-no-files-found: error
+
+  local-evidence:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    uses: ./.github/workflows/macos-evidence.yml
 
   published-asset-identity:
     name: Verify published asset identity

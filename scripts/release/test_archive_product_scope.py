@@ -41,6 +41,31 @@ class ArchiveProductScope(unittest.TestCase):
     def test_complete_archive(self):
         verify_records(self.source)
 
+    def test_followup_ci_must_preserve_the_merged_archive(self):
+        base = git("rev-parse", "HEAD").decode().strip()
+        workflow = Path("scripts/ci/example.py")
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("print(1)\n")
+        self.commit()
+        with self.assertRaises(ValueError):
+            verify_records(self.source)
+        self.assertEqual(verify_records(self.source, archived_base=base), self.archive / "tasks.md")
+        for path in (SPEC, self.archive / "tasks.md", self.archive / "new.md"):
+            path.write_text("altered")
+            self.commit()
+            with self.assertRaises(ValueError):
+                verify_records(self.source, archived_base=base)
+            if path.name == "new.md":
+                break
+            path.write_bytes(git("show", f"{base}:{path}"))
+            self.commit()
+
+    def test_intervening_product_change_is_not_an_archive(self):
+        Path("Cargo.lock").write_text("new")
+        self.commit()
+        with self.assertRaises(ValueError):
+            verify_records(self.source, archived_base=git("rev-parse", "HEAD").decode().strip())
+
     def test_changes_outside_records(self):
         Path("Cargo.lock").write_text("unrelated\n")
         self.commit()

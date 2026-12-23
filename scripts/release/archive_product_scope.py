@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
+import re
 import subprocess
 
 from archive_51 import git, verify_scope, SPEC
@@ -29,8 +30,15 @@ def verified_specs(original, modified, added):
     return original[:start] + replace + "\n" + original[end:], TITLE + added.split("\n\n", 1)[1].strip() + "\n"
 
 
-def verify_records(source):
-    tasks = verify_scope(source, CHANGE)
+def verify_records(source, *, archived_base=None):
+    # WHY: 公開後の CI 変更では、統合済みの保管内容を一切変更させない。
+    if archived_base is not None:
+        require(re.fullmatch(r"[0-9a-f]{40}", archived_base), "invalid archive revision")
+        git("merge-base", "--is-ancestor", source, archived_base)
+        git("merge-base", "--is-ancestor", archived_base, "HEAD")
+        require(not git("diff", "--name-only", archived_base, "HEAD", "--", "openspec"),
+                "the merged archive cannot change during CI updates")
+    tasks = verify_scope(source, CHANGE, revision=archived_base or "HEAD")
     old = git("show", f"{source}:openspec/changes/{CHANGE}/tasks.md")
     require(old.replace(b"- [ ] 4.", b"- [x] 4.") == tasks.read_bytes()
             and b"[ ]" not in tasks.read_bytes(), "unexpected task changes")
@@ -41,6 +49,7 @@ def verify_records(source):
     require(specs == (SPEC.read_text(), NEW_SPEC.read_text()), "formal requirements differ")
     for path in [SPEC, NEW_SPEC, *[p for p in tasks.parent.rglob("*") if p.is_file()]]:
         require(git("ls-tree", "HEAD", "--", str(path)).startswith(b"100644 blob "), "invalid file mode")
+    return tasks
 
 
 def source_ci(source):
