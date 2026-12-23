@@ -17,7 +17,7 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], timeout=30)
 
 
-def verify_scope(source: str, change=CHANGE) -> Path:
+def verify_scope(source: str, change=CHANGE, *, revision="HEAD") -> Path:
     specs = {SPEC}
     if change == "v0-22-52-release-backlog":
         specs.add(Path("openspec/specs/release-verification/spec.md"))
@@ -40,7 +40,7 @@ def verify_scope(source: str, change=CHANGE) -> Path:
         raise ValueError("release tag lacks the original tasks")
     expected = set(paths) | {archived / path for path in originals} | specs
     actual = {Path(os.fsdecode(p)) for p in git(
-        "diff", "--name-only", "-z", "--no-renames", source, "HEAD"
+        "diff", "--name-only", "-z", "--no-renames", source, revision
     ).split(b"\0") if p}
     if actual != expected:
         raise ValueError("only the full archive and spec synchronization are permitted")
@@ -59,7 +59,11 @@ def published_tasks(version=VERSION, change=CHANGE) -> Path:
     if (version, change) not in {(VERSION, CHANGE), ("0.22.52", "v0-22-52-release-backlog")}:
         raise ValueError("unexpected archive and version")
     branch = os.environ.get("GITHUB_HEAD_REF") or git("branch", "--show-current").decode().strip()
-    if branch != f"release/v{version}-public-release-evidence":
+    ci_followup = (version == "0.22.52" and re.fullmatch(r"release/ci-[a-z0-9][a-z0-9-]*", branch)
+                   and os.environ.get("GITHUB_ACTIONS") == "true"
+                   and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+                   and os.environ.get("RELEASE_CONTROL_ONLY") == "true")
+    if not ci_followup and branch != f"release/v{version}-public-release-evidence":
         raise ValueError("wrong release evidence branch")
     tag = f"v{version}"
     source = subprocess.check_output(
@@ -71,4 +75,7 @@ def published_tasks(version=VERSION, change=CHANGE) -> Path:
     if git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip() != source:
         raise ValueError("published tag differs from local tag")
     git("merge-base", "--is-ancestor", source, "HEAD")
+    if ci_followup:
+        from archive_product_scope import verify_records
+        return verify_records(source, archived_base=os.environ["RELEASE_BASE_SHA"])
     return verify_scope(source, change)

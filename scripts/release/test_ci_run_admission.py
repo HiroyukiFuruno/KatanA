@@ -36,8 +36,27 @@ class CiRunAdmissionTests(unittest.TestCase):
         self.assertIn('python3 scripts/release/verify-ci-run.py', gate[start:accepted])
         self.assertIn('--json status,conclusion,url,headSha,databaseId', gate)
         verifier = (root / "scripts/release/verify-ci-run.py").read_text()
-        self.assertIn('/jobs?filter=all&per_page=100', verifier)
+        self.assertIn('job_history_command(endpoint)', verifier)
         self.assertNotIn('/attempts/', verifier)
+        archive = (root / "scripts/release/archive_product_scope.py").read_text()
+        self.assertIn('job_history_command(url)', archive)
+
+    def test_paginated_history_covers_all_attempts(self):
+        module = importlib.import_module("ci_run_admission")
+        endpoint = f"repos/{REPO}/actions/runs/42"
+        self.assertEqual(module.job_history_command(endpoint), [
+            "gh", "api", "--paginate", "--slurp", endpoint + "/jobs?filter=all&per_page=30"
+        ])
+
+    def test_90_jobs_reject_missing_or_repeated_middle_page(self):
+        jobs = job_records()
+        jobs.extend(jobs[0] | {"name": f"Check {i}", "id": i} for i in range(4, 91))
+        pages = [{"total_count": 90, "jobs": jobs[i:i + 30]} for i in (0, 30, 60)]
+        self.assertEqual(self.verify(pages=pages), (42, 2))
+        with self.assertRaises(ValueError):
+            self.verify(pages=[pages[0], pages[2]])
+        with self.assertRaises(ValueError):
+            self.verify(pages=[pages[0], pages[2], pages[2]])
 
     def verify(self, run=None, jobs=None, after=None, pages=None):
         run = run_record() if run is None else run

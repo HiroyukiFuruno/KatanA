@@ -155,6 +155,10 @@ check: sweep fmt-check biome-js-lint lint-impacted test check-platforms
 check-push: sweep fmt-check biome-js-lint lint-impacted test test-screenshot-impacted
     @echo "✅ All checks passed"
 
+# Apple Silicon で Draft の対象を検査し、要約を PR に提出する
+mac-evidence pr:
+    {{RTK_CMD}}python3 -B scripts/ci/mac_evidence/collect.py "{{pr}}" --publish
+
 # Full local verification incl. cross-platform checks
 check-local: sweep fmt lint test-integration coverage check-platforms
     @echo "✅ All checks passed"

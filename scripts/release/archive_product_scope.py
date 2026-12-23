@@ -2,9 +2,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
+import re
+import runpy
 import subprocess
 
 from archive_51 import git, verify_scope, SPEC
+from ci_run_admission import job_history_command
 from ci_run_receipt import make_receipt
 from document_host_io import decode, read, require
 from future_publication_download import api, selected_assets
@@ -29,8 +32,27 @@ def verified_specs(original, modified, added):
     return original[:start] + replace + "\n" + original[end:], TITLE + added.split("\n\n", 1)[1].strip() + "\n"
 
 
-def verify_records(source):
-    tasks = verify_scope(source, CHANGE)
+def archive_revision(source, base):
+    require(re.fullmatch(r"[0-9a-f]{40}", base), "invalid archive revision")
+    git("merge-base", "--is-ancestor", base, "HEAD")
+    # WHY: タグ直後の保管マージを一度だけ検証し、以後の各マージは当時の公開対象判定で照合する。
+    history = git("rev-list", "--reverse", "--first-parent", f"{source}..{base}").decode().split()
+    require(history and git("rev-parse", history[0] + "^1").decode().strip() == source,
+            "release is not the parent of the archive")
+    archive = history[0]
+    require(not git("diff", "--name-only", archive, "HEAD", "--", "openspec"),
+            "the merged archive cannot change during CI updates")
+    classify = runpy.run_path(str(Path(__file__).with_name("classify-release-change.py")))
+    for before, after in zip(history, history[1:]):
+        require(not git("diff", "--name-only", before, after, "--", "openspec")
+                and classify["release_control_delta"](Path.cwd(), before, after),
+                "non-CI changes intervened after archival")
+    return archive
+
+
+def verify_records(source, *, archived_base=None):
+    revision = "HEAD" if archived_base is None else archive_revision(source, archived_base)
+    tasks = verify_scope(source, CHANGE, revision=revision)
     old = git("show", f"{source}:openspec/changes/{CHANGE}/tasks.md")
     require(old.replace(b"- [ ] 4.", b"- [x] 4.") == tasks.read_bytes()
             and b"[ ]" not in tasks.read_bytes(), "unexpected task changes")
@@ -41,6 +63,7 @@ def verify_records(source):
     require(specs == (SPEC.read_text(), NEW_SPEC.read_text()), "formal requirements differ")
     for path in [SPEC, NEW_SPEC, *[p for p in tasks.parent.rglob("*") if p.is_file()]]:
         require(git("ls-tree", "HEAD", "--", str(path)).startswith(b"100644 blob "), "invalid file mode")
+    return tasks
 
 
 def source_ci(source):
@@ -52,8 +75,7 @@ def source_ci(source):
     run_id = latest["databaseId"]
     url = f"repos/{REPOSITORY}/actions/runs/{run_id}"
     before = api(url)
-    jobs = decode(subprocess.check_output(["gh", "api", "--paginate", "--slurp",
-                                          f"{url}/jobs?filter=all&per_page=100"], timeout=60))
+    jobs = decode(subprocess.check_output(job_history_command(url), timeout=60))
     tree = git("rev-parse", f"{source}^{{tree}}").decode().strip()
     return make_receipt(before, jobs, api(url), source, run_id, REPOSITORY, tree)
 

@@ -163,22 +163,7 @@ if [[ ( "$CURRENT_BRANCH" == "release/v0.22.47-public-release-evidence" && "$TAR
 fi
 
 # 6. Branch naming vs Target Version for Release branches
-if [[ "$CURRENT_BRANCH" =~ ^release/ ]]; then
-    if ! BRANCH_VERSION=$(bash "$RELEASE_BRANCH_VERSION_SCRIPT" "$CURRENT_BRANCH" 2>/dev/null); then
-         error "Branch name '$CURRENT_BRANCH' does not follow release/vX.Y.Z or release/vX.Y.Z-name format."
-         exit 1
-    fi
-
-    if [[ "$BRANCH_VERSION" != "$TARGET_VERSION" && "$RELEASE_CONTROL_ONLY_REQUESTED" != "true" ]]; then
-        error "Branch version (v${BRANCH_VERSION}) does not match target version (v${TARGET_VERSION})."
-        exit 1
-    fi
-    if [[ "$BRANCH_VERSION" == "$TARGET_VERSION" ]]; then
-        success "Branch version matches target version."
-    else
-        success "Verified release-control-only change uses the published target version."
-    fi
-fi
+validate_readiness_branch
 
 # 7. Run preflight
 if [[ "$CONTROLLER_REPAIR_MODE" == "true" ]]; then
@@ -193,7 +178,5 @@ else
         exit 1
     fi
 fi
-
-success "Mechanical pre-PR checks passed for v${TARGET_VERSION}."
 
 success "Mechanical pre-PR checks passed."

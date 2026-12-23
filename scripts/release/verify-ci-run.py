@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ci_run_admission import verify_identity, verify_run
+from ci_run_admission import job_history_command, verify_identity, verify_run
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
@@ -48,8 +48,7 @@ def main() -> int:
         endpoint = f"repos/{repository}/actions/runs/{args.run_id}"
         before = _read(["gh", "api", endpoint])
         attempt = verify_identity(before, args.sha, args.run_id, repository)
-        pages = _read(["gh", "api", "--paginate", "--slurp",
-                       f"{endpoint}/jobs?filter=all&per_page=100"])
+        pages = _read(job_history_command(endpoint))
         after = _read(["gh", "api", endpoint])
         verify_run(before, pages, after, args.sha, args.run_id, repository)
         if args.receipt:

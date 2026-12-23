@@ -133,6 +133,18 @@ class ReleaseControlGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Verified release-control-only change uses the published target version", result.stdout)
 
+    def test_ci_branch_requires_verified_control_scope(self):
+        env = {"GITHUB_HEAD_REF": "release/ci-macos-local-343"}
+        result = self.check(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(self.check(env | {"RELEASE_HEAD_SHA": self.base}).returncode, 0)
+        self.assertNotEqual(self.check({"GITHUB_HEAD_REF": "release/ci-"}).returncode, 0)
+        bad = subprocess.run(["zsh", "-f", "scripts/release/check-pr-ready.sh", "1.2.3",
+                              "--post-release-evidence"], cwd=self.root, env=self.environment | env,
+                             capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("does not follow release", bad.stderr + bad.stdout)
+
     def test_normal_release_rejects_older_branch_version(self):
         env = self.environment | {"GITHUB_HEAD_REF": "release/v1.2.2-ca-task-372"}
         result = subprocess.run(["zsh", "-f", str(self.root / "scripts/release/check-pr-ready.sh"), "1.2.3", "--post-release-evidence"], cwd=self.root, env=env, capture_output=True, text=True)

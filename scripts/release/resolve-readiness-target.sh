@@ -153,3 +153,28 @@ if [[ -z "$TASK_GATE_MODE" ]]; then
         TASK_GATE_MODE="strict"
     fi
 fi
+
+# WHY: CI 専用モードの差分と公開状態を確認した後にだけ、バージョンなしの CI ブランチを扱う。
+validate_readiness_branch() {
+    local BRANCH_VERSION
+    if [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" && "$CURRENT_BRANCH" =~ ^release/ci-[a-z0-9][a-z0-9-]*$ ]]; then
+        if [[ "$TARGET_VERSION" == "0.22.52" && ! -e openspec/changes/v0-22-52-release-backlog ]]; then
+            TASK_GATE_MODE=post-release-evidence
+        fi
+    elif [[ "$CURRENT_BRANCH" =~ ^release/ ]]; then
+        if ! BRANCH_VERSION=$(bash "$RELEASE_BRANCH_VERSION_SCRIPT" "$CURRENT_BRANCH" 2>/dev/null); then
+             error "Branch name '$CURRENT_BRANCH' does not follow release/vX.Y.Z or release/vX.Y.Z-name format."
+             exit 1
+        fi
+
+        if [[ "$BRANCH_VERSION" != "$TARGET_VERSION" && "$RELEASE_CONTROL_ONLY_REQUESTED" != "true" ]]; then
+            error "Branch version (v${BRANCH_VERSION}) does not match target version (v${TARGET_VERSION})."
+            exit 1
+        fi
+        if [[ "$BRANCH_VERSION" == "$TARGET_VERSION" ]]; then
+            success "Branch version matches target version."
+        else
+            success "Verified release-control-only change uses the published target version."
+        fi
+    fi
+}

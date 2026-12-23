@@ -60,16 +60,25 @@ def inventory_installer_variants(workflows):
     name = "release-readiness.yml"
     source = workflows[name]
     valid = f"        uses: {action}@{old}"
-    if source.count(valid) != 1:
-        raise AssertionError("expected exact installer line")
-    for label, replacement in (
-        ("mutable ref", f"        uses: {action}@main"),
-        ("wrong action", f"        uses: other/action@{old}"),
-        ("comment", f"        # uses: {action}@{old}"),
-        ("run body", f"        run: |\n          uses: {action}@{old}"),
-        ("wrong step", f"        uses: other/action@{old}\n      - name: Decoy\n{valid}"),
-    ):
-        variants.append((label, workflows | {name: source.replace(valid, replacement, 1)}, False))
+    for step in ("Install Linux release check tools", "Install release validation tools"):
+        # WHY: 同じ導入アクションを使う両方の手順で、それぞれ単独の改変を検出する。
+        marker = f"      - name: {step}\n"
+        if source.count(marker) != 1:
+            raise AssertionError(f"expected one {step} step")
+        prefix, rest = source.split(marker)
+        block, separator, tail = rest.partition("\n      - ")
+        if block.count(valid) != 1:
+            raise AssertionError(f"expected exact installer line in {step}")
+        for label, replacement in (
+            ("partial rotation", f"        uses: {action}@{new}"),
+            ("mutable ref", f"        uses: {action}@main"),
+            ("wrong action", f"        uses: other/action@{old}"),
+            ("comment", f"        # uses: {action}@{old}"),
+            ("run body", f"        run: |\n          uses: {action}@{old}"),
+            ("wrong step", f"        uses: other/action@{old}\n      - name: Decoy\n{valid}"),
+        ):
+            changed = prefix + marker + block.replace(valid, replacement, 1) + separator + tail
+            variants.append((f"{step}: {label}", workflows | {name: changed}, False))
     return variants
 
 

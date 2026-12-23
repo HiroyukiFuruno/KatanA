@@ -79,6 +79,10 @@ def classify(root: Path, base: str, head: str) -> bool:
         raise ValueError("base is not an ancestor of head")
     if subprocess.run(["git", "diff", "--quiet", head, "HEAD", "--"], cwd=root).returncode != 0:
         raise ValueError("checkout HEAD tree does not match the requested head")
+    return release_control_delta(root, base, head)
+
+
+def release_control_delta(root: Path, base: str, head: str) -> bool:
     base_workflow = git(root, "show", f"{base}:{WORKFLOW}")
     patterns = paths_ignore(base_workflow)
     changed = [path for path in git(root, "diff", "--name-only", "-z", "--no-renames", base, head).split("\0") if path]
