@@ -73,7 +73,9 @@ class CargoLeaseIdentityTests(unittest.TestCase):
 
         if os.name != "nt":
             unsafe_runtime = self.root / "unsafe-runtime"
-            unsafe_runtime.mkdir(mode=0o755)
+            unsafe_runtime.mkdir()
+            # WHY: 証跡収集時の umask 077 に左右されず、拒否すべき権限を再現する。
+            unsafe_runtime.chmod(0o755)
             with self.assertRaisesRegex(lease.LeaseUnavailable, "mode 0700"):
                 lease.lease_path(self.target, unsafe_runtime)
 
