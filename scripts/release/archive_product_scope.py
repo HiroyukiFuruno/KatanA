@@ -7,6 +7,7 @@ import runpy
 import subprocess
 
 from archive_51 import git, verify_scope, SPEC
+from ci_run_admission import job_history_command
 from ci_run_receipt import make_receipt
 from document_host_io import decode, read, require
 from future_publication_download import api, selected_assets
@@ -74,8 +75,7 @@ def source_ci(source):
     run_id = latest["databaseId"]
     url = f"repos/{REPOSITORY}/actions/runs/{run_id}"
     before = api(url)
-    jobs = decode(subprocess.check_output(["gh", "api", "--paginate", "--slurp",
-                                          f"{url}/jobs?filter=all&per_page=100"], timeout=60))
+    jobs = decode(subprocess.check_output(job_history_command(url), timeout=60))
     tree = git("rev-parse", f"{source}^{{tree}}").decode().strip()
     return make_receipt(before, jobs, api(url), source, run_id, REPOSITORY, tree)
 

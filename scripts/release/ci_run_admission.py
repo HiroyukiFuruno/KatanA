@@ -10,6 +10,11 @@ FULL_JOBS = REQUIRED_JOBS | LINT_JOBS | {"Dependency Supply Chain", "CodeQL Secu
 WORKFLOW = ".github/workflows/test-and-build.yml"
 
 
+def job_history_command(endpoint: str) -> list[str]:
+    # WHY: 多数の再試行を1ページで求めると GitHub が 502 を返すため、全試行を小分けで取得する。
+    return ["gh", "api", "--paginate", "--slurp", f"{endpoint}/jobs?filter=all&per_page=30"]
+
+
 def _positive(value):
     return type(value) is int and value > 0
 
