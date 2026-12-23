@@ -25,6 +25,9 @@ class ArchiveProductScope(unittest.TestCase):
                            (active / "tasks.md", "- [x] 2.5 done\n- [ ] 4.2 publish\n")):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(data)
+        workflow = Path(".github/workflows/build-and-release.yml")
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("on:\n  pull_request:\n    paths-ignore:\n      - 'scripts/**'\n")
         self.commit()
         self.source = git("rev-parse", "HEAD").decode().strip()
         self.archive = active.parent / "archive" / f"2026-12-22-{CHANGE}"
@@ -60,10 +63,36 @@ class ArchiveProductScope(unittest.TestCase):
             path.write_bytes(git("show", f"{base}:{path}"))
             self.commit()
 
+    def test_consecutive_ci_followups_use_original_archive(self):
+        workflow = Path("scripts/ci/example.py")
+        workflow.parent.mkdir(parents=True)
+        for generation in range(3):
+            base = git("rev-parse", "HEAD").decode().strip()
+            workflow.write_text(f"print({generation})\n")
+            self.commit()
+            self.assertEqual(verify_records(self.source, archived_base=base), self.archive / "tasks.md")
+
+    def test_prior_archive_edit_is_not_ci_maintenance(self):
+        (self.archive / "extra.md").write_text("unexpected")
+        self.commit()
+        with self.assertRaises(ValueError):
+            verify_records(self.source, archived_base=git("rev-parse", "HEAD").decode().strip())
+
     def test_intervening_product_change_is_not_an_archive(self):
         Path("Cargo.lock").write_text("new")
         self.commit()
         with self.assertRaises(ValueError):
+            verify_records(self.source, archived_base=git("rev-parse", "HEAD").decode().strip())
+
+    def test_reverted_product_change_does_not_hide_a_non_ci_merge(self):
+        product = Path("Cargo.lock")
+        product.write_text("unexpected")
+        self.commit()
+        product.unlink()
+        Path("scripts").mkdir()
+        Path("scripts/check.py").write_text("print(1)\n")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "non-CI"):
             verify_records(self.source, archived_base=git("rev-parse", "HEAD").decode().strip())
 
     def test_changes_outside_records(self):
