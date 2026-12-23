@@ -30,7 +30,8 @@ def pinned_installer(source, job, step, tool):
 
 class InventoryWiringTests(unittest.TestCase):
     def test_tool_installers_share_the_pinned_coverage_compatible_revision(self) -> None:
-        cases = (("release-readiness.yml", "release-check", "Install release validation tools", "cargo-deny@0.20.2,cargo-llvm-cov@0.9.1"),
+        cases = (("release-readiness.yml", "release-check", "Install Linux release check tools", "just"),
+                 ("release-readiness.yml", "release-check", "Install release validation tools", "cargo-deny@0.20.2,cargo-llvm-cov@0.9.1"),
                  ("build-and-release.yml", "preflight", "Install release validation tools", "cargo-deny@0.20.2,cargo-llvm-cov@0.9.1"),
                  ("build-and-release.yml", "cleanup_default", None, "just,cargo-deny@0.20.2"),
                  ("test-and-build.yml", "test", "Install just", "just"),
