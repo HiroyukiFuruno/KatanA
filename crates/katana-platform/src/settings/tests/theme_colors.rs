@@ -84,13 +84,8 @@ fn test_select_preset_for_mode_light() {
     );
 }
 
-#[test]
-fn test_select_preset_for_mode_unknown() {
-    assert_eq!(
-        SettingsDefaultOps::select_preset_for_mode(None),
-        ThemePreset::KatanaDark
-    );
-}
+#[path = "theme_preset_unknown_tests.rs"]
+mod theme_preset_unknown_tests;
 
 #[test]
 fn test_legacy_theme_colors_migration() {
@@ -199,8 +194,5 @@ fn test_legacy_theme_colors_migration_light() {
     );
 }
 
-#[test]
-fn test_theme_mode_to_theme_string() {
-    assert_eq!(ThemeMode::Dark.to_theme_string(), "dark");
-    assert_eq!(ThemeMode::Light.to_theme_string(), "light");
-}
+#[path = "theme_mode.rs"]
+mod theme_mode;

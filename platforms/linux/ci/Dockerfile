@@ -15,6 +15,8 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     libdbus-1-dev \
     fonts-dejavu-core \
+    fonts-noto-cjk \
+    fonts-noto-color-emoji \
     curl \
     ca-certificates \
     python3 \

@@ -15,6 +15,11 @@ class WindowsStartupTraceContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SCRIPT.read_text(encoding="utf-8")
+        for name in ("startup-trace-native.ps1", "startup-trace-recording.ps1"):
+            directive = f". (Join-Path $PSScriptRoot '{name}')"
+            if cls.source.count(directive) != 1:
+                raise AssertionError(f"missing or repeated trace module: {name}")
+            cls.source = cls.source.replace(directive, SCRIPT.with_name(name).read_text(encoding="utf-8"))
 
     def test_requires_existing_candidate_and_diagnostic_directory(self):
         self.assertIn("[Parameter(Mandatory = $true)]", self.source)

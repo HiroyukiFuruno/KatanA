@@ -6,6 +6,7 @@ use katana_core::document_source::{BinaryDocumentFormat, MAX_BINARY_DOCUMENT_BYT
 use sha2::{Digest, Sha256};
 
 use super::super::super::cancellable_read::{CancellableReader, ReadCancellation};
+use super::super::super::local_preview_file;
 use super::super::source_io::{enforce_size_limit, file_url, revision_digest};
 use super::super::types::DocumentFailure;
 use super::SourceRevision;
@@ -35,7 +36,7 @@ impl SourceRevisionProbe {
         if uri != known.uri {
             return Ok(None);
         }
-        let Some(mut file) = Self::open_regular(&canonical)? else {
+        let Some(mut file) = Self::open_regular(&canonical, &cancellation)? else {
             return Ok(None);
         };
         let (revision, bytes) = Self::hash(
@@ -48,7 +49,10 @@ impl SourceRevisionProbe {
         Ok(Some(Self { revision }))
     }
 
-    fn open_regular(path: &Path) -> Result<Option<File>, DocumentFailure> {
+    fn open_regular(
+        path: &Path,
+        cancellation: &ReadCancellation<impl Fn() -> bool>,
+    ) -> Result<Option<File>, DocumentFailure> {
         if !path
             .metadata()
             .map_err(|error| Self::failure(path, error))?
@@ -56,7 +60,8 @@ impl SourceRevisionProbe {
         {
             return Ok(None);
         }
-        let file = File::open(path).map_err(|error| Self::failure(path, error))?;
+        let file = local_preview_file::open(path, MAX_BINARY_DOCUMENT_BYTES, cancellation)
+            .map_err(|error| Self::failure(path, error))?;
         if !file
             .metadata()
             .map_err(|error| Self::failure(path, error))?

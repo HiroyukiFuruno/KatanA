@@ -72,7 +72,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev fonts-noto-cjk gcc g++ pkg-config libdbus-1-dev
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev fonts-noto-cjk fonts-noto-color-emoji gcc g++ pkg-config libdbus-1-dev
       - name: Build Office worker
         if: inputs.office_worker
         shell: bash
@@ -96,10 +96,13 @@ jobs:
 
   docs-scope:
     name: Change scope
+    permissions:
+      contents: read
+      actions: read
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     outputs:
-      skip_product_checks: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.docs_only == 'true' || steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.audit_reason_only == 'true') }}
+      skip_product_checks: ${{ steps.docs_scope.outcome == 'success' && (steps.docs_scope.outputs.docs_only == 'true' || steps.docs_scope.outputs.scratch_only == 'true' || steps.docs_scope.outputs.audit_reason_only == 'true' || (steps.archive_scope.outcome == 'success' && steps.archive_scope.outputs.verified == 'true' && steps.scope_contract.outcome == 'success')) }}
       audit_reason_only: ${{ steps.docs_scope.outcome == 'success' && steps.docs_scope.outputs.audit_reason_only == 'true' }}
       audit_reason_scan_success: ${{ steps.audit_reason_scan.outcome == 'success' }}
       scope_contract_success: ${{ steps.scope_contract.outcome == 'success' }}
@@ -117,6 +120,20 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
         run: bash .github/scripts/check-docs-change-scope.sh
+      - name: Match archived records to the verified product and published source
+        id: archive_scope
+        if: github.event_name == 'pull_request' && github.head_ref == 'release/v0.22.52-public-release-evidence' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- . ':(exclude)openspec/**' &&
+             python3 -B scripts/release/archive_product_scope.py; then
+            echo "Verified published source and archive."
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+            echo "Archive scope not proven. Running the full product checks."
+          fi
       - name: Install audit tool for advisory reason-only scope
         id: audit_reason_tool
         if: steps.docs_scope.outputs.audit_reason_only == 'true'
@@ -134,7 +151,9 @@ jobs:
         id: scope_contract
         continue-on-error: true
         shell: bash
-        run: python3 -B -m unittest scripts/ci/test_change_scope.py -v
+        run: |
+          python3 -B -m unittest scripts/ci/test_change_scope.py -v
+          python3 -B scripts/release/test_archive_product_scope.py
 
   test:
     name: Test and Build (${{ matrix.os }})
@@ -251,6 +270,7 @@ jobs:
           key: ${{ steps.windows_target_identity.outputs.cache_key }}
 
       - name: Cache Cargo registry & target
+        id: host_target_cache
         if: runner.os != 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -263,11 +283,34 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-test-no-debug-info-v1-
 
+      - name: Report source identity and test selection
+        if: needs.docs-scope.outputs.skip_product_checks != 'true'
+        shell: bash
+        env:
+          LOCK_DIGEST: ${{ hashFiles('**/Cargo.lock') }}
+          HOST_HIT: ${{ steps.host_target_cache.outputs.cache-hit }}
+          WINDOWS_HIT: ${{ steps.windows_target_cache.outputs.cache-hit }}
+          WINDOWS_ELIGIBLE: ${{ steps.windows_target_identity.outputs.cache_eligible }}
+        run: |
+          source=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          hit="$HOST_HIT"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            hit="$WINDOWS_HIT"
+            if [[ "$WINDOWS_ELIGIBLE" != true ]]; then hit=ineligible; fi
+          fi
+          {
+            echo "### $RUNNER_OS $RUNNER_ARCH"
+            echo "Run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, commit $source, tree $tree, lock digest $LOCK_DIGEST"
+            echo "Exact build cache hit = ${hit:-absent}. Reused test results = 0."
+            echo "All product checks run because no matching records-only scope was proven."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev fonts-noto-cjk gcc g++ pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libfreetype-dev libfontconfig-dev fonts-noto-cjk fonts-noto-color-emoji gcc g++ pkg-config libdbus-1-dev mesa-vulkan-drivers vulkan-tools
 
       - name: Verify software Vulkan adapter (Linux)
         if: runner.os == 'Linux' && needs.docs-scope.outputs.skip_product_checks != 'true'
@@ -344,6 +387,13 @@ jobs:
       - name: Test patched native surface size contracts
         if: needs.docs-scope.outputs.skip_product_checks != 'true'
         run: just test-wgpu-native-surface-size
+
+      - name: Check Windows tests with static CRT
+        if: runner.os == 'Windows' && needs.docs-scope.outputs.skip_product_checks != 'true'
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx 'host: x86_64-pc-windows-msvc'
+          CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=+crt-static cargo check --locked --workspace --tests
 
       - name: Run tests
         if: needs.docs-scope.outputs.skip_product_checks != 'true'

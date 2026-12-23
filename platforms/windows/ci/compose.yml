@@ -14,7 +14,8 @@ services:
       - CARGO_PROFILE_TEST_DEBUG
       - CARGO_PROFILE_DEV_STRIP
       - CARGO_PROFILE_TEST_STRIP
-    command: cargo xwin check --workspace --target x86_64-pc-windows-msvc --tests
+    # クロス検査用のフラグを配布ビルドの環境には渡さない。
+    command: env CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=-crt-static cargo xwin check --locked -q --workspace --target x86_64-pc-windows-msvc --tests
 
 volumes:
   katana-windows-target:

@@ -67,6 +67,29 @@ fn test_scan_directory_empty_extension() {
     assert_scan_directory(dir.path(), &cancel, &memory, "md", 0);
 }
 
+#[test]
+fn regression_extensionless_excludes_hide_matching_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("keep"), "visible").unwrap();
+    std::fs::write(dir.path().join("skip"), "excluded").unwrap();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let memory = std::collections::HashSet::new();
+    let tree = ScannerOps::scan_directory(
+        dir.path(),
+        &[],
+        10,
+        0,
+        &[String::new()],
+        &["skip".to_string()],
+        &cancel,
+        &memory,
+    )
+    .unwrap();
+
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].path().file_name().unwrap(), "keep");
+}
+
 fn assert_scan_directory(
     path: &std::path::Path,
     cancel: &Arc<AtomicBool>,

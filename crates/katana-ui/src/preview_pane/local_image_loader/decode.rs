@@ -1,7 +1,7 @@
 use super::super::cancellable_read::{CancellableReader, ReadCancellation};
+use super::super::local_preview_file;
 use crate::preview_pane::image_perf::{ImagePerf, ImageRequestTrace};
 use eframe::egui;
-use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
@@ -31,7 +31,8 @@ fn read_image_bytes<F: Fn() -> bool>(
     trace: Option<ImageRequestTrace>,
 ) -> Result<Vec<u8>, String> {
     ImagePerf::emit(trace, "file_open_begin", path, format_args!(""));
-    let file = File::open(path).map_err(|error| error.to_string())?;
+    let file = local_preview_file::open(path, usize::MAX, cancellation)
+        .map_err(|error| error.to_string())?;
     ImagePerf::emit(trace, "file_open_end", path, format_args!(""));
     let capacity = file
         .metadata()
@@ -127,6 +128,28 @@ fn is_svg(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_file_opens_png_with_nonuniform_pixels() {
+        let path = std::env::var_os("KATANA_TEST_PREVIEW_PNG")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../assets/icon.iconset/icon_256x256.png")
+            });
+        let cancellation = ReadCancellation::new(|| false);
+        let image =
+            ImageDecodeOps::load_image(&path, crate::theme_bridge::WHITE, &cancellation, None)
+                .expect("PNG preview");
+        let mut pixels = image.pixels().iter();
+        let first = pixels.next().expect("first pixel");
+        assert!(pixels.any(|pixel| pixel != first));
+        let reopened =
+            ImageDecodeOps::load_image(&path, crate::theme_bridge::WHITE, &cancellation, None)
+                .expect("reopen");
+        assert_eq!(image.size(), reopened.size());
+        assert!(image.pixels() == reopened.pixels());
+    }
 
     #[test]
     fn local_svg_is_rasterized_and_composited() {

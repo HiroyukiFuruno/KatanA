@@ -2,6 +2,24 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.52] - 2026-12-22 05:20:21 (UTC)
+
+### ✨ Improvements
+
+- Skip duplicate Windows package submissions when the same version is already available or pending in WinGet.
+
+### 🐛 Bug Fixes
+
+- Reopen Office documents from the unchanged original if the temporary conversion folder disappears.
+- On macOS, show the first image preview even when file event registration is slow.
+- On macOS, wait for iCloud to download an image or Office document before previewing it.
+- Restore the Japanese rule explanations and GitHub links opened from Docs.
+
+### 🔧 System
+
+- Update the JavaScript engine used to render math to address a security vulnerability.
+- Verify that each installer comes from the reviewed version before publishing an update.
+
 ## [0.22.51] - 2026-12-20 02:01:06 (UTC)
 
 ### ✨ Improvements

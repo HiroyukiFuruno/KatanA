@@ -4,45 +4,17 @@ use crate::app_state::StatusType;
 use crate::shell::KatanaApp;
 use std::path::{Path, PathBuf};
 
+use super::file_open_policy as policy;
+
 pub(crate) struct FileOpenOps;
 
 impl FileOpenOps {
-    const DRAWIO_EXTENSIONS: &'static [&'static str] = &["drawio", "drowio"];
-
     pub(crate) fn supported_extensions(app: &KatanaApp) -> Vec<String> {
-        let mut extensions = app
-            .state
-            .config
-            .settings
-            .settings()
-            .workspace
-            .visible_extensions
-            .clone();
-        Self::append_extensions(
-            &mut extensions,
-            katana_core::workspace::TreeEntry::image_extensions(),
-        );
-        Self::append_extensions(
-            &mut extensions,
-            katana_core::workspace::TreeEntry::html_extensions(),
-        );
-        Self::append_extensions(
-            &mut extensions,
-            katana_core::workspace::TreeEntry::document_extensions(),
-        );
-        Self::append_extensions(&mut extensions, Self::DRAWIO_EXTENSIONS);
-        Self::append_extensions(
-            &mut extensions,
-            katana_core::workspace::TreeEntry::canvas_extensions(),
-        );
-        extensions
+        policy::supported_extensions(app)
     }
 
     pub(crate) fn dialog_extensions(app: &KatanaApp) -> Vec<String> {
-        Self::supported_extensions(app)
-            .into_iter()
-            .filter(|extension| !extension.is_empty())
-            .collect()
+        policy::dialog_extensions(app)
     }
 
     pub(crate) fn open_in_current_workspace(app: &mut KatanaApp, path: PathBuf) {
@@ -110,40 +82,11 @@ impl FileOpenOps {
     }
 
     pub(crate) fn is_openable_file(app: &KatanaApp, path: &Path) -> bool {
-        path.is_file() && Self::has_supported_extension(app, path)
-    }
-
-    fn has_supported_extension(app: &KatanaApp, path: &Path) -> bool {
-        match path.extension().and_then(|it| it.to_str()) {
-            Some(extension) => Self::is_supported_extension(app, extension),
-            None => Self::supported_extensions(app)
-                .iter()
-                .any(|extension| extension.is_empty()),
-        }
-    }
-
-    fn is_supported_extension(app: &KatanaApp, extension: &str) -> bool {
-        Self::supported_extensions(app)
-            .iter()
-            .any(|supported| supported.eq_ignore_ascii_case(extension))
+        policy::is_openable_file(app, path)
     }
 
     fn openable_files(app: &KatanaApp, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-        paths
-            .into_iter()
-            .filter(|path| Self::is_openable_file(app, path))
-            .collect()
-    }
-
-    fn append_extensions(extensions: &mut Vec<String>, additions: &[&str]) {
-        for addition in additions {
-            if !extensions
-                .iter()
-                .any(|extension| extension.eq_ignore_ascii_case(addition))
-            {
-                extensions.push((*addition).to_string());
-            }
-        }
+        policy::openable_files(app, paths)
     }
 
     fn show_invalid_file(app: &mut KatanaApp, path: &Path) {

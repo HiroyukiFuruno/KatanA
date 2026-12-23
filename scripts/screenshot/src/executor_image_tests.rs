@@ -63,7 +63,7 @@ fn local_image_mesh_is_recognized_only_when_visible() {
     );
     let shape = egui::epaint::ClippedShape::new(bounds, egui::Shape::mesh(mesh));
     assert_eq!(
-        local_image_frame_size(&ctx, &[shape.clone()]).unwrap(),
+        local_image_frame_size(&ctx, std::slice::from_ref(&shape)).unwrap(),
         Some([5, 6])
     );
     let hidden = egui::epaint::ClippedShape {

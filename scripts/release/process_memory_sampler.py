@@ -3,19 +3,20 @@
 
 from __future__ import annotations
 
-import argparse
 import ctypes
 import ctypes.util
 import errno
-import json
 import os
 import platform
 import re
 import struct
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
+from datetime import timezone
 from pathlib import Path
 from typing import Any
+from sampler_output import run_sampler
+
 
 DARWIN_RUSAGE_INFO_V4 = 4
 DARWIN_RESIDENT_SIZE_OFFSET = 64
@@ -173,35 +174,8 @@ def sample(pid: int, expected_identity: dict[str, str] | None = None,
     return sample_for_platform(pid, platform.system(), expected_identity,
                                raise_on_missing_process=raise_on_missing_process)
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pid", type=int)
-    parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--expected-start-identity")
-    parser.add_argument("--expected-executable")
-    args = parser.parse_args()
-    expected = {
-        key: value
-        for key, value in (
-            ("start_identity", args.expected_start_identity),
-            ("executable", args.expected_executable),
-        )
-        if value is not None
-    }
-    try:
-        validate_pid(args.pid)
-        result = sample(args.pid, expected or None)
-    except ValueError as error:
-        parser.error(str(error))
-    encoded = json.dumps(result, sort_keys=True) + "\n"
-    if args.output is not None:
-        try:
-            args.output.write_text(encoded, encoding="utf-8")
-        except OSError as error:
-            print(f"FAIL: sampler output write failed: {error}", file=sys.stderr)
-            return 2
-    print(encoded, end="")
-    return 0 if result["status"] == "ok" else 2
+def main():
+    return run_sampler(sample, validate_pid, __doc__)
 
 if __name__ == "__main__":
     raise SystemExit(main())

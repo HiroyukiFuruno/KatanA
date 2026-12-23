@@ -27,6 +27,17 @@ class DockerCacheContractTest(unittest.TestCase):
             for script in (WRAPPER, LOCK, RUNNER):
                 self.assertTrue(script.stat().st_mode & stat.S_IXUSR)
 
+    def test_webtop_runs_provisioning_from_the_mounted_workspace(self):
+        linux = ROOT / "platforms/linux"
+        workspace = "/config/workspace/katana"
+        compose = (linux / "compose.yml").read_text(encoding="utf-8")
+        launcher = (linux / "init.sh").read_text(encoding="utf-8")
+        provision = (linux / "provision.sh").read_text(encoding="utf-8")
+        self.assertIn(f"      - ../../:{workspace}\n", compose)
+        self.assertIn(f"    bash {workspace}/platforms/linux/provision.sh\n", launcher)
+        self.assertIn('source "$(dirname "$0")/provision_report.sh"', provision)
+        self.assertTrue((linux / "provision_report.sh").is_file())
+
     def test_existing_compose_defaults_are_preserved(self):
         for name, path in BASE.items():
             source = path.read_text(encoding="utf-8")

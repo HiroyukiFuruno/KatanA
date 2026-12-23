@@ -52,7 +52,8 @@ def collect(root: Path, work: Path, run_id: str, run_attempt: str, version: str 
         read(raw)
         raw.rename(directory / "identity.json")
     candidate = decode(read(manifests / "artifacts-identity-macos/identity.json"))
-    actual_version, source = publication_candidate(candidate, run_id, run_attempt, version)
+    # 候補から取得した回は版とコミットの抽出だけに使い、採用は実行履歴と配布物で決める。
+    actual_version, source = publication_candidate(candidate, run_id, candidate.get("github_run_attempt"), version)
     try:
         selected, attempt, admitted_source = admit(source, actual_version, work / "run-admission.json", root)
     except ValueError as error:
@@ -62,7 +63,7 @@ def collect(root: Path, work: Path, run_id: str, run_attempt: str, version: str 
     release = api(f"repos/{REPOSITORY}/releases/tags/{actual_version}")
     require(isinstance(release, dict), "Release metadata missing")
     downloaded = download(work / "assets", actual_version, release)
-    result = verify(root, work / "assets", manifests, actual_version, source, run_id, run_attempt)
+    result = verify(root, work / "assets", manifests, actual_version, source, run_id, run_attempt, phase="postpublication")
     verify_unchanged(release, api(f"repos/{REPOSITORY}/releases/tags/{actual_version}"), actual_version)
     require(api(f"repos/{REPOSITORY}/commits/{actual_version}").get("sha") == source,
             "Release tag changed while downloading")
@@ -74,5 +75,7 @@ def collect(root: Path, work: Path, run_id: str, run_attempt: str, version: str 
                "build_manifests": {platform: {"path": f"manifests/artifacts-identity-{platform}/identity.json",
                                                "sha256": file_digest(manifests / f"artifacts-identity-{platform}/identity.json")}
                                    for platform in result["manifests"]}}
+    if result["producers"]:
+        receipt["build_producers"] = result["producers"]
     write_new(work / "publication-identity.json", receipt)
     return receipt

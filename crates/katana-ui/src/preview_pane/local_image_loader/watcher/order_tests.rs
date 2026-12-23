@@ -2,6 +2,7 @@ use super::super::watcher_tests::{RGBA_CHANNELS, prepared_fixture_path, wait_rea
 use super::super::{LocalImageLoader, LocalImageStatus};
 use super::WatchEvent;
 use super::events::send_event;
+use super::registration_fixture::register_fixture;
 use super::tests::{fill_invalidation_queue, release_queue_slot};
 
 const TEST_BACKGROUND: eframe::egui::Color32 = crate::theme_bridge::WHITE;
@@ -12,7 +13,7 @@ fn lost_registered_event_clears_an_already_applied_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     send_event(
         &loader.inner,
         WatchEvent::Failed(
@@ -38,7 +39,7 @@ fn later_registered_event_clears_deferred_failure() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     fill_invalidation_queue(&loader);
     send_event(
         &loader.inner,
@@ -63,7 +64,7 @@ fn later_failed_event_replaces_deferred_failure_after_capacity_returns() {
     let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let (_root, path) = prepared_fixture_path(RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     fill_invalidation_queue(&loader);
     send_event(
         &loader.inner,

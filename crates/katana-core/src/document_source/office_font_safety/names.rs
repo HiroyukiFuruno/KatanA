@@ -67,3 +67,21 @@ impl ArchiveNames {
             .ok_or_else(|| OfficeFontSafetyError::archive("truncated entry name"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{ArchiveNames, CENTRAL_HEADER_BYTES, NAME_LENGTH_LOW_OFFSET};
+
+    #[test]
+    fn rejects_entry_name_declared_beyond_archive_bytes() {
+        let mut bytes = vec![0_u8; CENTRAL_HEADER_BYTES];
+        bytes[NAME_LENGTH_LOW_OFFSET] = 1;
+
+        let error = ArchiveNames::raw_name(&bytes, 0).expect_err("missing entry name");
+
+        assert_eq!(
+            error.to_string(),
+            "Office font package is invalid: truncated entry name"
+        );
+    }
+}

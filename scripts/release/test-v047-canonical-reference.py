@@ -140,7 +140,7 @@ class Canonical47Tests(unittest.TestCase):
         (self.root / CANONICAL_RECORD).unlink()
         ci = self.root / "scripts/ci"
         ci.mkdir(parents=True)
-        for name in ("isolated-test-config.py", "cargo_target_lease.py"):
+        for name in ("isolated-test-config.py", "cargo_target_lease.py", "cargo_lease_paths.py", "cargo_process_group.py"):
             shutil.copyfile(ROOT / "scripts/ci" / name, ci / name)
         generator = self.root / COMMAND
         generator.write_text(f'''#!{sys.executable}

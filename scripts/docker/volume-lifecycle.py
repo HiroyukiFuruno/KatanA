@@ -4,74 +4,23 @@
 No prune operation exists. Unknown or unlabelled volumes are never enumerated
 as deletion candidates. CI caches remain persistent unless individually named.
 """
+
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta, timezone
-import hashlib
+from datetime import datetime
+from datetime import timedelta
+from datetime import timezone
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
-
-OWNER_LABEL = "io.katana.owner"
-PURPOSE_LABEL = "io.katana.purpose"
-RUN_LABEL = "io.katana.run-id"
-OWNER = "HiroyukiFuruno/KatanA"
-RETENTION_DAYS = 30
-RUN_ID_RE = re.compile(r"docker-ui-functional\.[A-Za-z0-9][A-Za-z0-9._-]{0,107}\Z")
-
-
-def docker(*args: str, check: bool = True) -> str:
-    result = subprocess.run(["docker", *args], capture_output=True, text=True, check=False)
-    if check and result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"docker {' '.join(args)} failed")
-    return result.stdout
-
-
-def inspect_volume(name: str) -> dict:
-    raw = json.loads(docker("volume", "inspect", name))
-    if len(raw) != 1:
-        raise RuntimeError(f"expected one volume inspection for {name}")
-    return raw[0]
-
-
-def volume_refs(name: str) -> list[str]:
-    # WHY: 作成済み・停止中のコンテナも参照として保護する。
-    return [line for line in docker("ps", "-aq", "--filter", f"volume={name}").splitlines() if line]
-
-
-def list_owned_volumes() -> list[str]:
-    return [line for line in docker("volume", "ls", "-q", "--filter", f"label={OWNER_LABEL}={OWNER}").splitlines() if line]
-
-
-def cache_preview(volume: dict, references: list[dict] | None) -> dict:
-    labels = volume.get("Labels") or {}
-    usage = volume.get("UsageData")
-    size_bytes = usage.get("Size") if isinstance(usage, dict) else None
-    engine_ref_count = usage.get("RefCount") if isinstance(usage, dict) else None
-    if not isinstance(size_bytes, int) or isinstance(size_bytes, bool) or size_bytes < 0:
-        size_bytes = None
-    if not isinstance(engine_ref_count, int) or isinstance(engine_ref_count, bool) or engine_ref_count < 0:
-        engine_ref_count = None
-    return {
-        "volume": volume.get("Name"),
-        "purpose": labels.get(PURPOSE_LABEL),
-        "status": "persistent",
-        "reason": "explicit_target_required" if labels.get(PURPOSE_LABEL) == "ci-cache" else "shared_cache_never_deleted",
-        "deletion": "explicit_unreferenced_target_only" if labels.get(PURPOSE_LABEL) == "ci-cache" else "not_supported",
-        "size_bytes": size_bytes,
-        "size_status": "available" if size_bytes is not None else "unknown",
-        "engine_reference_count": engine_ref_count,
-        "referenced_containers": references,
-        "reference_status": (
-            "unknown" if references is None else
-            "partial" if any(item.get("state") == "unknown" for item in references) else
-            "known"
-        ),
-    }
+from volume_engine import (
+    OWNER, OWNER_LABEL, PURPOSE_LABEL, RETENTION_DAYS, RUN_ID_RE, RUN_LABEL, docker,
+    inspect_volume, list_owned_volumes, volume_refs,
+)
+from volume_evidence import cache_preview, evidence_tree_sha256, receipt_for
 
 
 def cache_reference_details(name: str) -> list[dict] | None:
@@ -88,50 +37,6 @@ def cache_reference_details(name: str) -> list[dict] | None:
             state = None
         details.append({"id": container_id, "state": state or "unknown"})
     return details
-
-
-def evidence_tree_sha256(path: Path) -> str:
-    if not path.is_dir():
-        raise ValueError("exported evidence directory is missing")
-    digest = hashlib.sha256()
-    files = sorted(path.rglob("*"), key=lambda item: item.relative_to(path).as_posix())
-    for item in files:
-        if item.is_symlink():
-            raise ValueError("evidence export contains a symlink")
-        if not item.is_file():
-            continue
-        relative = item.relative_to(path).as_posix().encode("utf-8")
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        file_digest = hashlib.sha256()
-        with item.open("rb") as source:
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                file_digest.update(chunk)
-        digest.update(file_digest.digest())
-    return digest.hexdigest()
-
-
-def receipt_for(root: Path, run_id: str, x11_name: str, evidence_name: str) -> tuple[bool, str, datetime | None]:
-    path = root / "tmp" / run_id / "evidence-export-receipt.json"
-    try:
-        receipt = json.loads(path.read_text(encoding="utf-8"))
-        if receipt.get("schema_version") != 1 or receipt.get("owner") != OWNER:
-            return False, "invalid_export_receipt", None
-        if (receipt.get("run_id") != run_id or receipt.get("x11_volume") != x11_name or
-                receipt.get("evidence_volume") != evidence_name):
-            return False, "receipt_volume_mismatch", None
-        evidence_dir = path.parent / "evidence"
-        actual = evidence_tree_sha256(evidence_dir)
-        if receipt.get("evidence_tree_sha256") != actual:
-            return False, "export_hash_mismatch", None
-        exported = datetime.fromisoformat(receipt["exported_at"].replace("Z", "+00:00"))
-        if exported.tzinfo is None:
-            return False, "receipt_timestamp_missing_timezone", None
-        return True, "evidence_exported", exported.astimezone(timezone.utc)
-    except FileNotFoundError:
-        return False, "evidence_not_exported", None
-    except (AttributeError, KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
-        return False, "invalid_export_receipt", None
 
 
 def inspect_ui_run(root: Path, run_id: str, now: datetime) -> dict:

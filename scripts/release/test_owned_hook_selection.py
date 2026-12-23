@@ -26,7 +26,8 @@ class OwnedHookSelectionTests(unittest.TestCase):
             shutil.copy2(HERE / name, source / name)
         ci = self.root / "scripts/ci"
         ci.mkdir(parents=True)
-        shutil.copy2(REPOSITORY_ROOT / "scripts/ci/cargo_target_lease.py", ci / "cargo_target_lease.py")
+        for name in ("cargo_target_lease.py", "cargo_lease_paths.py", "cargo_process_group.py"):
+            shutil.copy2(REPOSITORY_ROOT / "scripts/ci" / name, ci / name)
         shutil.copy2(REPOSITORY_ROOT / "lefthook.yml", self.root / "lefthook.yml")
         (self.root / "Cargo.toml").write_text(
             '[workspace]\nmembers = ["crates/fixture"]\nresolver = "2"\n'

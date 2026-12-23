@@ -32,6 +32,20 @@ fn show_image(
     rect
 }
 
+fn repaint_notifications(
+    context: &egui::Context,
+    loader: &super::local_image_loader::LocalImageLoader,
+) -> std::sync::mpsc::Receiver<()> {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    context.set_request_repaint_callback(move |info| {
+        if info.delay.is_zero() {
+            let _ = tx.try_send(());
+        }
+    });
+    loader.set_repaint_context(context);
+    rx
+}
+
 fn wait_for_failed(
     context: &egui::Context,
     loader: &super::local_image_loader::LocalImageLoader,
@@ -41,16 +55,21 @@ fn wait_for_failed(
         context,
         context.global_style().visuals.window_fill(),
     );
+    let rx = repaint_notifications(context, loader);
     let deadline = Instant::now() + Duration::from_secs(WAIT_SECONDS);
     while Instant::now() < deadline {
-        loader.poll(0);
+        let mut output = context.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+        loader.poll(context.cumulative_pass_nr());
         if matches!(
             loader.request(path, background),
             super::local_image_loader::LocalImageStatus::Failed(_)
         ) {
             return;
         }
-        std::thread::yield_now();
+        /* WHY: 監視登録やデコード完了が UI に通知されなければ、描画は進まない。 */
+        rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("no repaint after watcher registration or missing image decode");
     }
     panic!("missing image must reach the Failed decode state");
 }

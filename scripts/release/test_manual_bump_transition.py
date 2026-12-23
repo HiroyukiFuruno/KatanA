@@ -72,10 +72,34 @@ class ManualBumpTransitionTest(unittest.TestCase):
         self.assertEqual(len(verify_transition(self.root, self.record | {"source": source},
                                                self.base, source, "v0.1.1", 123, 2)), 1)
 
+    def test_only_reviewed_exact_merge_can_bind_generated_commit(self):
+        from manual_bump_transition import REVIEWED_SCHEMA
+        from manual_bump_artifact import validate_commit_metadata
+        tree = git(self.root, "rev-parse", self.source + "^{tree}")
+        generated = git(self.root, "commit-tree", tree, "-p", self.base, "-m", "generated")
+        merged = git(self.root, "commit-tree", tree, "-p", self.base, "-p", generated, "-m", "reviewed")
+        record = self.record | {"schema": REVIEWED_SCHEMA, "source": merged}
+        commits = verify_transition(self.root, record, self.base, merged, "v0.1.1", 123, 2)
+        self.assertEqual(commits, [generated, merged])
+        records = [{"sha": commit, "parents": [{"sha": p} for p in parents],
+                    "commit": {"verification": {"verified": True}}}
+                   for commit, parents in zip(commits, ([self.base], [self.base, generated]))]
+        validate_commit_metadata(records, commits, self.base, reviewed=True)
+        records[-1]["parents"].reverse()
+        with self.assertRaises(ValueError):
+            validate_commit_metadata(records, commits, self.base, reviewed=True)
+        wrong = git(self.root, "commit-tree", self.base + "^{tree}", "-p", self.base, "-p", generated, "-m", "wrong")
+        for invalid in (wrong, self.source, generated):
+            with self.assertRaises(ValueError):
+                verify_transition(self.root, record | {"source": invalid}, self.base, invalid, "v0.1.1", 123, 2)
+        with self.assertRaises(ValueError):
+            verify_transition(self.root, self.record | {"source": merged}, self.base, merged, "v0.1.1", 123, 2)
+
     def test_atomic_request_and_head_conflict_are_fail_closed(self):
         request = build_request(self.root, self.base, "v0.1.1")
         mutation = request["variables"]["input"]
         self.assertEqual(mutation["expectedHeadOid"], self.base)
+        self.assertEqual(mutation["branch"]["branchName"], "release/v0.1.1-manual-bump")
         self.assertEqual({item["path"] for item in mutation["fileChanges"]["additions"]},
                          {"Cargo.toml", "Cargo.lock", "crates/katana-ui/Info.plist"})
         with self.assertRaises(ValueError):

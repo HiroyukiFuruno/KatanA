@@ -101,6 +101,8 @@ KATANA_KDV_OFFICE_WORKER=$(python3 scripts/release/worker_snapshot.py \
 export KATANA_KDV_OFFICE_WORKER
 
 info "Running workspace lib/bin tests with llvm-cov (-j $JOBS)..."
+# WHY: 既存の URL 文字列検査だけでは参照先が 404 でも気づけないため、公開検査で本文を取得する。
+export KATANA_TEST_LIVE_RULE_DOCS=1
 llvm_cov workspace-lib-bin --no-report --jobs "$JOBS" --workspace --lib --bins -q \
     -- --test-threads="$JOBS"
 

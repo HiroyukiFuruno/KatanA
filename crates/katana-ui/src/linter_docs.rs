@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 
 const VIRTUAL_DOC_PREFIX: &str = "Katana://LinterDocs/";
 const KML_DOCS_RAW_BASE: &str =
-    "https://raw.githubusercontent.com/HiroyukiFuruno/katana-markdown-linter/main/upstream_docs";
+    "https://raw.githubusercontent.com/HiroyukiFuruno/katana-markdown-linter/master/upstream_docs";
 const KML_DOCS_GITHUB_BASE: &str =
-    "https://github.com/HiroyukiFuruno/katana-markdown-linter/blob/main/upstream_docs";
+    "https://github.com/HiroyukiFuruno/katana-markdown-linter/blob/master/upstream_docs";
 const MARKDOWNLINT_DOCS_GITHUB_BASE: &str =
     "https://github.com/DavidAnson/markdownlint/blob/main/doc";
 
@@ -114,13 +114,21 @@ mod tests {
     fn japanese_rule_doc_uses_kml_localized_markdown() {
         let identity = LinterDocIdentity::for_language("MD001", "ja");
 
+        let raw =
+            identity.raw_url("https://github.com/DavidAnson/markdownlint/blob/main/doc/md001.md");
+        if std::env::var_os("KATANA_TEST_LIVE_RULE_DOCS").is_some() {
+            let response = ehttp::fetch_blocking(&ehttp::Request::get(&raw)).expect("fetch MD001");
+            assert!(response.ok, "HTTP {} for {raw}", response.status);
+            let text = response.text().expect("Japanese Markdown");
+            assert!(text.starts_with("# `MD001`") && text.contains("\u{898b}\u{51fa}\u{3057}"));
+        }
         assert_eq!(
-            identity.raw_url("https://github.com/DavidAnson/markdownlint/blob/main/doc/md001.md"),
-            "https://raw.githubusercontent.com/HiroyukiFuruno/katana-markdown-linter/main/upstream_docs/ja/md001.md"
+            raw,
+            "https://raw.githubusercontent.com/HiroyukiFuruno/katana-markdown-linter/master/upstream_docs/ja/md001.md"
         );
         assert_eq!(
             identity.github_url(),
-            "https://github.com/HiroyukiFuruno/katana-markdown-linter/blob/main/upstream_docs/ja/md001.md"
+            "https://github.com/HiroyukiFuruno/katana-markdown-linter/blob/master/upstream_docs/ja/md001.md"
         );
     }
 

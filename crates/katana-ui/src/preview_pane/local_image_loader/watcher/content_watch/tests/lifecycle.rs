@@ -2,6 +2,8 @@ use super::*;
 
 #[test]
 fn owner_drop_and_last_target_clear_release_content_watches() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let root = tempfile::tempdir().expect("image directory");
     let path = root.path().join("image.png");
     fixed_png(&path, RED);

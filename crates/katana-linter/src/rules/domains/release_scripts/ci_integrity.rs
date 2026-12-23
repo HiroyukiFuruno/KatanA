@@ -98,8 +98,7 @@ impl ReleaseCiIntegrityOps {
 
     fn valid_commit_line(line: &str) -> bool {
         const PREFIX: &str = "git commit -S -m \"chore: v${TARGET_VERSION}";
-        const SUFFIX: &str =
-            " (#${KATANA_RELEASE_ISSUE})\" -- Cargo.toml Cargo.lock \"$INFO_PLIST\"";
+        const SUFFIX: &str = " (#${KATANA_RELEASE_ISSUE})\" -- Cargo.toml Cargo.lock \"$INFO_PLIST\" scripts/screenshot/Cargo.lock";
         let Some(message) = line
             .strip_prefix(PREFIX)
             .and_then(|rest| rest.strip_suffix(SUFFIX))

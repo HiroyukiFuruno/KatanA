@@ -12,6 +12,7 @@ mod dispatch_secondary;
 mod dispatch_tertiary;
 mod file_open;
 mod file_open_dialog;
+mod file_open_policy;
 mod html_navigation;
 mod html_navigation_document;
 mod image_ingest;

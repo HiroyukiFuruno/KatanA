@@ -22,16 +22,21 @@ def require_all_platforms(workflow: str) -> None:
     if "      target:\n" in workflow or "github.event.inputs.target" in workflow:
         raise ValueError("release workflow must not select a single platform")
     for job in ("build_macos", "smoke_macos", "build_linux", "build_windows"):
-        if re.search(r"(?m)^    if:", job_section(workflow, job)):
-            raise ValueError(f"platform job is conditionally skipped: {job}")
+        # 版生成専用ジョブをスキップする通常公開でも、全OSを必ず検査する。
+        conditions = re.findall(r"(?m)^    if: *(.*)$", job_section(workflow, job))
+        required = "!cancelled() && needs.preflight.result == 'success'"
+        if job == "smoke_macos":
+            required += " && needs.build_macos.result == 'success'"
+        if conditions != ["${{ " + required + " }}"]:
+            raise ValueError(f"platform job must run on every successful preflight: {job}")
 
 
 def require_publication_contract(workflow: str) -> None:
     publish = workflow.split("  publish:", 1)[1]
-    needs = "needs: [preflight, build_macos, smoke_macos, build_linux, build_windows]"
+    needs = "needs: [preflight, source_ci, build_macos, smoke_macos, build_linux, build_windows]"
     success = ("needs.build_macos.result == 'success' && needs.smoke_macos.result == 'success' "
                "&& needs.build_linux.result == 'success' && needs.build_windows.result == 'success'")
-    if needs not in publish or success not in publish:
+    if needs not in publish or success not in publish or "needs.source_ci.result == 'success'" not in publish:
         raise ValueError("publication must require every build and macOS smoke")
     uploads = (
         ("build_macos", "macOS", ("target/release/KatanA-Desktop-*.dmg", "target/release/KatanA-macOS.zip")),
@@ -54,6 +59,16 @@ def require_publication_contract(workflow: str) -> None:
 
 
 class AllOsReleaseContractTests(unittest.TestCase):
+    def test_merge_ci_is_parallel_but_still_mandatory_before_publication(self):
+        workflow = WORKFLOW.read_text()
+        self.assertIn("verify-version-bump-ci.sh", job_section(workflow, "source_ci"))
+        self.assertNotIn("needs: source_ci", job_section(workflow, "build_macos"))
+        publish = job_section(workflow, "publish")
+        self.assertLess(publish.index("verify-version-bump-ci.sh"), publish.index("Download all artifacts"))
+        self.assertLess(publish.index("assert-publication-head.py"), publish.index("gh release create"))
+        with self.assertRaises(ValueError):
+            require_publication_contract(workflow.replace("needs.source_ci.result == 'success'", "true"))
+
     def test_single_platform_guard_cannot_be_reintroduced(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         require_all_platforms(workflow)
@@ -61,6 +76,10 @@ class AllOsReleaseContractTests(unittest.TestCase):
             altered = workflow.replace(f"  {job}:\n", f"  {job}:\n    if: false\n", 1)
             with self.subTest(job=job), self.assertRaises(ValueError):
                 require_all_platforms(altered)
+            section = job_section(workflow, job)
+            targeted = section.replace("!cancelled()", "github.event_name == 'push'")
+            with self.subTest(job=job, restricted=True), self.assertRaises(ValueError):
+                require_all_platforms(workflow.replace(section, targeted))
 
     def test_step_condition_does_not_count_as_job_skip(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")

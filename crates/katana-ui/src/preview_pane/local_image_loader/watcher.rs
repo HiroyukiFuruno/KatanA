@@ -83,7 +83,6 @@ fn drain_requests(
     watched_dirs: &mut HashSet<PathBuf>,
     targets: &mut Targets,
     #[cfg(windows)] content: &mut content_watch::ContentWatch,
-    #[cfg(target_os = "macos")] changes: &mut mac_changes::ImageChanges,
 ) {
     while let Ok(command) = request_rx.try_recv() {
         let WatchCommand::Watch(request) = command else {
@@ -92,8 +91,6 @@ fn drain_requests(
         };
         #[cfg(windows)]
         Registration::register_with_content(request, watcher, watched_dirs, targets, content);
-        #[cfg(target_os = "macos")]
-        changes.observe(&request.path);
         #[cfg(not(windows))]
         Registration::register(request, watcher, watched_dirs, targets);
     }
@@ -123,6 +120,8 @@ mod directory_recovery_tests;
 mod event_path_tests;
 #[cfg(test)]
 mod order_tests;
+#[cfg(test)]
+mod registration_fixture;
 #[cfg(test)]
 mod rename_classification_tests;
 #[cfg(test)]

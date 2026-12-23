@@ -107,3 +107,24 @@ fn unsafe_table_md013_boundary_disables_rule() {
 
     assert!(!options.rules.get("MD013").unwrap().enabled);
 }
+
+#[test]
+fn regression_md013_excluded_code_blocks_leave_rule_active_for_prose() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join(".markdownlint.json"),
+        r#"{"MD013": {"enabled": true, "line_length": 2, "code_block_line_length": 2, "code_blocks": false}}"#,
+    )
+    .unwrap();
+    let state = make_state(&dir);
+    let path = dir.path().join("doc.md");
+    let mut options = MarkdownLinterOptionsBridgeOps::load_effective_options(&state, &path);
+    MarkdownLinterOptionsBridgeOps::disable_unsafe_multibyte_md013(
+        &mut options,
+        "```\na\u{3066}\n```\n",
+    );
+    assert!(options.rules.get("MD013").unwrap().enabled);
+
+    MarkdownLinterOptionsBridgeOps::disable_unsafe_multibyte_md013(&mut options, "a\u{3066}\n");
+    assert!(!options.rules.get("MD013").unwrap().enabled);
+}

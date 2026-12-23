@@ -31,6 +31,25 @@ def load_metadata(path: Path | None) -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
+def javascript_runtime(metadata, errors):
+    packages = metadata["packages"]
+    runtimes = [pkg for pkg in packages if pkg["name"] == "katana-js-runtime"]
+    if len(runtimes) != 1 or runtimes[0].get("source") != CRATES_IO_SOURCE:
+        errors.append("split renderer must resolve one published JavaScript runtime")
+        return {}
+    graph = {node["id"]: node["dependencies"] for node in metadata.get("resolve", {}).get("nodes", [])}
+    pending = [pkg["id"] for pkg in packages if pkg["name"] == "katana-render-runtime"]
+    reachable = set()
+    while pending:
+        current = pending.pop()
+        if current not in reachable:
+            reachable.add(current)
+            pending.extend(graph.get(current, []))
+    if runtimes[0]["id"] not in reachable:
+        errors.append("JavaScript runtime is not reachable from the resolved renderer")
+    return runtimes[0]
+
+
 def validate(metadata: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     packages = metadata.get("packages", [])
@@ -87,7 +106,8 @@ def validate(metadata: dict[str, Any]) -> list[str]:
                          if package.get("name") == "katana-render-runtime"}
     if len(renderer_versions) != 1:
         errors.append("release graph must resolve exactly one renderer version")
-    private_v8 = renderer_versions in ({"0.4.25"}, {"0.4.26"})
+    split_renderer = renderer_versions == {"0.4.27"}
+    private_v8 = split_renderer or renderer_versions in ({"0.4.25"}, {"0.4.26"})
     expected_v8_count = 0 if private_v8 else 1
     if len(v8_packages) != expected_v8_count:
         versions = sorted(
@@ -100,6 +120,8 @@ def validate(metadata: dict[str, Any]) -> list[str]:
     if private_v8:
         renderer = next(package for package in packages
                         if package.get("name") == "katana-render-runtime")
+        if split_renderer:
+            renderer = javascript_runtime(metadata, errors)
         manifest = renderer.get("manifest_path")
         if not isinstance(manifest, str) or not all(
             (Path(manifest).parent / path).is_file()
@@ -134,7 +156,7 @@ def main() -> int:
     versions = {
         package["name"]: package["version"]
         for package in metadata["packages"]
-        if package.get("name") in RENDER_PACKAGES | {"v8"}
+        if package.get("name") in RENDER_PACKAGES | {"v8", "katana-js-runtime"}
     }
     print(
         "OK: published renderer dependency contract satisfied "

@@ -4,6 +4,8 @@ use notify::{Config, Event, Watcher};
 mod directory_watch;
 
 #[cfg(target_os = "macos")]
+mod file_stream;
+#[cfg(target_os = "macos")]
 mod mac_directory;
 #[cfg(target_os = "macos")]
 mod vnode;

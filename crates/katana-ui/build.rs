@@ -32,6 +32,12 @@ fn main() {
 
     if std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default() == "macos" {
         println!("cargo:rerun-if-changed=src/macos_menu.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_common.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_clipboard.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_builder.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_shortcuts.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_language.m");
+        println!("cargo:rerun-if-changed=src/macos_menu_updates.m");
         println!("cargo:rerun-if-changed=Info.plist");
 
         cc::Build::new()

@@ -3,6 +3,9 @@ use notify::Error;
 
 #[test]
 fn repeated_anonymous_not_found_after_recovery_overflows_without_failing_live_targets() {
+    /* WHY: FSEventsの再登録が別テストの初回登録と競合し、画像の待機期限を消費する。 */
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let mut fixture = DispatchFixture::new();
     std::fs::remove_dir_all(&fixture.old).expect("remove nested watched root");
 
@@ -53,6 +56,8 @@ fn assert_live_unrelated_target(fixture: &DispatchFixture) {
 
 #[test]
 fn non_anonymous_errors_continue_to_fail_targets() {
+    #[cfg(target_os = "macos")]
+    let _watch_guard = crate::test_render_env::RenderEnvLock::lock();
     let mut fixture = DispatchFixture::new();
     let path = fixture.unrelated.join("other.png");
     let missing = fixture._root.path().join("pathful-missing");

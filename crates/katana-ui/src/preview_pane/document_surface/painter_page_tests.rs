@@ -43,3 +43,26 @@ fn texture_update_reuses_fingerprint_and_page_can_overflow_viewport() {
         egui::vec2(DISPLAY_WIDTH, DISPLAY_HEIGHT)
     );
 }
+
+#[test]
+fn page_without_a_texture_still_reports_viewport_size() {
+    use super::{DocumentSurfaceCommand, DocumentViewport};
+
+    let context = crate::test_ui::Context::default();
+    let frame = super::super::worker_tests::test_frame();
+    let page = frame.surface.page().expect("page surface");
+    let mut owner = super::DocumentFramePainter {
+        texture: None,
+        texture_fingerprint: Some(page.fingerprint.clone()),
+    };
+
+    context.run_ui(egui::RawInput::default(), |ui| {
+        let size = ui.available_size();
+        let commands = super::paint(&mut owner, ui, &frame.surface, 7);
+        let expected = DocumentViewport::new(size.x as u32, size.y as u32);
+        assert!(matches!(
+            commands.as_slice(),
+            [DocumentSurfaceCommand::Resize(viewport)] if *viewport == expected
+        ));
+    });
+}

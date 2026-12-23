@@ -36,6 +36,9 @@ header "Preflight checks for v${VERSION}"
 bash scripts/release/check-git-capability.sh
 # 1. Release flow ownership contract
 info "1/14 Verifying release flow ownership contract..."
+python3 -B scripts/check_file_length.py --all
+python3 -B scripts/ci/test_file_lengths.py
+python3 -B scripts/ci/test_external_library_lines.py
 python3 scripts/release/test-release-flow-contract.py
 python3 -B scripts/release/test-classify-release-change.py
 python3 -B scripts/release/test-release-control-gate.py
@@ -164,10 +167,11 @@ if [[ "$VERSION" == "0.22.47" ]]; then
         exit 1
     fi
 fi
-if [[ "$VERSION" == "0.22.51" ]]; then
+if [[ "$VERSION" == "0.22.51" || "$VERSION" == "0.22.52" ]]; then
     CHANGE_NAME=v0-22-51-dependency-refresh
+    if [[ "$VERSION" == "0.22.52" ]]; then CHANGE_NAME=v0-22-52-release-backlog; fi
     if [[ ! -f "openspec/changes/$CHANGE_NAME/tasks.md" ]]; then
-        [[ "$TASK_GATE_MODE" == "post-release-evidence" ]] || { error "Missing v0.22.51 tasks."; exit 1; }
+        [[ "$TASK_GATE_MODE" == "post-release-evidence" ]] || { error "Missing v$VERSION tasks."; exit 1; }
         python3 -B scripts/release/check-openspec-task-phase.py "$VERSION" "$CHANGE_NAME" \
             "$TASK_GATE_MODE" "openspec/changes/$CHANGE_NAME/tasks.md" || exit 1
     fi
@@ -178,7 +182,7 @@ for CHANGE_DIR in openspec/changes/v${VERSION_DASHED}-*(N); do
     case "$TASK_GATE_MODE:$CHANGE_NAME" in
         strict:v0-22-43-document-ui-regressions|strict:v0-22-44-document-loading-input-regressions|\
         strict:v0-22-45-update-storage-preflight|strict:v0-22-45-build-identity|\
-        strict:v0-22-46-startup-png-regex|strict:v0-22-47-katana-contained-fixes|strict:v0-22-51-*) ;;
+        strict:v0-22-46-startup-png-regex|strict:v0-22-47-katana-contained-fixes|strict:v0-22-51-*|strict:v0-22-52-*) ;;
         strict:*)
             python3 scripts/release/check-openspec-task-completion.py "$CHANGE_DIR/tasks.md" || exit 1
             success "OpenSpec change '$CHANGE_NAME' satisfies the strict task gate."

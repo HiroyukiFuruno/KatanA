@@ -8,6 +8,8 @@ pre-commit:
   commands:
     release-branch-policy:
       run: scripts/release/assert-release-work-branch.sh
+    implementation-lines:
+      run: python3 -B scripts/check_file_length.py --staged
     formatting:
       run: just fmt
     biome-js-lint:

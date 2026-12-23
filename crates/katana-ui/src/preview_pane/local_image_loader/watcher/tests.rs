@@ -3,6 +3,7 @@ use super::super::{INVALIDATION_QUEUE_CAPACITY, LocalImageLoader};
 use super::WatchEvent;
 use super::events::{notify_overflow, send_event};
 use super::registration::{Targets, WatchTarget};
+use super::registration_fixture::register_fixture;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ fn backend_overflow_notifies_registered_path_and_request_recovers() {
     let (_root, path) = fixture_path();
     save_png(&path, RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     notify_overflow(&target(&loader, &path));
     loader.poll(0);
     assert!(loader.watch_error(&path).is_none());
@@ -75,7 +76,7 @@ fn subscriber_overflow_recovers_watched_and_lost_registered_paths() {
     save_png(&path, RED_PIXEL);
     save_png(&pending_path, BLUE_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     loader
         .inner
         .watch_pending
@@ -97,7 +98,7 @@ fn subscriber_overflow_preserves_dropped_registration_failure() {
     let (_root, path) = fixture_path();
     save_png(&path, RED_PIXEL);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, TEST_BACKGROUND, RED_PIXEL);
+    let _watcher = register_fixture(&loader, &path);
     send_event(
         &loader.inner,
         WatchEvent::Registered(path.clone(), loader.generation()),

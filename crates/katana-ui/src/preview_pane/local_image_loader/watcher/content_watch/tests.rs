@@ -1,3 +1,4 @@
+use super::super::registration_fixture::register_and_load;
 use super::*;
 use crate::preview_pane::local_image_loader::LocalImageLoader;
 use crate::preview_pane::local_image_loader::watcher::backend::Backend;
@@ -22,17 +23,23 @@ fn same_size_and_mtime_png_overwrite_notifies_and_reloads() {
     fixed_png(&path, RED);
     let before = std::fs::metadata(&path).expect("initial PNG metadata");
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, WHITE, RED);
-    let mut targets = targets(&loader, &path);
+    let mut parent = Backend::create(|_| {}).expect("parent watcher");
+    let mut directories = HashSet::new();
+    let mut targets = Targets::new();
+    register_and_load(&loader, &path, &mut parent, &mut directories, &mut targets);
+    let revision = loader.path_revision(&path);
     let (mut watcher, events) = content();
-    watcher.sync(&HashSet::from([root.path().to_path_buf()]), &targets);
-    assert_eq!(watcher.watched, HashSet::from([path.clone()]));
+    watcher.sync(&directories, &targets);
+    /* WHY: macOSの一時領域の別名も本番と同じ正規化済みの監視対象を使う。 */
+    let canonical = path.canonicalize().expect("canonical image");
+    assert_eq!(watcher.watched, HashSet::from([canonical.clone()]));
     fixed_png(&path, BLUE);
     let after = std::fs::metadata(&path).expect("changed PNG metadata");
     assert_eq!(before.len(), after.len());
     assert_eq!(before.modified().unwrap(), after.modified().unwrap());
-    notify_event(changed(&events, &path), &mut targets);
+    notify_event(changed(&events, &canonical), &mut targets);
     wait_ready(&loader, &path, WHITE, BLUE);
+    assert!(loader.path_revision(&path) > revision);
 }
 
 #[test]
@@ -43,14 +50,14 @@ fn new_content_baseline_rechecks_cached_image_once_without_sync_invalidation_loo
     let path = directory.join("image.png");
     fixed_png(&path, RED);
     let loader = LocalImageLoader::default();
-    wait_ready(&loader, &path, WHITE, RED);
+    let mut parent = Backend::create(|_| {}).expect("parent watcher");
+    let mut directories = HashSet::new();
+    let mut targets = Targets::new();
+    register_and_load(&loader, &path, &mut parent, &mut directories, &mut targets);
     fixed_png(&path, BLUE);
 
     assert_stale_until_poll(&loader, &path);
     let (mut content, _) = content();
-    let mut parent = Backend::create(|_| {}).expect("parent watcher");
-    let mut directories = HashSet::new();
-    let mut targets = Targets::new();
     register_content_target(
         &loader,
         &path,

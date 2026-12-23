@@ -20,7 +20,16 @@ class GitToolchainContractTests(unittest.TestCase):
         self.assertEqual(source.count(f"bash {CHECK}"), 1)
 
     def test_setup_checks_active_git_before_installing_other_tools(self):
-        source = (ROOT / "scripts/setup/setup.sh").read_text()
+        source = "\n".join(
+            (ROOT / "scripts/setup" / name).read_text()
+            for name in (
+                "setup.sh",
+                "setup_helpers.sh",
+                "setup_install_core.sh",
+                "setup_install_dev_tools.sh",
+                "setup_optional_tools.sh",
+            )
+        )
         check = f'bash "${{REPO_ROOT}}/{CHECK}"'
         self.assertGreater(source.index(check), source.index("brew install git"))
         self.assertLess(source.index(check), source.index("# 2b. just"))

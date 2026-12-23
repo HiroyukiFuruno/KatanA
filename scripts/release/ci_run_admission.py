@@ -117,6 +117,8 @@ def verify_full_run(before: dict, pages: list, after: dict, sha: str,
             expected = {"Run tests", "Test screenshot harness contracts", "Run multi-format headless acceptance"}
             if name == "Test and Build (macos-latest)":
                 expected |= {"Install coverage tool", "Run coverage"}
+            if name == "Test and Build (windows-latest)":
+                expected.add("Check Windows tests with static CRT")
         elif name in LINT_JOBS:
             expected = {"Run linter"}
             if name == "Lint (ubuntu-latest)":

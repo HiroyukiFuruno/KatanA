@@ -34,6 +34,7 @@ def prepare_pin_fixture(root, fixture):
         "scripts/ci/ci_build_contract.py",
         "scripts/ci/test_windows_ci_observation_contract.py",
         "scripts/release/test-release-flow-contract.py",
+        *(path.relative_to(root) for path in sorted((root / "scripts/release").glob("release_flow_*.py"))),
         "scripts/release/test_native_test_inventory_wiring.py",
     ):
         target = fixture / relative

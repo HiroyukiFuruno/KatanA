@@ -143,3 +143,6 @@ impl GlobalWorkspaceRepository for InMemoryWorkspaceRepository {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod regression_tests;

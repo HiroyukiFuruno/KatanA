@@ -18,7 +18,16 @@ SPEC.loader.exec_module(SETUP_HOOKS)
 
 class SetupHookTests(unittest.TestCase):
     def test_normal_setup_installs_dispatcher_after_lefthook(self) -> None:
-        setup = (HERE.parent / "setup" / "setup.sh").read_text(encoding="utf-8")
+        setup = "\n".join(
+            (HERE.parent / "setup" / name).read_text(encoding="utf-8")
+            for name in (
+                "setup.sh",
+                "setup_helpers.sh",
+                "setup_install_core.sh",
+                "setup_install_dev_tools.sh",
+                "setup_optional_tools.sh",
+            )
+        )
         self.assertIn('KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA', setup)
         self.assertIn(
             'python3 -B "${REPO_ROOT}/scripts/release/setup_hooks.py"',

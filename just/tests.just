@@ -103,6 +103,14 @@ test-docker-volume-lifecycle:
 test-docker-cache-contract:
     {{RTK_CMD}}python3 -B scripts/ci/docker_cache_contract.py -v
 
+# アプリと同じ HTTP クライアントで日本語の解説本文を確認する。
+test-linter-docs-live:
+    KATANA_TEST_LIVE_RULE_DOCS=1 {{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib linter_docs::tests -- --nocapture
+
+# 未取得の画像と文書の絶対パスを KATANA_TEST_PREVIEW_PNG と KATANA_TEST_PREVIEW_OFFICE に指定する。
+test-icloud-preview: check-native-office-worker-contract
+    {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "python3 -B scripts/ci/check_icloud_preview.py"
+
 # 通常の push と同じ環境で実ワーカーを一度だけ準備し、表示・終了・再表示をまとめて検査する。
 test-office-reopen: check-native-office-worker-contract
     {{RTK_CMD}}bash scripts/ci/with-office-test-worker.sh "{{CARGO}} test --locked -j {{JOBS}} -p katana-ui --lib -- office_cache_tests office_cancel_tests doc_close_latency_tests --nocapture --test-threads=1"
@@ -115,9 +123,10 @@ check-docker-volume-lifecycle:
 check-linux: check-linux-office-worker-contract check-docker-volume-lifecycle
     {{RTK_CMD}}python3 -B scripts/ci/docker_cache.py linux -- -e RUST_TEST_THREADS="{{RUST_TEST_THREADS}}" -e RUSTFLAGS="{{RUSTFLAGS}} -C link-arg=-fuse-ld=lld" ubuntu-test bash -c "ulimit -c 0 && cargo sweep --time 7 --dry-run && python3 scripts/ci/test_html_fixture_host_contract.py && python3 scripts/ci/test_html_host_process_group.py && bash scripts/ci/with-office-test-worker.sh 'cargo test --locked -q --workspace'"
 
-# Verify Windows cross-compilation without running tests
+# Skia の公開バイナリに合わせて、Linux からの型検査だけ動的 CRT を使用する。
+# 配布用の静的 CRT での全テストの型検査と実行は Windows CI が担当する。
 check-windows:
-    {{RTK_CMD}}python3 -B scripts/ci/docker_cache.py windows -- windows-test bash -c "cargo sweep --time 7 --dry-run && cargo xwin check -q --workspace --target x86_64-pc-windows-msvc --tests"
+    {{RTK_CMD}}python3 -B scripts/ci/docker_cache.py windows -- windows-test bash -c "cargo sweep --time 7 --dry-run && CARGO_ENCODED_RUSTFLAGS=-Ctarget-feature=-crt-static cargo xwin check --locked -q --workspace --target x86_64-pc-windows-msvc --tests"
 
 # Verify test/compilation across all target platforms (Linux, Windows)
 check-platforms: check-linux check-windows

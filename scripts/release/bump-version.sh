@@ -29,12 +29,17 @@ fi
 echo "Target Release: v${TARGET_VERSION}"
 echo "Current Cargo.toml: v${CURRENT_VERSION}"
 
+VERSION_PATHS=(Cargo.toml Cargo.lock crates/katana-ui/Info.plist)
 if [ "${TARGET_VERSION}" != "${CURRENT_VERSION}" ]; then
     echo "🚀 Bumping workspace version to ${TARGET_VERSION}..."
     # Update Cargo.toml
     perl -pi -e 's/^version = ".+"/version = "'"${TARGET_VERSION}"'"/' Cargo.toml
     # WHY: lockfileは実際に版を変更した時だけ再解決し、失敗を隠さない。
     cargo update --workspace
+    if [[ -f scripts/screenshot/Cargo.lock ]]; then
+        cargo update --workspace --manifest-path scripts/screenshot/Cargo.toml
+        VERSION_PATHS+=(scripts/screenshot/Cargo.lock)
+    fi
 fi
 
 # Update Info.plist surgically
@@ -60,22 +65,26 @@ if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
             echo "Error: master changed since this run was triggered." >&2
             exit 1
         fi
+        if [[ -f scripts/screenshot/Cargo.lock ]]; then
+            python3 -B scripts/release/reviewed_version_files.py "$ORIGINAL_COMMIT" "v${TARGET_VERSION}"
+            VERSION_PATHS+=(CHANGELOG.md CHANGELOG.ja.md)
+        fi
         python3 -B - "$ORIGINAL_COMMIT" "v${TARGET_VERSION}" <<'PY'
 from pathlib import Path
 import subprocess
 import sys
 sys.path.insert(0, "scripts/release")
-from manual_bump_transition import FILES, expected_files
+from reviewed_version_files import reviewed_files
 trigger, version = sys.argv[1:]
-expected = expected_files(Path.cwd(), trigger, version)
+expected = reviewed_files(Path.cwd(), trigger, version)
 paths = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z"],
                        check=True, capture_output=True).stdout.decode().split("\0")
-if set(filter(None, paths)) != set(FILES):
-    raise SystemExit("manual bump must change exactly the three version files")
+if set(filter(None, paths)) != set(expected):
+    raise SystemExit("manual bump must change exactly the reviewed version files")
 if any(Path(path).is_symlink() or Path(path).read_text() != content for path, content in expected.items()):
     raise SystemExit("manual bump contains changes beyond the expected versions")
 PY
-        # WHY: 同時更新やAPI失敗で3ファイルが一部だけmasterへ反映されることを防ぐ。
+        # WHY: 版に従属するファイルだけを専用ブランチに生成し、通常の審査とマージを待つ。
         GENERATED_COMMIT=$(python3 -B scripts/release/manual_bump_graphql.py "$ORIGINAL_COMMIT" "v${TARGET_VERSION}")
         if [[ "$(gh api "repos/HiroyukiFuruno/KatanA/commits/$GENERATED_COMMIT" --jq '.commit.verification.verified')" != "true" ]]; then
             echo "Error: generated version commit is not verified by GitHub." >&2
@@ -91,32 +100,32 @@ import os
 from pathlib import Path
 import sys
 sys.path.insert(0, "scripts/release")
-from manual_bump_transition import SCHEMA, WORKFLOW, verify_transition
+from manual_bump_transition import REVIEWED_SCHEMA, WORKFLOW, verify_transition
 trigger, source, version = sys.argv[1:]
 run_id, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
-record = {"schema": SCHEMA, "repository": os.environ["GITHUB_REPOSITORY"], "workflow": WORKFLOW,
+record = {"schema": REVIEWED_SCHEMA, "repository": os.environ["GITHUB_REPOSITORY"], "workflow": WORKFLOW,
           "run_id": run_id, "run_attempt": attempt, "event": "workflow_dispatch", "branch": "master",
           "trigger": trigger, "source": source, "version": version}
 verify_transition(Path.cwd(), record, trigger, source, version, run_id, attempt)
 PY
-        for path in Cargo.toml Cargo.lock "$INFO_PLIST"; do
+        for path in "${VERSION_PATHS[@]}"; do
             if ! cmp -s "$path" <(git show "$GENERATED_COMMIT:$path"); then
                 echo "Error: generated commit differs from the checked files: $path" >&2
                 exit 1
             fi
         done
         git update-ref HEAD "$GENERATED_COMMIT" "$ORIGINAL_COMMIT"
-        git add -- Cargo.toml Cargo.lock "$INFO_PLIST"
+        git add -- "${VERSION_PATHS[@]}"
         git diff --quiet && git diff --cached --quiet
     else
         echo "No changes detected."
     fi
 else
     # Local development: commit only if version-related files changed
-    if ! git diff --quiet Cargo.toml Cargo.lock "$INFO_PLIST"; then
-        git add Cargo.toml Cargo.lock "$INFO_PLIST"
+    if ! git diff --quiet -- "${VERSION_PATHS[@]}"; then
+        git add -- "${VERSION_PATHS[@]}"
         # Local commits must keep the developer's configured identity so GitHub can match the signature.
-        git commit -S -m "chore: v${TARGET_VERSION}のリリース準備 (#${KATANA_RELEASE_ISSUE})" -- Cargo.toml Cargo.lock "$INFO_PLIST"
+        git commit -S -m "chore: v${TARGET_VERSION}のリリース準備 (#${KATANA_RELEASE_ISSUE})" -- Cargo.toml Cargo.lock "$INFO_PLIST" scripts/screenshot/Cargo.lock
         
         echo "✅ Version bump committed locally."
         echo "   (Note: Use 'git push' manually if the branch is not protected)"
