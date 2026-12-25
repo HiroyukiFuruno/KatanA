@@ -52,8 +52,8 @@ class SyncExternalTests(RegistrySyncFixture):
         calls = [json.loads(line) for line in self.command_log.read_text().splitlines()]
         self.assertEqual([call[0] for call in calls], ["list", "update"])
         self.assertIn("HiroyukiFuruno.katana-desktop", calls[0])
-        self.assertIn("https://github.com/HiroyukiFuruno/KatanA/releases/download/v0.22.43/KatanA-windows-x86_64.msi", calls[1])
-        self.assertIn("https://github.com/HiroyukiFuruno/KatanA/releases/tag/v0.22.43", calls[1])
+        self.assertIn("https://github.com/yukiyukiyukihiro/KatanA/releases/download/v0.22.43/KatanA-windows-x86_64.msi", calls[1])
+        self.assertIn("https://github.com/yukiyukiyukihiro/KatanA/releases/tag/v0.22.43", calls[1])
         self.assertIn("--submit", calls[1])
         self.assertEqual(targets["winget"]["reason"], "submission_completed")
         self.assertIn("WinGet: submission completed", result.stdout.decode())
