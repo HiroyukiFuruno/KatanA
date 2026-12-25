@@ -90,7 +90,7 @@ sync_brew_target homebrew 'KatanA-Desktop-*.dmg' ./scripts/release/update-homebr
 sync_brew_target linuxbrew 'KatanA-linux-*.tar.gz' ./scripts/release/update-linuxbrew.sh
 
 PACKAGE_ID="HiroyukiFuruno.katana-desktop"
-MSI_URL="https://github.com/HiroyukiFuruno/KatanA/releases/download/${TAG}/KatanA-windows-x86_64.msi"
+MSI_URL="https://github.com/yukiyukiyukihiro/KatanA/releases/download/${TAG}/KatanA-windows-x86_64.msi"
 
 if [[ -z "${WINGET_GH_TOKEN:-}" ]]; then
     record_target winget skipped token_not_configured

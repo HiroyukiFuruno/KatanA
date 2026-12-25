@@ -49,9 +49,9 @@ class ReceiptTests(unittest.TestCase):
 
     def test_dispatch_requires_trusted_actor_and_master(self):
         run = run_record() | {"run_started_at": NOW.isoformat(), "event": "workflow_dispatch",
-                              "actor": {"login": "github-actions[bot]"}}
+                              "actor": {"login": "github-actions[bot]", "id": 41898282}}
         self.assertEqual(self.make(run=run)["event"], "workflow_dispatch")
-        for change in ({"actor": {"login": "untrusted"}}, {"actor": None},
+        for change in ({"actor": {"login": "HiroyukiFuruno", "id": 42}}, {"actor": None},
                        {"head_branch": "other"}, {"head_sha": "c" * 40}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.make(run=run | change)
@@ -116,7 +116,7 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.make(jobs=candidate)
         dispatch = run_record() | dict(event="workflow_dispatch", run_started_at=NOW.isoformat(),
-                                       actor={"login": "HiroyukiFuruno"})
+                                       actor={"login": "yukiyukiyukihiro", "id": 58550284})
         with self.assertRaises(ValueError):
             self.make(run=dispatch, jobs=jobs)
 

@@ -82,7 +82,7 @@ env:
 jobs:
   reviewed_version:
     name: Generate reviewed version
-    if: github.actor == 'HiroyukiFuruno' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && !inputs.reuse_existing_version
+    if: github.actor_id == '58550284' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && !inputs.reuse_existing_version
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -153,7 +153,7 @@ jobs:
       !cancelled() &&
       ((github.event_name == 'workflow_dispatch' && !inputs.reuse_existing_version && needs.reviewed_version.result == 'success') ||
        ((github.event_name != 'workflow_dispatch' || inputs.reuse_existing_version) && needs.reviewed_version.result == 'skipped')) &&
-      github.actor == 'HiroyukiFuruno' && (
+      github.actor_id == '58550284' && (
         github.event_name == 'workflow_dispatch' ||
         github.event_name == 'push' ||
         (github.event_name == 'pull_request' &&

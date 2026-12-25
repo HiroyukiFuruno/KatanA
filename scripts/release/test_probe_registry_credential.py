@@ -86,8 +86,8 @@ class RegistryCredentialProbeTests(unittest.TestCase):
         self.assertNotIn("pull_request:", workflow)
         self.assertNotIn("push:", workflow)
         self.assertIn("contents: read", workflow)
-        self.assertIn("github.actor == 'HiroyukiFuruno'", workflow)
-        self.assertIn("github.repository == 'HiroyukiFuruno/KatanA'", workflow)
+        self.assertIn("github.actor_id == '58550284'", workflow)
+        self.assertIn("github.repository_id == '1181564363'", workflow)
         self.assertIn("github.ref == 'refs/heads/master'", workflow)
         self.assertIn("if: always()", workflow)
 

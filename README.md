@@ -7,9 +7,9 @@ A fast, lightweight Markdown workspace for macOS, Windows, and Linux — built w
 **[🌐 Official Website](https://katana-series.katana-projects.org/)** | **[📚 Documentation](https://katana-series.katana-projects.org/start/)**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/HiroyukiFuruno/KatanA/actions/workflows/test-and-build.yml/badge.svg)](https://github.com/HiroyukiFuruno/KatanA/actions/workflows/test-and-build.yml)
-[![Latest Release](https://img.shields.io/github/v/release/HiroyukiFuruno/KatanA)](https://github.com/HiroyukiFuruno/KatanA/releases/latest)
-[![Homebrew](https://img.shields.io/badge/homebrew-cask-orange?logo=homebrew)](https://github.com/HiroyukiFuruno/homebrew-katana)
+[![CI](https://github.com/yukiyukiyukihiro/KatanA/actions/workflows/test-and-build.yml/badge.svg)](https://github.com/yukiyukiyukihiro/KatanA/actions/workflows/test-and-build.yml)
+[![Latest Release](https://img.shields.io/github/v/release/yukiyukiyukihiro/KatanA)](https://github.com/yukiyukiyukihiro/KatanA/releases/latest)
+[![Homebrew](https://img.shields.io/badge/homebrew-cask-orange?logo=homebrew)](https://github.com/yukiyukiyukihiro/homebrew-katana)
 ![Platform: macOS | Windows | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
 English | [日本語](README.ja.md)
@@ -85,14 +85,14 @@ The goal of KatanA is to provide a **simple, fast, and workspace-oriented Markdo
 #### Homebrew (Recommended for macOS)
 
 ```sh
-brew tap HiroyukiFuruno/KatanA && brew install --cask katana-desktop
+brew tap yukiyukiyukihiro/katana && brew install --cask katana-desktop
 ```
 
 No additional steps required — the app is ready to use immediately.
 
 #### Manual Download (macOS)
 
-1. Go to the [Releases page](https://github.com/HiroyukiFuruno/KatanA/releases/latest)
+1. Go to the [Releases page](https://github.com/yukiyukiyukihiro/KatanA/releases/latest)
 2. Download the latest `KatanA-Desktop-x.y.z.dmg`
 3. Open the DMG and drag **KatanA Desktop.app** into your **Applications** folder
 4. Run the following command once to allow the app to launch:
@@ -116,7 +116,7 @@ winget install HiroyukiFuruno.katana-desktop
 
 #### Manual Download (Windows)
 
-You can also download the files manually from the [Releases page](https://github.com/HiroyukiFuruno/KatanA/releases/latest).
+You can also download the files manually from the [Releases page](https://github.com/yukiyukiyukihiro/KatanA/releases/latest).
 
 - **Portable ZIP**: Extract the archive to your preferred location and run `KatanA.exe`.
 - **MSI Installer**: Automatically creates Start Menu and Desktop shortcuts. (Note: Since the MSI is not code-signed, Windows SmartScreen may display a warning. Select "More info" -> "Run anyway" to proceed).
@@ -126,12 +126,12 @@ You can also download the files manually from the [Releases page](https://github
 #### Homebrew (Recommended)
 
 ```sh
-brew tap HiroyukiFuruno/KatanA && brew install katana-desktop
+brew tap yukiyukiyukihiro/katana && brew install katana-desktop
 ```
 
 #### Manual Download (Linux)
 
-1. Go to the [Releases page](https://github.com/HiroyukiFuruno/KatanA/releases/latest)
+1. Go to the [Releases page](https://github.com/yukiyukiyukihiro/KatanA/releases/latest)
 2. Download the `KatanA-linux-x86_64.tar.gz`
 3. Extract the archive and run `./KatanA`
 
@@ -146,7 +146,7 @@ KatanA features a built-in auto-updater. Once installed (whether via Homebrew or
 
 ## Current Status
 
-KatanA Desktop is under **active development**. See the [Releases page](https://github.com/HiroyukiFuruno/KatanA/releases/latest) for the latest version and changelog.
+KatanA Desktop is under **active development**. See the [Releases page](https://github.com/yukiyukiyukihiro/KatanA/releases/latest) for the latest version and changelog.
 
 Development/release evidence checks require Git 2.45+ with `--no-lazy-fetch`;
 setup and preflight verify the active executable. See the
@@ -185,7 +185,7 @@ The long-term vision is to build a **lightweight documentation workspace** that 
 ## We Want Your Ideas
 
 This project is still in its early stages. We welcome features ideas, usability suggestions, and bug reports.
-If you have thoughts on how KatanA can improve the documentation workflow for developers, please open an [issue](https://github.com/HiroyukiFuruno/KatanA/issues) or [discussion](https://github.com/HiroyukiFuruno/KatanA/discussions).
+If you have thoughts on how KatanA can improve the documentation workflow for developers, please open an [issue](https://github.com/yukiyukiyukihiro/KatanA/issues) or [discussion](https://github.com/yukiyukiyukihiro/KatanA/discussions).
 
 ---
 
@@ -248,7 +248,7 @@ just check
 
 If you find KatanA useful and would like to support its development, you can do so through sponsorship.
 
-[![Sponsor](https://img.shields.io/badge/Sponsor-❤️-ea4aaa?style=for-the-badge&logo=github-sponsors)](https://github.com/sponsors/HiroyukiFuruno)
+[![Sponsor](https://img.shields.io/badge/Sponsor-❤️-ea4aaa?style=for-the-badge&logo=github-sponsors)](https://github.com/sponsors/yukiyukiyukihiro)
 
 Support helps cover:
 
@@ -256,7 +256,7 @@ Support helps cover:
 - infrastructure
 - tooling costs
 
-👉 **[Become a Sponsor](https://github.com/sponsors/HiroyukiFuruno)**
+👉 **[Become a Sponsor](https://github.com/sponsors/yukiyukiyukihiro)**
 
 - ⭐ Star this repository — it helps others discover KatanA
 - Share KatanA with people who might find it useful

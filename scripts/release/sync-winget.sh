@@ -18,7 +18,7 @@ submit_winget() {
     if update_output=$(komac update "$PACKAGE_ID" \
         --version "$VERSION" \
         --urls "$MSI_URL" \
-        --release-notes-url "https://github.com/HiroyukiFuruno/KatanA/releases/tag/${TAG}" \
+        --release-notes-url "https://github.com/yukiyukiyukihiro/KatanA/releases/tag/${TAG}" \
         --submit \
         --token "$WINGET_GH_TOKEN" 2>&1); then
         record_target winget success submission_completed
