@@ -23,10 +23,9 @@ impl ImageBackgroundOps {
                 "katana_theme_colors",
             ))
         })
-        .map_or_else(
-            || fallback,
-            |theme| crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(theme.preview.background),
-        )
+        .map_or(fallback, |theme| {
+            crate::theme_bridge::ThemeBridgeOps::rgb_to_color32(theme.preview.background)
+        })
     }
 
     pub(super) fn composite_rgba_over_background(rgba: &mut [u8], background: egui::Color32) {
