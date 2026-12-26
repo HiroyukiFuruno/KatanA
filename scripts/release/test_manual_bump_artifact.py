@@ -70,8 +70,8 @@ class ArtifactTest(unittest.TestCase):
         run = {"id": 123, "run_attempt": 1, "head_sha": source, "event": "workflow_dispatch",
                "head_branch": "master", "path": ".github/workflows/build-and-release.yml",
                "status": "completed", "conclusion": "success",
-               "repository": {"full_name": "HiroyukiFuruno/KatanA"},
-               "head_repository": {"full_name": "HiroyukiFuruno/KatanA"}}
+               "repository": {"full_name": "yukiyukiyukihiro/KatanA"},
+               "head_repository": {"full_name": "yukiyukiyukihiro/KatanA"}}
         self.assertEqual(bind_workflow_run(run, source, "v0.1.1").kind, "direct_master_dispatch")
         self.assertTrue(_is_release_pull_request(pr | {"head": {"ref": "release/v0.1.1"}}, source))
         self.assertTrue(_is_release_pull_request(pr | {"head": None}, source))

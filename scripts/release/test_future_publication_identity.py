@@ -16,7 +16,7 @@ from generated_identity_fixtures import bundle
 def release(version="v0.22.45"):
     return {"id": 456, "tag_name": version, "draft": False, "prerelease": False,
             "published_at": "2026-10-30T01:00:00Z",
-            "html_url": f"https://github.com/HiroyukiFuruno/KatanA/releases/tag/{version}",
+            "html_url": f"https://github.com/yukiyukiyukihiro/KatanA/releases/tag/{version}",
             "assets": [{"id": index + 1, "name": name, "size": 10, "digest": "sha256:" + "a" * 64,
                         "updated_at": "2026-10-30T01:00:00Z"}
                        for index, name in enumerate(sorted(set().union(*assets_for(version).values()) | {"checksums.txt"}))]}

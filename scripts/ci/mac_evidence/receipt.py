@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from binding import OWNER
+from binding import OWNER_ID
 from plan import steps
 
 MARK = "<!-- katana-macos-ci-v1 -->\n"
@@ -102,7 +102,7 @@ def check_data(data, expected, now):
 
 def owner(comment):
     user = comment.get("user") or {}
-    return user.get("login") == OWNER and user.get("type") == "User"
+    return type(user.get("id")) is int and user.get("id") == OWNER_ID and user.get("type") == "User"
 
 
 def report(data):

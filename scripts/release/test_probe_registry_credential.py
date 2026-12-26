@@ -35,6 +35,9 @@ class RegistryCredentialProbeTests(unittest.TestCase):
         self.assertNotIn("write_access_verified", result)
 
     def test_foreign_repository_and_identity_are_not_accepted(self):
+        for user_id, expected in ((58550284, True), ("58550284", False), (42, False)):
+            result = summarize("/user", 200, {"login": "yukiyukiyukihiro", "id": user_id})
+            self.assertIs(result["expected_identity_matches"], expected)
         self.assertFalse(summarize(ENDPOINTS[1], 200, {"full_name": "other/repo"})["repository_matches"])
         self.assertFalse(summarize("/user", 200, {"login": "other"})["expected_identity_matches"])
         self.assertEqual(summarize(ENDPOINTS[1], 404, {"message": "Not Found"})["message_class"], "not_found")
@@ -86,8 +89,8 @@ class RegistryCredentialProbeTests(unittest.TestCase):
         self.assertNotIn("pull_request:", workflow)
         self.assertNotIn("push:", workflow)
         self.assertIn("contents: read", workflow)
-        self.assertIn("github.actor == 'HiroyukiFuruno'", workflow)
-        self.assertIn("github.repository == 'HiroyukiFuruno/KatanA'", workflow)
+        self.assertIn("github.actor_id == '58550284'", workflow)
+        self.assertIn("github.repository_id == '1181564363'", workflow)
         self.assertIn("github.ref == 'refs/heads/master'", workflow)
         self.assertIn("if: always()", workflow)
 

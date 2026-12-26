@@ -7,7 +7,7 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 
-REPOSITORY = "HiroyukiFuruno/homebrew-katana"
+REPOSITORY = "yukiyukiyukihiro/homebrew-katana"
 API_ROOT = "https://api.github.com"
 MAX_RESPONSE_BYTES = 65536
 REQUEST_TIMEOUT_SECONDS = 30
@@ -41,7 +41,7 @@ def summarize(endpoint, status, body):
     message = message if isinstance(message, str) else None
     report["message_class"] = MESSAGE_CLASSES.get(message, "none" if status == 200 else "other")
     if status == 200 and endpoint == "/user":
-        report["expected_identity_matches"] = body.get("login") == "HiroyukiFuruno"
+        report["expected_identity_matches"] = type(body.get("id")) is int and body["id"] == 58550284
     if status == 200 and endpoint == ENDPOINTS[1]:
         report["repository_matches"] = body.get("full_name") == REPOSITORY
         permissions = body.get("permissions", {})

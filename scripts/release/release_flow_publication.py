@@ -96,7 +96,7 @@ class PublicationCases:
                 self.assertLessEqual(len(description), 80)
                 zap_paths = re.findall(r'^    "(~/Library/[^\"]+)",', cask, re.MULTILINE)
                 self.assertEqual(zap_paths, sorted(zap_paths))
-                self.assertIn("https://github.com/HiroyukiFuruno/KatanA/releases/download/v0.22.43/KatanA-Desktop-0.22.43.dmg", cask)
+                self.assertIn("https://github.com/yukiyukiyukihiro/KatanA/releases/download/v0.22.43/KatanA-Desktop-0.22.43.dmg", cask)
 
     def test_homebrew_generator_rejects_placeholder_digest_before_network_or_auth(self) -> None:
         with tempfile.TemporaryDirectory(prefix="katana-homebrew-invalid-digest-") as temporary:

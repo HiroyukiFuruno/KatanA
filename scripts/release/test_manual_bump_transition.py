@@ -42,7 +42,7 @@ class ManualBumpTransitionTest(unittest.TestCase):
             p.write_text(p.read_text().replace("0.1.0", "0.1.1"))
             self.commit(path)
         self.source = git(self.root, "rev-parse", "HEAD")
-        self.record = {"schema": "katana-manual-bump-transition-v1", "repository": "HiroyukiFuruno/KatanA",
+        self.record = {"schema": "katana-manual-bump-transition-v1", "repository": "yukiyukiyukihiro/KatanA",
                        "workflow": ".github/workflows/build-and-release.yml", "run_id": 123, "run_attempt": 2,
                        "event": "workflow_dispatch", "branch": "master", "trigger": self.base,
                        "source": self.source, "version": "v0.1.1"}
@@ -118,7 +118,7 @@ class ManualBumpTransitionTest(unittest.TestCase):
         script = Path(__file__).with_name("manual_bump_transition.py")
         output, result = self.root / "transition.json", self.root / "output.txt"
         env = os.environ | {"GITHUB_SHA": self.base, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
-                            "GITHUB_REPOSITORY": "HiroyukiFuruno/KatanA", "GITHUB_EVENT_NAME": "workflow_dispatch",
+                            "GITHUB_REPOSITORY": "yukiyukiyukihiro/KatanA", "GITHUB_EVENT_NAME": "workflow_dispatch",
                             "GITHUB_REF": "refs/heads/master", "GITHUB_OUTPUT": str(result)}
         subprocess.run([sys.executable, "-B", str(script), "--version", "v0.1.1", "--record", str(output)],
                        cwd=self.root, env=env, check=True, timeout=30)
@@ -126,7 +126,8 @@ class ManualBumpTransitionTest(unittest.TestCase):
         self.assertEqual(result.read_text(), "present=true\n")
 
     def test_different_identity_or_non_bump_is_rejected(self):
-        for key, value in (("repository", "other/repo"), ("run_id", 999), ("run_attempt", 1),
+        for key, value in (("repository", "other/repo"), ("repository", "HiroyukiFuruno/KatanA"),
+                           ("run_id", 999), ("run_attempt", 1),
                            ("trigger", self.source), ("source", self.base), ("version", "v0.1.2")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify_transition(self.root, self.record | {key: value}, self.base, self.source, "v0.1.1", 123, 2)
@@ -137,8 +138,8 @@ class ManualBumpTransitionTest(unittest.TestCase):
         run = {"id": 123, "run_attempt": 2, "head_sha": self.base, "event": "workflow_dispatch",
                "head_branch": "master", "path": ".github/workflows/build-and-release.yml",
                "status": "completed", "conclusion": "success",
-               "repository": {"full_name": "HiroyukiFuruno/KatanA"},
-               "head_repository": {"full_name": "HiroyukiFuruno/KatanA"}}
+               "repository": {"full_name": "yukiyukiyukihiro/KatanA"},
+               "head_repository": {"full_name": "yukiyukiyukihiro/KatanA"}}
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:
             archive.writestr("transition.json", json.dumps(self.record))

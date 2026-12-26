@@ -8,6 +8,8 @@ LINT_JOBS = frozenset(f"Lint ({platform})" for platform in
                       ("macos-latest", "windows-latest", "ubuntu-latest"))
 FULL_JOBS = REQUIRED_JOBS | LINT_JOBS | {"Dependency Supply Chain", "CodeQL Security Scan"}
 WORKFLOW = ".github/workflows/test-and-build.yml"
+# 改名後の旧ユーザー名は別のアカウントでも取得できる。
+TRUSTED_DISPATCH_ACTOR_IDS = frozenset({58550284, 41898282})
 
 
 def job_history_command(endpoint: str) -> list[str]:
@@ -33,7 +35,8 @@ def verify_identity(run: dict, sha: str, run_id: int, repository: str) -> int:
         raise ValueError("CI event is not a master push or trusted dispatch")
     if event == "workflow_dispatch" and (
             not isinstance(run.get("actor"), dict)
-            or run["actor"].get("login") not in {"HiroyukiFuruno", "github-actions[bot]"}):
+            or type(run["actor"].get("id")) is not int
+            or run["actor"]["id"] not in TRUSTED_DISPATCH_ACTOR_IDS):
         raise ValueError("CI dispatch actor is not trusted")
     if not isinstance(run.get("repository"), dict) or run["repository"].get("full_name") != repository:
         raise ValueError("CI run repository does not match")
