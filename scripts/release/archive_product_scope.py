@@ -32,6 +32,31 @@ def verified_specs(original, modified, added):
     return original[:start] + replace + "\n" + original[end:], TITLE + added.split("\n\n", 1)[1].strip() + "\n"
 
 
+def merged_pulls(revision):
+    return api(f"repos/yukiyukiyukihiro/KatanA/commits/{revision}/pulls")
+
+
+def merged_maintenance(before, after):
+    parents = git("rev-list", "--parents", "-1", after).decode().split()[1:]
+    if len(parents) != 2 or parents[0] != before:
+        return False
+    # PRの名前だけで過去の変更を許可せず、マージした親と当時の差分を突き合わせる。
+    scope = runpy.run_path(str(Path(__file__).with_name("check-maintenance-scope.py")))
+    for pr in merged_pulls(after):
+        if not pr.get("merged_at") or pr.get("merge_commit_sha") != after:
+            continue
+        base, head = pr["base"], pr["head"]
+        repo = base["repo"]
+        if (base["ref"] != "master" or head["sha"] != parents[1]
+                or repo["id"] != 1181564363 or repo["owner"]["id"] != 58550284
+                or (head.get("repo") or {}).get("id") != repo["id"]
+                or re.fullmatch(scope["BRANCH"], head["ref"]) is None):
+            continue
+        scope["validate_changes"](before, after, repo, head)
+        return True
+    return False
+
+
 def archive_revision(source, base):
     require(re.fullmatch(r"[0-9a-f]{40}", base), "invalid archive revision")
     git("merge-base", "--is-ancestor", base, "HEAD")
@@ -45,7 +70,8 @@ def archive_revision(source, base):
     classify = runpy.run_path(str(Path(__file__).with_name("classify-release-change.py")))
     for before, after in zip(history, history[1:]):
         require(not git("diff", "--name-only", before, after, "--", "openspec")
-                and classify["release_control_delta"](Path.cwd(), before, after),
+                and (classify["release_control_delta"](Path.cwd(), before, after)
+                     or merged_maintenance(before, after)),
                 "non-CI changes intervened after archival")
     return archive
 
