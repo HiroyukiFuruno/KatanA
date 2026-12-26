@@ -58,7 +58,11 @@ def validate():
         ):
             raise ValueError("checkout is neither the exact GitHub PR merge nor an up-to-date PR head")
 
-    paths = git("diff", "--name-only", "--no-renames", "-z", base_sha, "HEAD").decode().split("\0")
+    validate_delta(base_sha, "HEAD", repo)
+
+
+def validate_delta(base_sha, revision, repo):
+    paths = git("diff", "--name-only", "--no-renames", "-z", base_sha, revision).decode().split("\0")
     for path in filter(None, paths):
         name = Path(path).name
         if path in GUARD_PATHS or name in {"Cargo.lock", "Info.plist", "CHANGELOG.md", "CHANGELOG.ja.md"}:
@@ -67,7 +71,7 @@ def validate():
             base_toml = git("show", f"{base_sha}:{path}")
             old = b'repository = "https://github.com/HiroyukiFuruno/KatanA"'
             new = f'repository = "https://github.com/{repo["full_name"]}"'.encode()
-            if path != "Cargo.toml" or base_toml.count(old) != 1 or git("show", f"HEAD:{path}") != base_toml.replace(old, new):
+            if path != "Cargo.toml" or base_toml.count(old) != 1 or git("show", f"{revision}:{path}") != base_toml.replace(old, new):
                 raise ValueError("only the workspace repository URL may change during this migration")
         if path == RELEASE_WORKFLOW:
             original = git("show", f"{base_sha}:{path}")
@@ -76,7 +80,7 @@ def validate():
             new = f"github.actor_id == '{owner_id}'".encode()
             if (
                 repo["id"] != 1181564363 or owner_id != 58550284 or original.count(old) != 2
-                or git("show", f"HEAD:{path}") != original.replace(old, new)
+                or git("show", f"{revision}:{path}") != original.replace(old, new)
             ):
                 raise ValueError("release workflow changes beyond the same-owner migration are not maintenance")
 
