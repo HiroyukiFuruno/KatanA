@@ -26,8 +26,8 @@ def run_record() -> dict:
     return {"id": 40672472894, "run_attempt": 1, "head_sha": SOURCE,
             "path": ".github/workflows/build-and-release.yml", "event": "workflow_dispatch",
             "status": "completed", "conclusion": "failure",
-            "repository": {"full_name": "HiroyukiFuruno/KatanA"},
-            "head_repository": {"full_name": "HiroyukiFuruno/KatanA"},
+            "repository": {"full_name": "yukiyukiyukihiro/KatanA"},
+            "head_repository": {"full_name": "yukiyukiyukihiro/KatanA"},
             "head_branch": "master",
             "created_at": "2026-10-28T00:00:00Z"}
 
@@ -125,9 +125,9 @@ class PostpublicationRunAdmissionTests(unittest.TestCase):
     def test_cli_rejects_bad_repository_and_source(self) -> None:
         for args in (("--repository", "other/repo", "--source", SOURCE,
                       "--version", "v0.22.42", "--output", "/tmp/out.json"),
-                     ("--repository", "HiroyukiFuruno/KatanA", "--source", "bad",
+                     ("--repository", "yukiyukiyukihiro/KatanA", "--source", "bad",
                       "--version", "v0.22.42", "--output", "/tmp/out.json"),
-                     ("--repository", "HiroyukiFuruno/KatanA", "--source", SOURCE,
+                     ("--repository", "yukiyukiyukihiro/KatanA", "--source", SOURCE,
                       "--version", "0.22.42", "--output", "/tmp/out.json")):
             result = subprocess.run([sys.executable, "-B", str(SCRIPT), *args],
                                     cwd=ROOT, capture_output=True, text=True, check=False)

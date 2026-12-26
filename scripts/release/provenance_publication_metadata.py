@@ -71,7 +71,7 @@ class PublicationMetadataBoundaryTests(unittest.TestCase):
                   "published_dependencies": {}}
         assets = {name: {"asset_id": index+1, "size": 10, "sha256": unit_sha(name),
                          "downloaded_at": "2026-10-25T01:00:00+00:00",
-                         "download_url": f"https://github.com/HiroyukiFuruno/KatanA/releases/download/v0.22.42/{name}"}
+                         "download_url": f"https://github.com/yukiyukiyukihiro/KatanA/releases/download/v0.22.42/{name}"}
                   for index, name in enumerate(sorted(set().union(*ASSETS.values())))}
         producer = root / "scripts/release/record-published-artifact-download.py"
         producer.parent.mkdir(parents=True)
@@ -87,7 +87,7 @@ class PublicationMetadataBoundaryTests(unittest.TestCase):
             ref = write_new(path, value)
             ref["path"] = path.relative_to(root).as_posix()
             refs[platform], records[platform] = ref, value
-        receipt = {"schema": "katana-release-download-v1", "release_url": "https://github.com/HiroyukiFuruno/KatanA/releases/tag/v0.22.42",
+        receipt = {"schema": "katana-release-download-v1", "release_url": "https://github.com/yukiyukiyukihiro/KatanA/releases/tag/v0.22.42",
                    "release_id": 123, "tag": "v0.22.42", "draft": False, "published_at": "2026-10-25T00:00:00+00:00",
                    "source_commit": source["source_commit"], "provenance": source, "assets": assets,
                    "downloaded_macos": "KatanA-macOS.zip", "main_sha256": unit_sha("main"), "sidecar_sha256": unit_sha("worker"),
@@ -106,13 +106,14 @@ class PublicationMetadataBoundaryTests(unittest.TestCase):
             root = Path(temporary)
             receipt, bundle, source, _, path = self.fixture(root)
             self.validate(root, receipt, bundle, source, path)
-            for replacement in ("SomeoneElse/KatanA", "HiroyukiFuruno/OtherRepo", "HiroyukiFuruno/katana"):
+            for replacement in ("SomeoneElse/KatanA", "yukiyukiyukihiro/OtherRepo", "yukiyukiyukihiro/katana",
+                                "HiroyukiFuruno/KatanA"):
                 changed = copy.deepcopy(receipt)
-                changed["release_url"] = changed["release_url"].replace("HiroyukiFuruno/KatanA", replacement)
+                changed["release_url"] = changed["release_url"].replace("yukiyukiyukihiro/KatanA", replacement)
                 with self.assertRaises(HostEvidenceError):
                     self.validate(root, changed, bundle, source, path)
                 changed = copy.deepcopy(receipt)
-                changed["assets"]["KatanA-macOS.zip"]["download_url"] = changed["assets"]["KatanA-macOS.zip"]["download_url"].replace("HiroyukiFuruno/KatanA", replacement)
+                changed["assets"]["KatanA-macOS.zip"]["download_url"] = changed["assets"]["KatanA-macOS.zip"]["download_url"].replace("yukiyukiyukihiro/KatanA", replacement)
                 with self.assertRaises(HostEvidenceError):
                     self.validate(root, changed, bundle, source, path)
 

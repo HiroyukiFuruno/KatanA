@@ -13,10 +13,10 @@ from document_host_io import decode, digest, read, require, write_new
 from document_host_publication import allowed_publication_version, file_digest, verify_generated
 from generated_asset_identity import assets_for
 from postpublication_controller_scope import verify_controller_scope
+from postpublication_source_binding import REPOSITORY
 from published_git_source import git_source_identity, git_workspace_version
 from v047_evidence_paths import HOST_RECEIPT
 
-REPOSITORY = "HiroyukiFuruno/KatanA"
 TAG = "v0.22.47"
 
 

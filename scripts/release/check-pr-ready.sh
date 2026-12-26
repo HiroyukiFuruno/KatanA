@@ -57,7 +57,7 @@ PY
         error "Release-control-only mode was not proven by the base/head diff."
         exit 1
     fi
-    RELEASE_REPO=${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}
+    RELEASE_REPO=${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}
     RELEASE_STATE=$(gh release view \
         --repo "$RELEASE_REPO" \
         --json tagName,isDraft,isPrerelease \
@@ -100,7 +100,7 @@ elif [[ "$MAINTENANCE_REQUESTED" == "true" ]]; then
     fi
 elif [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "post-release-host" || "$TASK_GATE_MODE" == "post-release-automated" ]]; then
     RELEASE_STATE=$(gh release view "v${TARGET_VERSION}" \
-        --repo "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}" \
+        --repo "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}" \
         --json tagName,isDraft,isPrerelease \
         --jq '.tagName + " draft=" + (.isDraft | tostring) + " prerelease=" + (.isPrerelease | tostring)' 2>/dev/null) || {
         error "Published GitHub Release v${TARGET_VERSION} is required for post-release evidence."
@@ -112,9 +112,9 @@ elif [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "po
     fi
     success "Published stable GitHub Release v${TARGET_VERSION} is present."
 elif [[ "$CONTROLLER_REPAIR_MODE" == "true" ]]; then
-    RELEASE_REPO=${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}
-    if [[ "$RELEASE_REPO" != "HiroyukiFuruno/KatanA" ]]; then
-        error "v0.22.47 controller repair is restricted to HiroyukiFuruno/KatanA."
+    RELEASE_REPO=${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}
+    if [[ "$RELEASE_REPO" != "yukiyukiyukihiro/KatanA" ]]; then
+        error "v0.22.47 controller repair is restricted to yukiyukiyukihiro/KatanA."
         exit 1
     fi
     RELEASE_STATE=$(gh release view "v${TARGET_VERSION}" \
@@ -154,7 +154,7 @@ if [[ "$CURRENT_BRANCH" == "release/v0.22.43-public-release-evidence" &&
       "$TARGET_VERSION" == "0.22.43" && "$TASK_GATE_MODE" == "post-release-evidence" ]]; then
     python3 -B scripts/release/check-v043-postpublication-scope.py \
         --root "$PWD" --branch "$CURRENT_BRANCH" --version "$TARGET_VERSION" \
-        --repository "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}"
+        --repository "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}"
 fi
 
 # WHY: v44も公開sourceに固定し、製品を変更しない記録と整理だけを許可する。
@@ -162,7 +162,7 @@ if [[ "$CURRENT_BRANCH" == "release/v0.22.44-public-release-evidence" &&
       "$TARGET_VERSION" == "0.22.44" && "$TASK_GATE_MODE" == "post-release-evidence" ]]; then
     python3 -B scripts/release/check-v043-postpublication-scope.py \
         --root "$PWD" --branch "$CURRENT_BRANCH" --version "$TARGET_VERSION" \
-        --repository "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}"
+        --repository "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}"
 fi
 
 # WHY: 指定版の公開後記録を実tag/run/公開identity証跡へ結合し、製品sourceを変更させない。
@@ -177,7 +177,7 @@ if [[ ( "$CURRENT_BRANCH" == "release/v0.22.47-public-release-evidence" && "$TAR
     fi
     "$RECORDS_PYTHON" -B scripts/release/future_publication_records.py \
         --root "$PWD" --branch "$CURRENT_BRANCH" --version "$TARGET_VERSION" \
-        --repository "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}"
+        --repository "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}"
 fi
 
 # 6. Branch naming vs Target Version for Release branches

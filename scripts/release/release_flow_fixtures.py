@@ -110,8 +110,8 @@ def verify_post_publication_artifact_route(workflow: str) -> None:
     body = step.group(1)
     required = (
         "if: github.head_ref == 'release/v0.22.42-public-release-evidence'",
-        "repos/HiroyukiFuruno/KatanA/commits/v0.22.42",
-        'scripts/release/postpublication_run_admission.py --repository HiroyukiFuruno/KatanA --source "$tag_commit" --version v0.22.42 --output "$work/run-admission.json"',
+        "repos/yukiyukiyukihiro/KatanA/commits/v0.22.42",
+        'scripts/release/postpublication_run_admission.py --repository yukiyukiyukihiro/KatanA --source "$tag_commit" --version v0.22.42 --output "$work/run-admission.json"',
         "python3 -B scripts/release/test-postpublication-source-binding.py",
         "python3 -B scripts/release/test-published-git-source.py",
         "python3 -B scripts/release/test-postpublication-controller-scope.py",

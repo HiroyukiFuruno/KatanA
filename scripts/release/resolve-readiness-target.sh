@@ -110,8 +110,8 @@ fi
 TASK_GATE_MODE=$(bash "$READINESS_MODE_SELECTOR" "$CURRENT_BRANCH" "$TARGET_VERSION" "$TASK_GATE_MODE")
 
 if [[ "$TASK_GATE_MODE" == "postpublication-controller-repair" &&
-      "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}" != "HiroyukiFuruno/KatanA" ]]; then
-    error "Controller repair is restricted to HiroyukiFuruno/KatanA."
+      "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}" != "yukiyukiyukihiro/KatanA" ]]; then
+    error "Controller repair is restricted to yukiyukiyukihiro/KatanA."
     exit 1
 fi
 

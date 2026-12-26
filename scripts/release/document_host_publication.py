@@ -8,6 +8,7 @@ from pathlib import Path
 from document_host_io import decode, digest, fields, integer, read, reference, require, sha
 import generated_asset_identity as generated
 from generated_asset_identity import TARGETS, file_digest, module
+from postpublication_source_binding import REPOSITORY
 from v047_evidence_paths import HOST_MANIFESTS, HOST_RECEIPT
 
 ASSETS = generated.assets_for("v0.22.42")
@@ -86,12 +87,20 @@ def verify_generated(root: Path, assets: Path, manifest_directory: Path, source:
     return {"manifests": manifests, "targets": targets}
 
 
+def receipt_repository(version: str, raw: bytes) -> str:
+    # 改名前に確定した原本だけを当時のURLで検証する。新しい取得先には使わない。
+    archived = "5ae0ffd8ec9cb85feb873f1100347a8024b3fbedbc6ea890fb432b76d0f48b1f"
+    if version == "v0.22.47" and digest(raw) == archived:
+        return "HiroyukiFuruno/KatanA"
+    return REPOSITORY
+
+
 def verify_download_receipt(root: Path, value: object, source: dict, bundle: dict,
                             version: str = "v0.22.42") -> None:
     version = allowed_publication_version(version)
     record = fields(value, {"status", "receipt"}, "postpublication")
     require(record["status"] == "published_macos_host_accepted", "postpublication remains pending")
-    _, receipt = reference(root, record["receipt"], "actual Release download receipt",
+    raw, receipt = reference(root, record["receipt"], "actual Release download receipt",
                            allowed_paths=frozenset({HOST_RECEIPT}) if version == "v0.22.47" else None)
     fields(receipt, {"schema", "release_url", "release_id", "tag", "draft", "published_at", "source_commit",
                      "provenance", "assets", "downloaded_macos", "main_sha256", "sidecar_sha256", "build_manifests",
@@ -108,7 +117,8 @@ def verify_download_receipt(root: Path, value: object, source: dict, bundle: dic
     from document_host_io import moment
     moment(receipt["published_at"], "Release publication time")
     integer(receipt["release_id"], "Release id", minimum=1)
-    require(receipt["release_url"] == f"https://github.com/HiroyukiFuruno/KatanA/releases/tag/{version}",
+    repository = receipt_repository(version, raw)
+    require(receipt["release_url"] == f"https://github.com/{repository}/releases/tag/{version}",
             "Release URL differs from approved repository/tag")
     assets = generated.assets_for(version)
     expected = set().union(*assets.values())
@@ -120,7 +130,7 @@ def verify_download_receipt(root: Path, value: object, source: dict, bundle: dic
         sha(item["sha256"], "actual downloaded asset hash")
         require(moment(item["downloaded_at"], "download time") >= moment(receipt["published_at"], "published"),
                 "candidate bytes were not downloaded from the published Release")
-        require(item["download_url"] == f"https://github.com/HiroyukiFuruno/KatanA/releases/download/{version}/{name}",
+        require(item["download_url"] == f"https://github.com/{repository}/releases/download/{version}/{name}",
                 "download URL differs from actual Release asset")
     producer_name = "record-published-artifact-download-v47.py" if version == "v0.22.47" else "record-published-artifact-download.py"
     require(receipt["producer_sha256"] == digest(read(root / "scripts/release" / producer_name)),

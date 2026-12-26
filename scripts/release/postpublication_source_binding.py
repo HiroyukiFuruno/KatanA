@@ -8,7 +8,7 @@ import re
 
 from release_branch_version import release_branch_version
 
-REPOSITORY = "HiroyukiFuruno/KatanA"
+REPOSITORY = "yukiyukiyukihiro/KatanA"
 WORKFLOW = ".github/workflows/build-and-release.yml"
 VERSION_PATTERN = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
