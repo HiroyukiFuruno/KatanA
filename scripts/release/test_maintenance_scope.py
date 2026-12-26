@@ -90,7 +90,13 @@ class MaintenanceScopeTests(unittest.TestCase):
         self.assertIn("preflight-ran:1.2.3:pr-bootstrap", result.stdout)
 
     def test_readiness_workflow_routes_approved_branch_to_full_preflight(self):
-        self.check()
+        self.run_workflow(BRANCH, "false")
+
+    def test_ci_only_maintenance_still_checks_maintenance_scope(self):
+        self.run_workflow("fix/maintenance-ci", "true")
+
+    def run_workflow(self, branch, control_only):
+        self.check(branch=branch)
         workflow = (SOURCE.parents[1] / ".github/workflows/release-readiness.yml").read_text()
         entry = workflow.split("          RELEASE_CONTROL_ONLY: ", 1)[1]
         run = entry.split("\n        run: |\n", 1)[1].split("\n      - name:", 1)[0]
@@ -102,7 +108,7 @@ class MaintenanceScopeTests(unittest.TestCase):
                 "FIXTURE_RELEASE": "v1.2.3 draft=false prerelease=false",
                 "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request",
                 "GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": OWNER,
-                "GITHUB_HEAD_REF": BRANCH, "RELEASE_CONTROL_ONLY": "false",
+                "GITHUB_HEAD_REF": branch, "RELEASE_CONTROL_ONLY": control_only,
                 "RELEASE_BASE_SHA": self.base, "RELEASE_HEAD_SHA": self.head,
             },
         )
