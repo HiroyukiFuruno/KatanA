@@ -17,6 +17,7 @@ header() { printf "\n${BOLD}${CYAN}==> %s${RESET}\n" "$*"; }
 EXPECTED_VERSION=""
 TASK_GATE_MODE=""
 RELEASE_CONTROL_ONLY_REQUESTED=false
+MAINTENANCE_REQUESTED=false
 for argument in "$@"; do
     case "$argument" in
         --pr-bootstrap) TASK_GATE_MODE="pr-bootstrap" ;;
@@ -28,6 +29,7 @@ for argument in "$@"; do
         --post-release-host) TASK_GATE_MODE="post-release-host" ;;
         --document-source) TASK_GATE_MODE="source" ;;
         --packaged-host) TASK_GATE_MODE="packaged-host" ;;
+        --maintenance) TASK_GATE_MODE="pr-bootstrap"; MAINTENANCE_REQUESTED=true ;;
         --release-control-only) TASK_GATE_MODE="pr-bootstrap"; RELEASE_CONTROL_ONLY_REQUESTED=true ;;
         --*) error "Unknown option: $argument"; exit 2 ;;
         *)

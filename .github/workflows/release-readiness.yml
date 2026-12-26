@@ -128,6 +128,8 @@ jobs:
             ./scripts/release/check-pr-ready.sh "$version" --automated-release
           elif [[ "${RELEASE_CONTROL_ONLY:-false}" == "true" ]]; then
             ./scripts/release/check-pr-ready.sh "$version" --release-control-only
+          elif [[ "${GITHUB_HEAD_REF}" == fix/maintenance-* || "${GITHUB_HEAD_REF}" == fix/github-owner-rename-* ]]; then
+            ./scripts/release/check-pr-ready.sh "$version" --maintenance
           else
             ./scripts/release/check-pr-ready.sh "$version" --pr-bootstrap
           fi
