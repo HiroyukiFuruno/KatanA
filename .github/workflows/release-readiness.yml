@@ -105,7 +105,7 @@ jobs:
           RELEASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RELEASE_CONTROL_ONLY: ${{ steps.release_scope.outputs.release_control_only }}
         run: |
-          if [[ "${GITHUB_HEAD_REF}" == release/* && "${RELEASE_CONTROL_ONLY:-false}" != "true" ]]; then
+          if [[ "${GITHUB_HEAD_REF}" == release/* && "${GITHUB_HEAD_REF}" != release/ci-maintenance-* && "${RELEASE_CONTROL_ONLY:-false}" != "true" ]]; then
             version="${GITHUB_HEAD_REF#release/v}"
             version="${version%%-*}"
           else
@@ -126,6 +126,8 @@ jobs:
             ./scripts/release/check-pr-ready.sh "$version" --post-release-evidence
           elif [[ "$version" == "0.22.42" ]]; then
             ./scripts/release/check-pr-ready.sh "$version" --automated-release
+          elif [[ "${GITHUB_HEAD_REF}" == fix/maintenance-* || "${GITHUB_HEAD_REF}" == fix/github-owner-rename-* || "${GITHUB_HEAD_REF}" == release/ci-maintenance-* ]]; then
+            ./scripts/release/check-pr-ready.sh "$version" --maintenance
           elif [[ "${RELEASE_CONTROL_ONLY:-false}" == "true" ]]; then
             ./scripts/release/check-pr-ready.sh "$version" --release-control-only
           else

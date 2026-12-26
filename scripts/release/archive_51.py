@@ -4,6 +4,7 @@ from datetime import date
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 
 VERSION = "0.22.51"
@@ -55,6 +56,17 @@ def verify_scope(source: str, change=CHANGE, *, revision="HEAD") -> Path:
     return archived / "tasks.md"
 
 
+def archived_maintenance(version: str) -> bool:
+    if (version != "0.22.52" or os.environ.get("KATANA_ARCHIVED_MAINTENANCE") != "true"
+            or os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("GITHUB_EVENT_NAME") != "pull_request"):
+        return False
+    # 呼び出し元のモード指定だけで保管記録を採用せず、同じイベントと作業ツリーを照合する。
+    scope = runpy.run_path(str(Path(__file__).with_name("check-maintenance-scope.py")))
+    scope["validate"]()
+    return True
+
+
 def published_tasks(version=VERSION, change=CHANGE) -> Path:
     if (version, change) not in {(VERSION, CHANGE), ("0.22.52", "v0-22-52-release-backlog")}:
         raise ValueError("unexpected archive and version")
@@ -63,7 +75,8 @@ def published_tasks(version=VERSION, change=CHANGE) -> Path:
                    and os.environ.get("GITHUB_ACTIONS") == "true"
                    and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
                    and os.environ.get("RELEASE_CONTROL_ONLY") == "true")
-    if not ci_followup and branch != f"release/v{version}-public-release-evidence":
+    verify_merged_archive = ci_followup or archived_maintenance(version)
+    if not verify_merged_archive and branch != f"release/v{version}-public-release-evidence":
         raise ValueError("wrong release evidence branch")
     tag = f"v{version}"
     source = subprocess.check_output(
@@ -75,7 +88,7 @@ def published_tasks(version=VERSION, change=CHANGE) -> Path:
     if git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip() != source:
         raise ValueError("published tag differs from local tag")
     git("merge-base", "--is-ancestor", source, "HEAD")
-    if ci_followup:
+    if verify_merged_archive:
         from archive_product_scope import verify_records
         return verify_records(source, archived_base=os.environ["RELEASE_BASE_SHA"])
     return verify_scope(source, change)

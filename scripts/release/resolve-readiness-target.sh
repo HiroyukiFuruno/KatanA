@@ -17,6 +17,7 @@ header() { printf "\n${BOLD}${CYAN}==> %s${RESET}\n" "$*"; }
 EXPECTED_VERSION=""
 TASK_GATE_MODE=""
 RELEASE_CONTROL_ONLY_REQUESTED=false
+MAINTENANCE_REQUESTED=false
 for argument in "$@"; do
     case "$argument" in
         --pr-bootstrap) TASK_GATE_MODE="pr-bootstrap" ;;
@@ -28,6 +29,7 @@ for argument in "$@"; do
         --post-release-host) TASK_GATE_MODE="post-release-host" ;;
         --document-source) TASK_GATE_MODE="source" ;;
         --packaged-host) TASK_GATE_MODE="packaged-host" ;;
+        --maintenance) TASK_GATE_MODE="pr-bootstrap"; MAINTENANCE_REQUESTED=true ;;
         --release-control-only) TASK_GATE_MODE="pr-bootstrap"; RELEASE_CONTROL_ONLY_REQUESTED=true ;;
         --*) error "Unknown option: $argument"; exit 2 ;;
         *)
@@ -157,7 +159,8 @@ fi
 # WHY: CI 専用モードの差分と公開状態を確認した後にだけ、バージョンなしの CI ブランチを扱う。
 validate_readiness_branch() {
     local BRANCH_VERSION
-    if [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" && "$CURRENT_BRANCH" =~ ^release/ci-[a-z0-9][a-z0-9-]*$ ]]; then
+    if [[ ( "$MAINTENANCE_REQUESTED" == "true" && "$CURRENT_BRANCH" == release/ci-maintenance-* ) ||
+          ( "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" && "$CURRENT_BRANCH" =~ ^release/ci-[a-z0-9][a-z0-9-]*$ ) ]]; then
         if [[ "$TARGET_VERSION" == "0.22.52" && ! -e openspec/changes/v0-22-52-release-backlog ]]; then
             TASK_GATE_MODE=post-release-evidence
         fi
