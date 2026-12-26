@@ -90,7 +90,7 @@ class PostpublicationControllerReadinessTest(unittest.TestCase):
         source = GATE.read_text(encoding="utf-8")
         self.assertIn("gh release view", source)
         self.assertIn("draft=false prerelease=false", source)
-        self.assertIn('if [[ "$RELEASE_REPO" != "HiroyukiFuruno/KatanA" ]]; then', source)
+        self.assertIn('if [[ "$RELEASE_REPO" != "yukiyukiyukihiro/KatanA" ]]; then', source)
         self.assertIn("gh api \"repos/${RELEASE_REPO}/commits/v0.22.47\" --jq '.sha'", source)
         self.assertIn('[[ "$PUBLISHED" != "6dabe8531e2b340630887967b63206b59ebc6de3" ]]', source)
         self.assertIn("verify_host_controller(Path.cwd(), \"6dabe8531e2b340630887967b63206b59ebc6de3\", controller=None)", source)
@@ -124,7 +124,7 @@ class PostpublicationControllerReadinessTest(unittest.TestCase):
                 timeout=60,
             )
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("restricted to HiroyukiFuruno/KatanA", result.stderr)
+            self.assertIn("restricted to yukiyukiyukihiro/KatanA", result.stderr)
             self.assertFalse(marker.exists(), "gh must not receive a foreign repository")
 
 

@@ -12,9 +12,9 @@ from pathlib import Path
 from document_host_io import decode, digest, read, require, write_new
 from document_host_publication import ASSETS, file_digest, verify_generated
 from postpublication_controller_scope import verify_controller_scope
+from postpublication_source_binding import REPOSITORY
 from published_git_source import git_source_identity
 
-REPOSITORY = "HiroyukiFuruno/KatanA"
 TAG = "v0.22.42"
 
 

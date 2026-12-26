@@ -7,6 +7,8 @@ import re
 import runpy
 import subprocess
 
+from postpublication_source_binding import REPOSITORY
+
 VERSION = "0.22.51"
 CHANGE = "v0-22-51-dependency-refresh"
 BRANCH = f"release/v{VERSION}-public-release-evidence"
@@ -80,7 +82,7 @@ def published_tasks(version=VERSION, change=CHANGE) -> Path:
         raise ValueError("wrong release evidence branch")
     tag = f"v{version}"
     source = subprocess.check_output(
-        ["gh", "api", f"repos/HiroyukiFuruno/KatanA/commits/{tag}", "--jq", ".sha"],
+        ["gh", "api", f"repos/{REPOSITORY}/commits/{tag}", "--jq", ".sha"],
         text=True, timeout=60,
     ).strip()
     if not re.fullmatch("[a-f0-9]{40}", source):

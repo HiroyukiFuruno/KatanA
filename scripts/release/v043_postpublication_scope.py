@@ -4,10 +4,11 @@ from datetime import date
 from pathlib import PurePosixPath
 import re
 
+from postpublication_source_binding import REPOSITORY
+
 BRANCH = "release/v0.22.43-public-release-evidence"
 VERSION = "0.22.43"
 TAG = "v0.22.43"
-REPOSITORY = "HiroyukiFuruno/KatanA"
 SOURCE = "0d139094a39887a7a5657ecdd63f53a6db012fde"
 CHANGE = "v0-22-43-document-ui-regressions"
 ACTIVE = f"openspec/changes/{CHANGE}/"
@@ -41,7 +42,7 @@ CHECKER_INSERT = "# WHY: v43の公開後記録だけを公開sourceと実在す�
     b'      "$TARGET_VERSION" == "0.22.43" && "$TASK_GATE_MODE" == "post-release-evidence" ]]; then\n'
     b'    python3 -B scripts/release/check-v043-postpublication-scope.py \\\n'
     b'        --root "$PWD" --branch "$CURRENT_BRANCH" --version "$TARGET_VERSION" \\\n'
-    b'        --repository "${KATANA_RELEASE_REPO:-HiroyukiFuruno/KatanA}"\n'
+    b'        --repository "${KATANA_RELEASE_REPO:-yukiyukiyukihiro/KatanA}"\n'
     b'fi\n\n'
 )
 ROUTE_EDITS = {
