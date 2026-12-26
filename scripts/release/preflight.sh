@@ -42,6 +42,7 @@ python3 -B scripts/ci/test_external_library_lines.py
 python3 scripts/release/test-release-flow-contract.py
 python3 -B scripts/release/test-classify-release-change.py
 python3 -B scripts/release/test-release-control-gate.py
+python3 -B scripts/release/test_maintenance_scope.py
 python3 -B scripts/release/test_ci_run_receipt.py
 python3 -B scripts/release/test_cleanup_opt_in.py
 python3 -B scripts/release/test_check_openspec_phase_47.py

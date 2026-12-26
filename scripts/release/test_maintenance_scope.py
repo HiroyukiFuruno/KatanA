@@ -37,7 +37,7 @@ class MaintenanceScopeTests(unittest.TestCase):
         self.write("CHANGELOG.md", "## [1.2.3]\n")
         self.write(WORKFLOW, BEFORE)
         self.base = self.commit("base")
-        self.git("checkout", "-qb", BRANCH)
+        self.git("switch", "-qc", BRANCH)
         self.write("src/lib.rs", "pub fn fixture() {}\n")
         self.head = self.commit("maintenance")
         self.repo = {"id": 1181564363, "full_name": OWNER, "owner": {"id": 58550284}}
@@ -110,7 +110,7 @@ class MaintenanceScopeTests(unittest.TestCase):
         self.assertIn("preflight-ran:1.2.3:pr-bootstrap", result.stdout)
 
     def test_exact_merge_ref_tests_current_base_without_rewriting_head(self):
-        self.git("checkout", "-q", BASE_BRANCH)
+        self.git("switch", "-q", BASE_BRANCH)
         self.write("base-update.txt", "base advance")
         self.base = self.commit("advance base")
         self.git("merge", "--no-ff", "--no-edit", BRANCH)
@@ -158,6 +158,31 @@ class MaintenanceScopeTests(unittest.TestCase):
     def test_cannot_modify_this_gate_under_maintenance(self):
         self.write(".github/workflows/release-readiness.yml", "name: changed\n")
         self.head = self.commit("change readiness workflow")
+        self.assertIn("existing release validation", self.check().stderr)
+
+    def test_archived_maintenance_rechecks_the_actual_event_and_checkout(self):
+        self.assertEqual(self.check().returncode, 0)
+        event = self.root / ".git" / "test-event.json"
+        env = os.environ | {
+            "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": OWNER,
+            "GITHUB_HEAD_REF": BRANCH, "RELEASE_CONTROL_ONLY": "false",
+            "RELEASE_BASE_SHA": self.base, "RELEASE_HEAD_SHA": self.head,
+            "KATANA_ARCHIVED_MAINTENANCE": "true", "PYTHONPATH": str(SOURCE),
+        }
+        script = "from archive_51 import archived_maintenance; assert archived_maintenance('0.22.52')"
+        def run(**updates):
+            return subprocess.run(["python3", "-B", "-c", script], cwd=self.root,
+                                  env=env | updates, capture_output=True, text=True)
+
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(run(GITHUB_EVENT_NAME="push").returncode, 0)
+        self.assertNotEqual(run(GITHUB_HEAD_REF="fix/maintenance-other").returncode, 0)
+        self.assertNotEqual(run(RELEASE_HEAD_SHA=self.base).returncode, 0)
+        self.assertNotEqual(run(KATANA_ARCHIVED_MAINTENANCE="false").returncode, 0)
+        self.write("scripts/release/archive_51.py", "invalid")
+        self.head = self.commit("touch archive check")
         self.assertIn("existing release validation", self.check().stderr)
 
 

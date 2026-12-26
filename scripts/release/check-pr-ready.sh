@@ -36,8 +36,8 @@ if [[ "$MAINTENANCE_REQUESTED" == "true" ]]; then
         exit 1
     fi
     success "Maintenance preserves published version v${TARGET_VERSION} without scheduling a release."
-    # 公開済み版のアーカイブ済みタスクを既存の公開後証跡ルールで検査する。
     if [[ "$TARGET_VERSION" == "0.22.52" && ! -e openspec/changes/v0-22-52-release-backlog ]]; then
+        export KATANA_ARCHIVED_MAINTENANCE=true
         TASK_GATE_MODE=post-release-evidence
     fi
 elif [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" ]]; then
