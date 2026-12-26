@@ -2,6 +2,12 @@
 
 All notable changes to KatanA Desktop. This file records the changes to KatanA Desktop.
 
+## [0.22.53] - 2026-12-23 15:22:34 (UTC)
+
+### 🔧 System
+
+- You can verify that the macOS, Windows and Linux downloads match the reviewed version. The app works the same as in 0.22.52.
+
 ## [0.22.52] - 2026-12-22 05:20:21 (UTC)
 
 ### ✨ Improvements
