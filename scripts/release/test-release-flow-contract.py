@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from release_flow_fixtures import run_readiness_routing, ROOT, unittest, verify_document_phase_order, verify_release_guidance, verify_workflow
 from release_flow_publication import PublicationCases
-from publication_caller_cases import PublicationCallerCases
+from release_flow_callers import PublicationCallerCases
 from release_flow_readiness import ReadinessCases
 from release_flow_preflight import PreflightCases
 from release_flow_archives import ArchivesCases

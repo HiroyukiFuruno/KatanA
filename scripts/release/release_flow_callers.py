@@ -7,10 +7,6 @@ import shlex
 import subprocess
 import sys
 
-from postpublication_source_binding import REPOSITORY
-from publication_paths import validate_route
-from v043_postpublication_scope import select_contract
-
 ROOT = Path(__file__).resolve().parents[2]
 OFFICIAL = "yukiyukiyukihiro/KatanA"
 
@@ -88,6 +84,10 @@ class PublicationCallerCases:
         self.assertIn(f'gh run download "$build_run" --repo {OFFICIAL} ', workflow)
 
     def test_records_default_matches_each_exact_route(self):
+        from postpublication_source_binding import REPOSITORY
+        from publication_paths import validate_route
+        from v043_postpublication_scope import select_contract
+
         script = (ROOT / "scripts/release/check-pr-ready.sh").read_text()
         calls = re.findall(r'--repository "(\$\{KATANA_RELEASE_REPO:-[\w/-]+\})"', script)
         self.assertEqual(len(calls), 3)
