@@ -7,7 +7,7 @@ SHA = "a" * 40
 BASE = "b" * 40
 TREE = "c" * 40
 MERGE = "d" * 40
-REPO = "HiroyukiFuruno/KatanA"
+REPO = "yukiyukiyukihiro/KatanA"
 
 
 def commit(sha=SHA, tree=TREE, parents=None):
@@ -19,7 +19,7 @@ def commit(sha=SHA, tree=TREE, parents=None):
 
 def pull(draft=False, state="open", merged=False, merge=MERGE):
     return {"number": 7, "state": state, "draft": draft, "merged": merged,
-            "merge_commit_sha": merge, "user": {"login": "HiroyukiFuruno"},
+            "merge_commit_sha": merge, "user": {"login": "yukiyukiyukihiro", "id": 58550284},
             "base": {"ref": "master", "sha": BASE, "repo": {"full_name": REPO}},
             "head": {"ref": "release/ci-macos-local-343", "sha": SHA,
                      "repo": {"full_name": REPO}}}
@@ -54,17 +54,25 @@ class BindingTests(unittest.TestCase):
                 bind(event, 7, pr, BASE, SHA, head_commit, revision, checkout_tree=TREE)
 
     def test_repository_owner_refs_and_tree_are_bound(self):
+        revision = commit(MERGE, TREE, [BASE, SHA])
+        renamed = pull()
+        renamed["user"]["login"] = "renamed-owner"
+        self.assertEqual(bind("pull_request", 7, renamed, BASE, SHA, commit(), revision,
+                              checkout_tree=TREE)["head"], SHA)
         for mutation in (
-            {"user": {"login": "other"}},
+            {"user": {"login": "yukiyukiyukihiro", "id": 1}},
+            {"user": {"login": "HiroyukiFuruno"}},
+            {"user": {"login": "yukiyukiyukihiro", "id": "58550284"}},
+            {"user": {"login": "yukiyukiyukihiro"}},
             {"base": {"ref": "main", "sha": BASE, "repo": {"full_name": REPO}}},
             {"head": {"ref": "feature/nope", "sha": SHA, "repo": {"full_name": REPO}}},
         ):
             pr = pull()
             pr.update(mutation)
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
-                bind("pull_request", 7, pr, BASE, SHA, commit(), commit(), checkout_tree=TREE)
+                bind("pull_request", 7, pr, BASE, SHA, commit(), revision, checkout_tree=TREE)
         with self.assertRaises(ValueError):
-            bind("pull_request", 7, pull(), BASE, SHA, commit(tree="e" * 40), commit(), checkout_tree=TREE)
+            bind("pull_request", 7, pull(), BASE, SHA, commit(tree="e" * 40), revision, checkout_tree=TREE)
 
     def test_push_requires_pr_merge_sha_and_base_parent(self):
         revision = commit(MERGE, TREE, [BASE, SHA])

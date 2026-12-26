@@ -8,7 +8,7 @@ LINT_JOBS = frozenset(f"Lint ({platform})" for platform in
                       ("macos-latest", "windows-latest", "ubuntu-latest"))
 FULL_JOBS = REQUIRED_JOBS | LINT_JOBS | {"Dependency Supply Chain", "CodeQL Security Scan"}
 WORKFLOW = ".github/workflows/test-and-build.yml"
-# GitHub usernames can be renamed and reclaimed by a different account.
+# 改名後の旧ユーザー名は別のアカウントでも取得できる。
 TRUSTED_DISPATCH_ACTOR_IDS = frozenset({58550284, 41898282})
 
 

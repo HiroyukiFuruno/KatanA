@@ -27,7 +27,7 @@ def build_request(root: Path, trigger: str, version: str) -> dict:
             raise ValueError("version file does not match the exact validated change")
         additions.append({"path": path, "contents": base64.b64encode(file.read_bytes()).decode("ascii")})
     return {"query": QUERY, "variables": {"input": {
-        "branch": {"repositoryNameWithOwner": "HiroyukiFuruno/KatanA", "branchName": f"release/{version}-manual-bump"},
+        "branch": {"repositoryNameWithOwner": REPOSITORY, "branchName": f"release/{version}-manual-bump"},
         "expectedHeadOid": trigger, "message": {"headline": f"chore: {version}のリリース準備"},
         "fileChanges": {"additions": additions},
     }}}

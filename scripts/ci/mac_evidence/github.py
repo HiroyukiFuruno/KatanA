@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from binding import REPO, OWNER, bind
+from binding import REPO, OWNER_ID, bind
 from receipt import canonical, choose, policy, report, require
 
 
@@ -86,7 +86,7 @@ def current_evidence(target):
 def publish(data):
     target = data["target"]
     who = api("user")
-    require(who["login"] == OWNER and who["type"] == "User")
+    require(type(who.get("id")) is int and who["id"] == OWNER_ID and who.get("type") == "User")
     pr = target["pr"]
     require(identify("collect", pr, target["base"], target["head"]) == target)
     try:

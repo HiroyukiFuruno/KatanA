@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 from datetime import datetime, timezone
 
-from binding import OWNER, REPO
+from binding import OWNER_ID, REPO
 from plan import steps
 from receipt import MARK, DAY, choose, digest, report
 
@@ -28,7 +28,7 @@ def example():
 
 def comment(value=None):
     date = datetime.fromtimestamp(NOW-10, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"id": 123, "user": {"login": OWNER, "type": "User"},
+    return {"id": 123, "user": {"login": "yukiyukiyukihiro", "id": OWNER_ID, "type": "User"},
             "created_at": date, "updated_at": date, "body": report(value or example())}
 
 
@@ -41,8 +41,10 @@ class TestReceipt(unittest.TestCase):
     def test_fallback_on_bad_metadata(self):
         c = comment()
         for variant in ([], [c,c], [c,dict(c,id=124)], [dict(c, updated_at="edited")],
-                        [dict(c,user={"login": "visitor", "type": "User"})],
-                        [dict(c,user={"login": OWNER, "type": "Bot"})],
+                        [dict(c,user={"login": "visitor", "id": 1, "type": "User"})],
+                        [dict(c,user={"login": "yukiyukiyukihiro", "id": OWNER_ID, "type": "Bot"})],
+                        [dict(c,user={"login": "HiroyukiFuruno", "id": 1, "type": "User"})],
+                        [dict(c,user={"login": "yukiyukiyukihiro", "id": "58550284", "type": "User"})],
                         [dict(c,body=c["body"]+" ")], [dict(c,id=True)],
                         [dict(c,body=c["body"].replace("Apple Silicon", "Other"))],
                         [dict(c,body=c["body"].replace('"start":', '"start":1,"start":'))],

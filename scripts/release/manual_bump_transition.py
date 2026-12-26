@@ -9,8 +9,8 @@ import subprocess
 import tomllib
 from pathlib import Path, PurePosixPath
 
-REPOSITORY = "HiroyukiFuruno/KatanA"
-WORKFLOW = ".github/workflows/build-and-release.yml"
+from postpublication_source_binding import REPOSITORY, WORKFLOW
+
 FILES = ("Cargo.toml", "Cargo.lock", "crates/katana-ui/Info.plist")
 SCHEMA = "katana-manual-bump-transition-v1"
 REVIEWED_SCHEMA = "katana-reviewed-manual-bump-v1"

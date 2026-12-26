@@ -2,8 +2,8 @@
 
 import re
 
-REPO = "HiroyukiFuruno/KatanA"
-OWNER = "HiroyukiFuruno"
+REPO = "yukiyukiyukihiro/KatanA"
+OWNER_ID = 58550284
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 
@@ -30,7 +30,8 @@ def _parents(record: dict) -> list[str]:
 
 def _validate_pr(event: str, number: int, pr: dict, base: str, head: str) -> None:
     user = pr.get("user") if isinstance(pr, dict) else None
-    if not isinstance(pr, dict) or pr.get("number") != number or not isinstance(user, dict) or user.get("login") != OWNER:
+    if (not isinstance(pr, dict) or pr.get("number") != number or not isinstance(user, dict)
+            or type(user.get("id")) is not int or user["id"] != OWNER_ID):
         raise ValueError("pull request identity is invalid")
     base_info, head_info = pr.get("base"), pr.get("head")
     if not isinstance(base_info, dict) or not isinstance(head_info, dict):
