@@ -7,7 +7,7 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 
-REPOSITORY = "HiroyukiFuruno/homebrew-katana"
+REPOSITORY = "yukiyukiyukihiro/homebrew-katana"
 API_ROOT = "https://api.github.com"
 MAX_RESPONSE_BYTES = 65536
 REQUEST_TIMEOUT_SECONDS = 30

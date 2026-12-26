@@ -43,7 +43,7 @@ if [[ -z "$TOKEN" ]]; then
     exit 1
 fi
 
-REPO="HiroyukiFuruno/homebrew-katana"
+REPO="yukiyukiyukihiro/homebrew-katana"
 
 function upload_cask() {
     local PATH_FI=$1
@@ -54,10 +54,10 @@ function upload_cask() {
     CASK_CONTENT+="cask \"${CASK_TOKEN}\" do\n"
     CASK_CONTENT+="  version \"${VERSION_NUM}\"\n"
     CASK_CONTENT+="  sha256 \"${SHA256}\"\n\n"
-    CASK_CONTENT+="  url \"https://github.com/HiroyukiFuruno/KatanA/releases/download/${VERSION}/${DMG_NAME}\"\n"
+    CASK_CONTENT+="  url \"https://github.com/yukiyukiyukihiro/KatanA/releases/download/${VERSION}/${DMG_NAME}\"\n"
     CASK_CONTENT+="  name \"KatanA Desktop\"\n"
     CASK_CONTENT+="  desc \"Markdown viewer with live preview, Mermaid diagrams and syntax highlighting\"\n"
-    CASK_CONTENT+="  homepage \"https://github.com/HiroyukiFuruno/KatanA\"\n\n"
+    CASK_CONTENT+="  homepage \"https://github.com/yukiyukiyukihiro/KatanA\"\n\n"
     
     if [[ "$IS_VERSIONED" == "0" ]]; then
         CASK_CONTENT+="  livecheck do\n"

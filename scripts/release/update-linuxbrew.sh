@@ -30,7 +30,7 @@ if [[ "${4:-}" != --print-latest && "${4:-}" != --print-versioned && -z "$TOKEN"
     exit 1
 fi
 
-REPO="HiroyukiFuruno/homebrew-katana"
+REPO="yukiyukiyukihiro/homebrew-katana"
 
 # Convert formula name to class name
 # katana-desktop@0.18.1 -> KatanaDesktopAT0181
@@ -51,8 +51,8 @@ function upload_formula() {
     local FORMULA_CONTENT=""
     FORMULA_CONTENT+="class ${CLASS_NAME} < Formula\n"
     FORMULA_CONTENT+="  desc \"Markdown viewer with live preview and Mermaid diagrams\"\n"
-    FORMULA_CONTENT+="  homepage \"https://github.com/HiroyukiFuruno/KatanA\"\n"
-    FORMULA_CONTENT+="  url \"https://github.com/HiroyukiFuruno/KatanA/releases/download/${VERSION}/${TAR_NAME}\"\n"
+    FORMULA_CONTENT+="  homepage \"https://github.com/yukiyukiyukihiro/KatanA\"\n"
+    FORMULA_CONTENT+="  url \"https://github.com/yukiyukiyukihiro/KatanA/releases/download/${VERSION}/${TAR_NAME}\"\n"
     FORMULA_CONTENT+="  version \"${VERSION_NUM}\"\n"
     FORMULA_CONTENT+="  sha256 \"${SHA256}\"\n\n"
     FORMULA_CONTENT+="  depends_on :linux\n\n"
