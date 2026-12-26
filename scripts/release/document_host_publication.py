@@ -5,10 +5,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from document_host_io import decode, digest, fields, integer, read, reference, require, sha
+from document_host_io import decode, fields, integer, read, reference, require, sha
 import generated_asset_identity as generated
 from generated_asset_identity import TARGETS, file_digest, module
-from postpublication_source_binding import REPOSITORY
+from archived_publication import producer_digest, receipt_repository
 from v047_evidence_paths import HOST_MANIFESTS, HOST_RECEIPT
 
 ASSETS = generated.assets_for("v0.22.42")
@@ -87,14 +87,6 @@ def verify_generated(root: Path, assets: Path, manifest_directory: Path, source:
     return {"manifests": manifests, "targets": targets}
 
 
-def receipt_repository(version: str, raw: bytes) -> str:
-    # 改名前に確定した原本だけを当時のURLで検証する。新しい取得先には使わない。
-    archived = "5ae0ffd8ec9cb85feb873f1100347a8024b3fbedbc6ea890fb432b76d0f48b1f"
-    if version == "v0.22.47" and digest(raw) == archived:
-        return "HiroyukiFuruno/KatanA"
-    return REPOSITORY
-
-
 def verify_download_receipt(root: Path, value: object, source: dict, bundle: dict,
                             version: str = "v0.22.42") -> None:
     version = allowed_publication_version(version)
@@ -132,8 +124,7 @@ def verify_download_receipt(root: Path, value: object, source: dict, bundle: dic
                 "candidate bytes were not downloaded from the published Release")
         require(item["download_url"] == f"https://github.com/{repository}/releases/download/{version}/{name}",
                 "download URL differs from actual Release asset")
-    producer_name = "record-published-artifact-download-v47.py" if version == "v0.22.47" else "record-published-artifact-download.py"
-    require(receipt["producer_sha256"] == digest(read(root / "scripts/release" / producer_name)),
+    require(receipt["producer_sha256"] == producer_digest(root, version, raw),
             "actual download producer changed")
     fields(receipt["build_manifests"], set(assets), "public build manifests")
     build_identity = None

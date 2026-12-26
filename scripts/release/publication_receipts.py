@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from archived_publication import asset_url, read_identity, receipt_repository
 from document_host_io import decode
 from document_host_io import fields
 from document_host_io import integer
@@ -111,8 +112,7 @@ def canonical_identity(root, source, directory, api_reader=api):
     selected, head = max(candidates)
     subprocess.run(["gh", "run", "download", str(selected), "--repo", REPOSITORY,
                     "--name", "published-asset-identity", "--dir", str(directory)], check=True, timeout=1800)
-    receipt = decode(read(directory / "publication-identity.json"))
-    require(isinstance(receipt, dict), "canonical identity receipt missing")
+    receipt = read_identity(directory / "publication-identity.json")
     controller = receipt.get("controller_commit")
     require(isinstance(controller, str) and COMMIT_PATTERN.fullmatch(controller) is not None,
             "canonical controller identity missing")
@@ -122,8 +122,10 @@ def canonical_identity(root, source, directory, api_reader=api):
 
 
 def verify_v47_host_binding(root, release, source, run, attempt, canonical):
-    host = decode(read(root / HOST_RECEIPT))
-    identity = decode(read(canonical / "publication-identity.json"))
+    raw = read(root / HOST_RECEIPT)
+    host = decode(raw)
+    repository = receipt_repository("v0.22.47", raw)
+    identity = read_identity(canonical / "publication-identity.json")
     require(host["source_commit"] == source and host["release_id"] == release["id"] == identity["release_id"],
             "host receipt differs from admitted public release")
     payloads = set().union(*assets_for("v0.22.47").values())
@@ -132,7 +134,9 @@ def verify_v47_host_binding(root, release, source, run, attempt, canonical):
             "canonical asset set differs from published release")
     for name, item in host["assets"].items():
         actual = identity["assets"][name]
-        require(all(item[key] == actual[key] for key in ("asset_id", "size", "sha256", "download_url")),
+        expected_url = asset_url(repository, "v0.22.47", name, item["download_url"])
+        require(all(item[key] == actual[key] for key in ("asset_id", "size", "sha256"))
+                and actual["download_url"] == expected_url,
                 "host download differs from admitted public asset")
     for platform, path in HOST_MANIFESTS.items():
         host_manifest = decode(read(root / path))
