@@ -55,12 +55,12 @@ if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
     
     BRANCH_NAME="${GITHUB_REF_NAME:-}"
     if ! git diff --quiet; then
-        if [[ "${GITHUB_REPOSITORY:-}" != "HiroyukiFuruno/KatanA" || "${GITHUB_EVENT_NAME:-}" != "workflow_dispatch" || "${GITHUB_REF:-}" != "refs/heads/master" || "$BRANCH_NAME" != "master" || ! "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ || ! "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]; then
+        if [[ "${GITHUB_REPOSITORY:-}" != "yukiyukiyukihiro/KatanA" || "${GITHUB_EVENT_NAME:-}" != "workflow_dispatch" || "${GITHUB_REF:-}" != "refs/heads/master" || "$BRANCH_NAME" != "master" || ! "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ || ! "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]; then
             echo "Error: generated version commits require a manual master dispatch." >&2
             exit 1
         fi
         ORIGINAL_COMMIT=$(git rev-parse HEAD)
-        REMOTE_COMMIT=$(gh api "repos/HiroyukiFuruno/KatanA/git/ref/heads/master" --jq '.object.sha')
+        REMOTE_COMMIT=$(gh api "repos/yukiyukiyukihiro/KatanA/git/ref/heads/master" --jq '.object.sha')
         if [[ "$ORIGINAL_COMMIT" != "$REMOTE_COMMIT" || "$ORIGINAL_COMMIT" != "${GITHUB_SHA:-}" ]]; then
             echo "Error: master changed since this run was triggered." >&2
             exit 1
@@ -86,7 +86,7 @@ if any(Path(path).is_symlink() or Path(path).read_text() != content for path, co
 PY
         # WHY: 版に従属するファイルだけを専用ブランチに生成し、通常の審査とマージを待つ。
         GENERATED_COMMIT=$(python3 -B scripts/release/manual_bump_graphql.py "$ORIGINAL_COMMIT" "v${TARGET_VERSION}")
-        if [[ "$(gh api "repos/HiroyukiFuruno/KatanA/commits/$GENERATED_COMMIT" --jq '.commit.verification.verified')" != "true" ]]; then
+        if [[ "$(gh api "repos/yukiyukiyukihiro/KatanA/commits/$GENERATED_COMMIT" --jq '.commit.verification.verified')" != "true" ]]; then
             echo "Error: generated version commit is not verified by GitHub." >&2
             exit 1
         fi

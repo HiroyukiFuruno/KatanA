@@ -25,6 +25,7 @@ class PublicationHead(unittest.TestCase):
                         {"latest": dict(run_record(), conclusion="failure")},
                         {"latest": dict(run_record(), run_attempt=3)},
                         {"receipt": dict(data["receipt"], repository="another/project")},
+                        {"receipt": dict(data["receipt"], repository="HiroyukiFuruno/KatanA")},
                         {"runs": data["runs"] + [newer]}, {"refs": {}}):
             with self.subTest(fields=list(changes)), self.assertRaises(ValueError):
                 check(**(data | changes))

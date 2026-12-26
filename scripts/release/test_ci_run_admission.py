@@ -7,7 +7,7 @@ import unittest
 
 
 SHA = "a" * 40
-REPO = "HiroyukiFuruno/KatanA"
+REPO = "yukiyukiyukihiro/KatanA"
 NAMES = tuple(f"Test and Build ({os})" for os in
               ("macos-latest", "windows-latest", "ubuntu-latest"))
 
