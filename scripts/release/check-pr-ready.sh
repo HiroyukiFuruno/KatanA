@@ -22,25 +22,7 @@ if [[ "$TARGET_VERSION" == "0.22.46" &&
     error "v0.22.46 post-release evidence requires the exact records branch."
     exit 1
 fi
-if [[ "$MAINTENANCE_REQUESTED" == "true" ]]; then
-    if [[ "${GITHUB_ACTIONS:-}" != "true" || "${GITHUB_EVENT_NAME:-}" != "pull_request" ]]; then
-        error "Maintenance readiness requires a GitHub pull_request event."
-        exit 1
-    fi
-    python3 -B scripts/release/check-maintenance-scope.py
-    PUBLISHED_STATE=$(gh release view --repo "$GITHUB_REPOSITORY" \
-        --json tagName,isDraft,isPrerelease \
-        --jq '.tagName + " draft=" + (.isDraft | tostring) + " prerelease=" + (.isPrerelease | tostring)')
-    if [[ "$PUBLISHED_STATE" != "v${TARGET_VERSION} draft=false prerelease=false" ]]; then
-        error "Maintenance requires the same version as the latest stable release."
-        exit 1
-    fi
-    success "Maintenance preserves published version v${TARGET_VERSION} without scheduling a release."
-    if [[ "$TARGET_VERSION" == "0.22.52" && ! -e openspec/changes/v0-22-52-release-backlog ]]; then
-        export KATANA_ARCHIVED_MAINTENANCE=true
-        TASK_GATE_MODE=post-release-evidence
-    fi
-elif [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" ]]; then
+if [[ "$RELEASE_CONTROL_ONLY_REQUESTED" == "true" ]]; then
     if [[ "${GITHUB_ACTIONS:-false}" != "true" || "${GITHUB_EVENT_NAME:-}" != "pull_request" ||
           -z "${RELEASE_BASE_SHA:-}" || -z "${RELEASE_HEAD_SHA:-}" ||
           -z "${GITHUB_EVENT_PATH:-}" || ! -r "${GITHUB_EVENT_PATH:-/nonexistent}" ]]; then
@@ -97,6 +79,24 @@ PY
         success "Release-control-only target v${TARGET_VERSION} passed the existing version increment check after ${LATEST_RELEASE_TAG}."
     else
         success "Release-control-only change matches the published stable release v${TARGET_VERSION}."
+    fi
+elif [[ "$MAINTENANCE_REQUESTED" == "true" ]]; then
+    if [[ "${GITHUB_ACTIONS:-}" != "true" || "${GITHUB_EVENT_NAME:-}" != "pull_request" ]]; then
+        error "Maintenance readiness requires a GitHub pull_request event."
+        exit 1
+    fi
+    python3 -B scripts/release/check-maintenance-scope.py
+    PUBLISHED_STATE=$(gh release view --repo "$GITHUB_REPOSITORY" \
+        --json tagName,isDraft,isPrerelease \
+        --jq '.tagName + " draft=" + (.isDraft | tostring) + " prerelease=" + (.isPrerelease | tostring)')
+    if [[ "$PUBLISHED_STATE" != "v${TARGET_VERSION} draft=false prerelease=false" ]]; then
+        error "Maintenance requires the same version as the latest stable release."
+        exit 1
+    fi
+    success "Maintenance preserves published version v${TARGET_VERSION} without scheduling a release."
+    if [[ "$TARGET_VERSION" == "0.22.52" && ! -e openspec/changes/v0-22-52-release-backlog ]]; then
+        export KATANA_ARCHIVED_MAINTENANCE=true
+        TASK_GATE_MODE=post-release-evidence
     fi
 elif [[ "$TASK_GATE_MODE" == "post-release-evidence" || "$TASK_GATE_MODE" == "post-release-host" || "$TASK_GATE_MODE" == "post-release-automated" ]]; then
     RELEASE_STATE=$(gh release view "v${TARGET_VERSION}" \

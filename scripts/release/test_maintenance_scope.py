@@ -26,7 +26,7 @@ class MaintenanceScopeTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.git("init", "-qb", BASE_BRANCH)
         for path in (
-            "check-maintenance-scope.py", "check-pr-ready.sh",
+            "check-maintenance-scope.py", "check-pr-ready.sh", "classify-release-change.py",
             "resolve-readiness-target.sh", "select-pr-readiness-mode.sh",
         ):
             self.write(f"scripts/release/{path}", (SOURCE / path).read_text(), executable=path.endswith(".sh"))
@@ -38,7 +38,7 @@ class MaintenanceScopeTests(unittest.TestCase):
         self.write(WORKFLOW, BEFORE)
         self.base = self.commit("base")
         self.git("switch", "-qc", BRANCH)
-        self.write("src/lib.rs", "pub fn fixture() {}\n")
+        self.write("crates/example/src/lib.rs", "pub fn fixture() {}\n")
         self.head = self.commit("maintenance")
         self.repo = {"id": 1181564363, "full_name": OWNER, "owner": {"id": 58550284}}
 

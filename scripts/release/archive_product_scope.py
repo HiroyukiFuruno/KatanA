@@ -52,7 +52,7 @@ def merged_maintenance(before, after):
                 or (head.get("repo") or {}).get("id") != repo["id"]
                 or re.fullmatch(scope["BRANCH"], head["ref"]) is None):
             continue
-        scope["validate_delta"](before, after, repo)
+        scope["validate_changes"](before, after, repo, head)
         return True
     return False
 

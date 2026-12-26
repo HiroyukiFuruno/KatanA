@@ -5,11 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
 
-BRANCH = r"fix/(?:maintenance-[a-z0-9][a-z0-9-]*|github-owner-rename-[0-9]{8})"
+BRANCH = r"(?:(?:release/ci-|fix/)maintenance-[a-z0-9][a-z0-9-]*|fix/github-owner-rename-[0-9]{8})"
 RELEASE_WORKFLOW = ".github/workflows/build-and-release.yml"
 GUARD_PATHS = {
     ".github/workflows/test-and-build.yml",
@@ -58,7 +59,32 @@ def validate():
         ):
             raise ValueError("checkout is neither the exact GitHub PR merge nor an up-to-date PR head")
 
-    validate_delta(base_sha, "HEAD", repo)
+    validate_changes(base_sha, "HEAD", repo, head)
+
+
+def validate_changes(base_sha, revision, repo, head):
+    if not head["ref"].startswith("release/ci-maintenance-"):
+        validate_delta(base_sha, revision, repo)
+        return
+    # 検査手順の変更と本体の修正を別コミットで検証し、混在をCI限定と誤認しない。
+    tip = head["sha"]
+    if git("rev-parse", f"{revision}^{{tree}}") != git("rev-parse", f"{tip}^{{tree}}"):
+        raise ValueError("maintenance requires the exact current base and head tree")
+    classify = runpy.run_path(str(Path(__file__).with_name("classify-release-change.py")))
+    previous = base_sha
+    for commit in git("rev-list", "--first-parent", "--reverse", f"{base_sha}..{tip}").decode().split():
+        if git("rev-list", "--parents", "-1", commit).decode().split()[1:] != [previous]:
+            raise ValueError("maintenance commits must form a direct chain from the PR base")
+        paths = git("diff", "--name-only", "--no-renames", "-z", previous, commit).decode().split("\0")[:-1]
+        if RELEASE_WORKFLOW in paths or any(path.startswith("openspec/") for path in paths):
+            raise ValueError("maintenance cannot change publication inputs or archived records")
+        if not classify["release_control_delta"](Path.cwd(), previous, commit):
+            if not paths or not all(path.startswith("crates/") and path.endswith(".rs") for path in paths):
+                raise ValueError("separate Rust maintenance from CI-only changes")
+            validate_delta(previous, commit, repo)
+        previous = commit
+    if previous != tip or tip == base_sha:
+        raise ValueError("expected a nonempty maintenance history")
 
 
 def validate_delta(base_sha, revision, repo):
